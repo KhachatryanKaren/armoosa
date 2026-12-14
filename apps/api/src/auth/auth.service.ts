@@ -1,0 +1,270 @@
+import type {
+  AcceptInvitationInput,
+  InvitationPreview,
+  LoginInput,
+  Session,
+} from '@armoosa/contracts';
+import { actAs, isUniqueViolation, type Transaction } from '@armoosa/database';
+import { effectivePermissions, isPermission } from '@armoosa/domain';
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { AuditService } from '../audit/audit.service.js';
+import { AppError, conflict, unauthenticated } from '../common/app-error.js';
+import type { Device } from '../common/device.js';
+import { DatabaseService } from '../database/database.service.js';
+import { hashPassword, verifyPassword } from './passwords.js';
+import { createSecretToken, hashToken, SESSION_SECONDS, signAccessToken } from './tokens.js';
+
+/** Two tabs can refresh at the same moment. The slower one still has the old token. */
+const REFRESH_GRACE_MS = 30_000;
+
+export interface IssuedTokens {
+  readonly accessToken: string;
+  /** Missing when another tab has just received the new one. */
+  readonly refreshToken?: string;
+}
+
+const wrongLogin = () =>
+  new AppError(HttpStatus.UNAUTHORIZED, 'wrong_login', 'The email or password is not correct');
+const invalidInvitation = () =>
+  new AppError(HttpStatus.NOT_FOUND, 'invalid_invitation', 'The invitation is no longer valid');
+
+const sessionEnd = () => new Date(Date.now() + SESSION_SECONDS * 1000);
+
+@Injectable()
+export class AuthService {
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async login({ email, password }: LoginInput, device: Device): Promise<IssuedTokens> {
+    const user = await this.database.run({ email }, (tx) =>
+      tx.user.findUnique({ where: { email } }),
+    );
+    const correct = await verifyPassword(user?.passwordHash, password);
+    if (user === null || !correct || user.disabledAt !== null) {
+      throw wrongLogin();
+    }
+    return this.database.run({ userId: user.id }, (tx) => this.openSession(tx, user.id, device));
+  }
+
+  /** Exchanges a refresh token for new tokens. An old token used again ends the session. */
+  async refresh(refreshToken: string): Promise<IssuedTokens> {
+    const tokenHash = hashToken(refreshToken);
+    const next = createSecretToken();
+
+    const result = await this.database.run({ tokenHash }, async (tx) => {
+      const session = await tx.session.findFirst({
+        where: { OR: [{ tokenHash }, { previousTokenHash: tokenHash }] },
+      });
+      if (session === null || session.revokedAt !== null || session.expiresAt <= new Date()) {
+        return null;
+      }
+
+      await actAs(tx, { userId: session.userId });
+      const user = await tx.user.findUnique({ where: { id: session.userId } });
+      if (user === null || user.disabledAt !== null) {
+        return null;
+      }
+
+      const claims = { userId: session.userId, sessionId: session.id };
+      // The old hash is part of the condition, so only one of two parallel requests wins.
+      const rotated = await tx.session.updateMany({
+        where: { id: session.id, tokenHash },
+        data: {
+          tokenHash: hashToken(next),
+          previousTokenHash: tokenHash,
+          rotatedAt: new Date(),
+          expiresAt: sessionEnd(),
+        },
+      });
+      if (rotated.count === 1) {
+        return { claims, refreshToken: next };
+      }
+
+      const current = await tx.session.findUniqueOrThrow({ where: { id: session.id } });
+      if (Date.now() - current.rotatedAt.getTime() <= REFRESH_GRACE_MS) {
+        return { claims };
+      }
+      await tx.session.update({ where: { id: session.id }, data: { revokedAt: new Date() } });
+      return null;
+    });
+
+    // Thrown outside the transaction: an error inside would undo the revocation.
+    if (result === null) {
+      throw unauthenticated();
+    }
+    const { claims, ...tokens } = result;
+    return { accessToken: await signAccessToken(claims), ...tokens };
+  }
+
+  async logout(refreshToken: string): Promise<void> {
+    const tokenHash = hashToken(refreshToken);
+    await this.database.run({ tokenHash }, async (tx) => {
+      const session = await tx.session.findFirst({
+        where: { OR: [{ tokenHash }, { previousTokenHash: tokenHash }] },
+      });
+      if (session !== null) {
+        await actAs(tx, { userId: session.userId });
+        await tx.session.updateMany({
+          where: { id: session.id, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
+    });
+  }
+
+  async session(userId: string, sessionId: string): Promise<Session> {
+    const user = await this.database.run({ userId }, (tx) =>
+      tx.user.findFirst({
+        where: {
+          id: userId,
+          disabledAt: null,
+          sessions: { some: { id: sessionId, revokedAt: null } },
+        },
+        include: {
+          memberships: {
+            where: { company: { status: 'ACTIVE' } },
+            include: { company: true },
+            orderBy: { company: { name: 'asc' } },
+          },
+        },
+      }),
+    );
+    if (user === null) {
+      throw unauthenticated();
+    }
+
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+      },
+      companies: user.memberships.map(({ company, role, permissions }) => ({
+        id: company.id,
+        name: company.name,
+        slug: company.slug,
+        role,
+        permissions: [
+          ...effectivePermissions({ role, permissions: permissions.filter(isPermission) }),
+        ],
+        timezone: company.timezone,
+        currency: company.currency,
+        distanceUnit: company.distanceUnit,
+      })),
+    };
+  }
+
+  async previewInvitation(token: string): Promise<InvitationPreview> {
+    const tokenHash = hashToken(token);
+    return this.database.run({ tokenHash }, async (tx) => {
+      const invitation = await this.openInvitation(tx, tokenHash);
+      await actAs(tx, { companyId: invitation.companyId, email: invitation.email });
+      const company = await tx.company.findUniqueOrThrow({ where: { id: invitation.companyId } });
+      const account = await tx.user.findUnique({ where: { email: invitation.email } });
+      return {
+        companyName: company.name,
+        email: invitation.email,
+        firstName: invitation.firstName,
+        lastName: invitation.lastName,
+        role: invitation.role,
+        hasAccount: account !== null,
+      };
+    });
+  }
+
+  async acceptInvitation(input: AcceptInvitationInput, device: Device): Promise<IssuedTokens> {
+    const tokenHash = hashToken(input.token);
+    // Hashing is slow on purpose, so it happens before the transaction opens.
+    const newHash = input.hasAccount ? undefined : await hashPassword(input.password);
+
+    try {
+      return await this.database.run({ tokenHash }, async (tx) => {
+        const { companyId, email, role, permissions, id } = await this.openInvitation(
+          tx,
+          tokenHash,
+        );
+        await actAs(tx, { companyId, email });
+
+        const account = await tx.user.findUnique({ where: { email } });
+        if (input.hasAccount) {
+          const correct = await verifyPassword(account?.passwordHash, input.password);
+          if (account === null || !correct || account.disabledAt !== null) {
+            throw wrongLogin();
+          }
+        } else if (account !== null) {
+          throw conflict('account_exists', 'This email already has an account');
+        }
+
+        const user =
+          account ??
+          (await tx.user.create({
+            data: {
+              email,
+              firstName: 'firstName' in input ? input.firstName : '',
+              lastName: 'lastName' in input ? input.lastName : '',
+              passwordHash: newHash ?? '',
+            },
+          }));
+
+        // Guards against the same link being used twice at the same moment.
+        const used = await tx.invitation.updateMany({
+          where: { id, acceptedAt: null, revokedAt: null },
+          data: { acceptedAt: new Date() },
+        });
+        if (used.count === 0) {
+          throw invalidInvitation();
+        }
+
+        const membership = await tx.membership.create({
+          data: { companyId, userId: user.id, role, permissions },
+        });
+        await this.audit.record(
+          tx,
+          { companyId, userId: user.id, actorName: `${user.firstName} ${user.lastName}`, device },
+          {
+            action: 'CREATE',
+            entityType: 'team_member',
+            entityId: membership.id,
+            after: { email, role, permissions },
+          },
+        );
+
+        await actAs(tx, { userId: user.id });
+        return this.openSession(tx, user.id, device);
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw conflict('already_member', 'This person is already in the company');
+      }
+      throw error;
+    }
+  }
+
+  private async openInvitation(tx: Transaction, tokenHash: string) {
+    const invitation = await tx.invitation.findFirst({
+      where: { tokenHash, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
+    });
+    if (invitation === null) {
+      throw invalidInvitation();
+    }
+    return invitation;
+  }
+
+  private async openSession(
+    tx: Transaction,
+    userId: string,
+    device: Device,
+  ): Promise<IssuedTokens> {
+    const refreshToken = createSecretToken();
+    const session = await tx.session.create({
+      data: { userId, tokenHash: hashToken(refreshToken), expiresAt: sessionEnd(), ...device },
+    });
+    return {
+      accessToken: await signAccessToken({ userId, sessionId: session.id }),
+      refreshToken,
+    };
+  }
+}

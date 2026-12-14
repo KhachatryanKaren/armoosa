@@ -1,13 +1,27 @@
-import { createDatabaseClient, type PrismaClient } from '@armoosa/database';
+import {
+  createDatabaseClient,
+  inContext,
+  type DatabaseContext,
+  type PrismaClient,
+  type Transaction,
+} from '@armoosa/database';
 import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { env } from '../config/env.js';
 
-/** Owns the database connection of the API. */
+/**
+ * Owns the database connection of the API.
+ * The client stays private: every query must go through `run`, where row-level security is on.
+ */
 @Injectable()
 export class DatabaseService implements OnApplicationShutdown {
   private readonly logger = new Logger(DatabaseService.name);
 
-  readonly client: PrismaClient = createDatabaseClient(env.DATABASE_URL);
+  protected readonly client: PrismaClient = createDatabaseClient(env.DATABASE_URL);
+
+  /** One transaction that can only reach the rows of this context. */
+  run<T>(context: DatabaseContext, work: (tx: Transaction) => Promise<T>): Promise<T> {
+    return inContext(this.client, context, work);
+  }
 
   async isReachable(): Promise<boolean> {
     try {
