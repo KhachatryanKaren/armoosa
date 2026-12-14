@@ -1,54 +1,40 @@
-# Նախագծի տեխզադրանք
+# Project brief
 
-> Լրացրու՛ այս ֆայլը զարգացումը սկսելուց առաջ։
-> Լրացնելուց հետո — ուղարկի՛ր AI-ասիստենտին անալիզի և մեկնարկի համար [`project-onboarding` Skill](../.agents/skills/project-onboarding/SKILL.md)-ի համաձայն։
+## Description
 
----
+A SaaS platform for NEMT companies: businesses that drive patients to medical appointments. It covers booking, dispatch, the driver's work, proof of service and billing in one system.
 
-## Նկարագրություն
+Functional description: [NEMT_PRODUCT_ANALYSIS.md](NEMT_PRODUCT_ANALYSIS.md)
+Technical decisions: [TECH_CARD.md](TECH_CARD.md)
 
-[Ինչ նախագիծ է, 2–3 նախադասություն։ Ինչ խնդիր է լուծում։]
+## Users
 
-## Թիրախային լսարան
+| User | Main work |
+|---|---|
+| Owner, admin | Company settings, team, reports |
+| Dispatcher | Assigns trips, follows the day, handles problems |
+| Scheduler | Books trips and recurring rides |
+| Billing | Rates, authorizations, invoices, claims |
+| Fleet manager | Vehicles, inspections, costs |
+| Driver | Performs trips in the driver app |
 
-[Ում համար է արտադրանքը։ Հիմնական օգտատիրոջ սցենարներ։]
+## Main functions, in build order
 
-## Հիմնական ֆունկցիաներ (առաջնայնացված)
+1. Companies, login, roles, permissions, audit log
+2. Members, drivers, vehicles, facilities, payers, rates
+3. Trips, runs, dispatch board, recurring schedules
+4. Driver app
+5. Invoices and payments
+6. Insurance claims
+7. Reports and alerts
+8. Calls, messages, AI assistant
 
-1. [Ֆունկցիա] — առաջնայնություն. բարձր
-2. [Ֆունկցիա] — առաջնայնություն. միջին
-3. [Ֆունկցիա] — առաջնայնություն. ցածր
+## Constraints
 
-## Stack (եթե որոշված է)
+- Own code, design, texts and branding. Nothing is copied from existing products.
+- One `.env` file for the whole project.
+- TypeScript only.
 
-- **Տարբերակ A** — fullstack Next.js Vercel-ում
-- **Տարբերակ B** — Next.js frontend + NestJS backend (Render / Fly.io)
-- Եթե որոշված չէ — AI-ն կառաջարկի ֆունկցիաների հիման վրա
+## Open
 
-## Դիզայն
-
-- Figma. [հղում]
-- UI Kit / դիզայն-համակարգ. [եթե կա]
-
-## Ինտեգրացիաներ
-
-- [ ] Վճարային համակարգ (Stripe / YooKassa / այլ)
-- [ ] Email  mailing (Resend / SendGrid / այլ)
-- [ ] Աուտենտիֆիկացիա (Auth.js / Clerk / այլ)
-- [ ] Ֆայլերի պահոց (Cloudflare R2 — լռելյայն)
-- [ ] Արտաքին API. [թվարկել]
-
-## Կոնտենտի լեզու
-
-- Ինտերֆեյսի հիմնական լեզու. [hy / en / բազմալեզու]
-- Պե՞տք է ինտերնացիոնալացում (i18n). այո / ոչ
-
-## Սահմանափակումներ
-
-- Ժամկետներ. [ամսաթիվ կամ «առանց դեդլայնի»]
-- Բյուջե. [եթե կան սահմանափակումներ վճարովի սերվիսների համար]
-- Տեխնիկական. [եթե կան — օր. պարտադիր հոստինգ, legacy API]
-
-## Լրացուցիչ
-
-[Ցանկացած լրացուցիչ տեղեկություն, որը կարևոր է հաշվի առնել։]
+Launch country or states, first paying customers, deadline, team size, product name, interface languages.

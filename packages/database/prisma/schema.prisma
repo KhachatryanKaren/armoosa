@@ -1,0 +1,10 @@
+// Models are added after the first database design is approved.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
