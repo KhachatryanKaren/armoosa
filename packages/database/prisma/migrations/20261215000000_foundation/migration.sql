@@ -176,3 +176,107 @@ ALTER TABLE "invitation" ADD CONSTRAINT "invitation_company_id_fkey" FOREIGN KEY
 -- AddForeignKey
 ALTER TABLE "audit_event" ADD CONSTRAINT "audit_event_company_id_fkey" FOREIGN KEY ("company_id") REFERENCES "company"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
+
+-- ---------------------------------------------------------------------------
+-- Written by hand from here: value checks, limited role, row-level security.
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE "app_user" ADD CONSTRAINT "app_user_email_lowercase" CHECK ("email" = lower("email"));
+ALTER TABLE "invitation" ADD CONSTRAINT "invitation_email_lowercase" CHECK ("email" = lower("email"));
+ALTER TABLE "company" ADD CONSTRAINT "company_slug_format" CHECK ("slug" ~ '^[a-z0-9]+(-[a-z0-9]+)*$');
+ALTER TABLE "company_settings" ADD CONSTRAINT "company_settings_not_negative" CHECK (
+  "pickup_window_minutes" >= 0 AND "dwell_minutes" >= 0 AND "will_call_expiry_hours" > 0
+  AND "late_cancel_hours" >= 0 AND "on_time_tolerance_minutes" >= 0 AND "no_show_wait_minutes" >= 0
+);
+
+-- The API works as this role inside every transaction. It cannot log in by itself.
+-- Roles belong to the whole server, so it can already exist.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'armoosa_api') THEN
+    CREATE ROLE "armoosa_api" NOLOGIN NOBYPASSRLS;
+  END IF;
+END
+$$;
+GRANT "armoosa_api" TO CURRENT_USER WITH SET TRUE;
+GRANT USAGE ON SCHEMA "public" TO "armoosa_api";
+
+-- Who is asking. Set for one transaction only; an empty value matches nothing.
+CREATE FUNCTION "app_company_id"() RETURNS UUID LANGUAGE sql STABLE
+  AS $$ SELECT nullif(current_setting('app.company_id', true), '')::uuid $$;
+CREATE FUNCTION "app_user_id"() RETURNS UUID LANGUAGE sql STABLE
+  AS $$ SELECT nullif(current_setting('app.user_id', true), '')::uuid $$;
+CREATE FUNCTION "app_email"() RETURNS TEXT LANGUAGE sql STABLE
+  AS $$ SELECT nullif(current_setting('app.email', true), '') $$;
+CREATE FUNCTION "app_token_hash"() RETURNS TEXT LANGUAGE sql STABLE
+  AS $$ SELECT nullif(current_setting('app.token_hash', true), '') $$;
+
+ALTER TABLE "app_user" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "session" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "company" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "company_settings" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "membership" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "invitation" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "audit_event" ENABLE ROW LEVEL SECURITY;
+
+-- No DELETE on people, companies and invitations: they are disabled or revoked.
+GRANT SELECT, INSERT, UPDATE ON "app_user" TO "armoosa_api";
+GRANT SELECT, INSERT, UPDATE, DELETE ON "session" TO "armoosa_api";
+GRANT SELECT, UPDATE ON "company", "company_settings" TO "armoosa_api";
+GRANT SELECT, INSERT, UPDATE, DELETE ON "membership" TO "armoosa_api";
+GRANT SELECT, INSERT, UPDATE ON "invitation" TO "armoosa_api";
+GRANT SELECT, INSERT ON "audit_event" TO "armoosa_api";
+
+-- A person sees themselves, colleagues in the open company, and one exact email at sign-in.
+CREATE POLICY "user_select" ON "app_user" FOR SELECT TO "armoosa_api" USING (
+  "id" = "app_user_id"() OR "email" = "app_email"()
+  OR EXISTS (
+    SELECT FROM "membership" m
+    WHERE m."user_id" = "app_user"."id" AND m."company_id" = "app_company_id"()
+  )
+);
+CREATE POLICY "user_insert" ON "app_user" FOR INSERT TO "armoosa_api"
+  WITH CHECK ("email" = "app_email"());
+CREATE POLICY "user_update" ON "app_user" FOR UPDATE TO "armoosa_api"
+  USING ("id" = "app_user_id"()) WITH CHECK ("id" = "app_user_id"());
+
+CREATE POLICY "session_select" ON "session" FOR SELECT TO "armoosa_api" USING (
+  "user_id" = "app_user_id"() OR "token_hash" = "app_token_hash"()
+  OR "previous_token_hash" = "app_token_hash"()
+);
+CREATE POLICY "session_write" ON "session" FOR ALL TO "armoosa_api"
+  USING ("user_id" = "app_user_id"()) WITH CHECK ("user_id" = "app_user_id"());
+
+CREATE POLICY "company_select" ON "company" FOR SELECT TO "armoosa_api" USING (
+  "id" = "app_company_id"()
+  OR EXISTS (
+    SELECT FROM "membership" m
+    WHERE m."company_id" = "company"."id" AND m."user_id" = "app_user_id"()
+  )
+);
+CREATE POLICY "company_update" ON "company" FOR UPDATE TO "armoosa_api"
+  USING ("id" = "app_company_id"()) WITH CHECK ("id" = "app_company_id"());
+
+CREATE POLICY "company_settings_all" ON "company_settings" FOR ALL TO "armoosa_api"
+  USING ("company_id" = "app_company_id"()) WITH CHECK ("company_id" = "app_company_id"());
+
+CREATE POLICY "membership_select" ON "membership" FOR SELECT TO "armoosa_api"
+  USING ("company_id" = "app_company_id"() OR "user_id" = "app_user_id"());
+CREATE POLICY "membership_write" ON "membership" FOR ALL TO "armoosa_api"
+  USING ("company_id" = "app_company_id"()) WITH CHECK ("company_id" = "app_company_id"());
+
+CREATE POLICY "invitation_select" ON "invitation" FOR SELECT TO "armoosa_api"
+  USING ("company_id" = "app_company_id"() OR "token_hash" = "app_token_hash"());
+CREATE POLICY "invitation_write" ON "invitation" FOR ALL TO "armoosa_api"
+  USING ("company_id" = "app_company_id"()) WITH CHECK ("company_id" = "app_company_id"());
+
+CREATE POLICY "audit_event_select" ON "audit_event" FOR SELECT TO "armoosa_api"
+  USING ("company_id" = "app_company_id"());
+CREATE POLICY "audit_event_insert" ON "audit_event" FOR INSERT TO "armoosa_api"
+  WITH CHECK ("company_id" = "app_company_id"());
+
+-- The history cannot be changed by anyone, including the table owner.
+CREATE FUNCTION "refuse_change"() RETURNS TRIGGER LANGUAGE plpgsql
+  AS $$ BEGIN RAISE EXCEPTION '% is append-only', TG_TABLE_NAME; END $$;
+CREATE TRIGGER "audit_event_append_only" BEFORE UPDATE OR DELETE OR TRUNCATE ON "audit_event"
+  FOR EACH STATEMENT EXECUTE FUNCTION "refuse_change"();
