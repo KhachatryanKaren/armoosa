@@ -2,6 +2,7 @@ import {
   auditPageSchema,
   createdInvitationSchema,
   openedRecordSchema,
+  overviewSchema,
   RECORD_KINDS,
   recordOptionsSchema,
   recordPageSchema,
@@ -321,6 +322,26 @@ describe('records', () => {
 
     const editor = await employee(['vehicles:edit']);
     await editor.delete(path('vehicles', `/${id('vehicles')}`)).expect(403);
+  });
+
+  it('shows in the overview only what the person may see', async () => {
+    const overview = async (browser: Browser) => {
+      const response = await browser.get(`/api/v1/companies/${companyId}/overview`).expect(200);
+      return overviewSchema.parse(response.body);
+    };
+    await owner
+      .put(path('drivers', `/${id('drivers')}`))
+      .send({ ...examples.drivers(), licenseExpiresOn: '2020-01-31' })
+      .expect(200);
+
+    const all = await overview(owner);
+    expect(all).toMatchObject({ activeMembers: 1, activeDrivers: 1, openIncidents: 1 });
+    expect(all.deadlines).toMatchObject([{ field: 'licenseExpiresOn', date: '2020-01-31' }]);
+    expect(await overview(await employee(['vehicles:view']))).toEqual({
+      activeVehicles: 1,
+      deadlines: [],
+    });
+    await owner.put(path('drivers', `/${id('drivers')}`)).send(examples.drivers());
   });
 
   describe('patient data', () => {

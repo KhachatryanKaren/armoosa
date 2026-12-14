@@ -1,0 +1,325 @@
+'use client';
+
+import {
+  createdInvitationSchema,
+  inviteSchema,
+  teamSchema,
+  type InviteInput,
+  type TeamMember,
+} from '@armoosa/contracts';
+import { canManage, PRESETS, type AccessHolder } from '@armoosa/domain';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { UserPlus } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { useState } from 'react';
+import { Controller, useWatch } from 'react-hook-form';
+import { Button } from '@/components/button';
+import { Badge, EmptyState, Notice, Skeleton } from '@/components/feedback';
+import { Field, fieldAria, Input, Select } from '@/components/field';
+import { Page, Panel } from '@/components/layout';
+import { Sheet } from '@/components/sheet';
+import { useCompany } from '@/features/auth/session';
+import { api } from '@/lib/api-client';
+import { useFormat } from '@/lib/format';
+import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
+import { useZodForm } from '@/lib/use-zod-form';
+import { PermissionEditor } from './permission-editor';
+
+const ROLES = ['ADMIN', 'EMPLOYEE', 'DRIVER'] as const;
+const NAME_FIELDS = ['firstName', 'lastName', 'email'] as const;
+
+export function TeamPage() {
+  const t = useTranslations('team');
+  const roles = useTranslations('companies.roles');
+  const records = useTranslations('records');
+  const errorText = useErrorText();
+  const format = useFormat();
+  const { path, can, company, user } = useCompany();
+  const client = useQueryClient();
+  const url = path('team');
+  const mayView = can('team:view');
+  const [opened, setOpened] = useState<TeamMember | 'invite' | null>(null);
+
+  const team = useQuery({
+    queryKey: [url],
+    enabled: mayView,
+    queryFn: () => api.get(url, teamSchema),
+  });
+  const revoke = useMutation({
+    mutationFn: (id: string) => api.send('DELETE', `${url}/invitations/${id}`),
+    onSuccess: () => client.invalidateQueries({ queryKey: [url] }),
+  });
+
+  if (!mayView) {
+    return <EmptyState title={records('noAccessTitle')} text={records('noAccessText')} />;
+  }
+  const self: AccessHolder = { role: company.role, permissions: company.permissions };
+  const { members = [], invitations = [] } = team.data ?? {};
+
+  return (
+    <Page
+      title={t('title')}
+      text={t('text')}
+      actions={
+        can('team:edit') && (
+          <Button variant="primary" onClick={() => setOpened('invite')}>
+            <UserPlus aria-hidden className="size-4" />
+            {t('invite')}
+          </Button>
+        )
+      }
+    >
+      {team.isError && <Notice tone="danger">{errorText(team.error)}</Notice>}
+      <Panel>
+        {team.isPending && <Skeleton />}
+        {members.length > 0 && (
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">{t('person')}</th>
+                <th scope="col">{t('email')}</th>
+                <th scope="col">{t('role')}</th>
+                <th scope="col">{t('access')}</th>
+                <th scope="col">
+                  <span className="sr-only">{t('actions')}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {members.map((member) => (
+                <tr key={member.id}>
+                  <td className="font-medium">{`${member.firstName} ${member.lastName}`}</td>
+                  <td data-label={t('email')} className="break-all">
+                    {member.email}
+                  </td>
+                  <td data-label={t('role')}>{roles(member.role)}</td>
+                  <td data-label={t('access')} className="text-muted">
+                    {member.role === 'OWNER' && t('everything')}
+                    {member.role === 'DRIVER' && t('driverApp')}
+                    {(member.role === 'ADMIN' || member.role === 'EMPLOYEE') &&
+                      t('rights', { count: member.permissions.length })}
+                  </td>
+                  <td className="md:text-right">
+                    {member.userId !== user.id && canManage(self, member) && (
+                      <Button className="min-h-8" onClick={() => setOpened(member)}>
+                        {t('change')}
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Panel>
+      {invitations.length > 0 && (
+        <Panel>
+          <h2 className="border-line border-b px-4 py-3 font-semibold">{t('waiting')}</h2>
+          {revoke.isError && <Notice tone="danger">{errorText(revoke.error)}</Notice>}
+          <ul className="divide-line divide-y">
+            {invitations.map((invitation) => (
+              <li key={invitation.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                <span className="font-medium">{`${invitation.firstName} ${invitation.lastName}`}</span>
+                <span className="text-muted break-all">{invitation.email}</span>
+                <Badge>{roles(invitation.role)}</Badge>
+                <span className="text-muted ml-auto">
+                  {t('validUntil', { time: format.moment(invitation.expiresAt) })}
+                </span>
+                {canManage(self, invitation) && (
+                  <Button
+                    className="min-h-8"
+                    busy={revoke.isPending && revoke.variables === invitation.id}
+                    onClick={() => revoke.mutate(invitation.id)}
+                  >
+                    {t('cancelInvitation')}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+      {opened !== null && (
+        <AccessSheet
+          url={url}
+          member={opened === 'invite' ? null : opened}
+          onClose={() => setOpened(null)}
+        />
+      )}
+    </Page>
+  );
+}
+
+interface AccessSheetProps {
+  readonly url: string;
+  /** `null` to invite a new person. */
+  readonly member: TeamMember | null;
+  readonly onClose: () => void;
+}
+
+function AccessSheet({ url, member, onClose }: AccessSheetProps) {
+  const t = useTranslations('team');
+  const roles = useTranslations('companies.roles');
+  const errorText = useErrorText();
+  const fieldError = useFieldErrorText();
+  const { can } = useCompany();
+  const client = useQueryClient();
+  const refresh = () => client.invalidateQueries({ queryKey: [url] });
+  const [asksToRemove, setAsksToRemove] = useState(false);
+
+  const form = useZodForm<InviteInput, InviteInput>({
+    schema: inviteSchema,
+    defaultValues: {
+      email: member?.email ?? '',
+      firstName: member?.firstName ?? '',
+      lastName: member?.lastName ?? '',
+      role: member === null || member.role === 'OWNER' ? 'EMPLOYEE' : member.role,
+      permissions: member?.permissions ?? PRESETS.dispatcher.filter(can),
+    },
+  });
+  const role = useWatch({ control: form.control, name: 'role' });
+  const { errors } = form.formState;
+
+  const save = useMutation({
+    mutationFn: async (input: InviteInput): Promise<string | null> => {
+      if (member !== null) {
+        const { role: newRole, permissions } = input;
+        await api.send('PUT', `${url}/${member.id}`, { role: newRole, permissions });
+        return null;
+      }
+      const { token } = await api.submit(
+        'POST',
+        `${url}/invitations`,
+        input,
+        createdInvitationSchema,
+      );
+      return `${window.location.origin}/invite#${token}`;
+    },
+    onSuccess: async (link) => {
+      await refresh();
+      if (link === null) {
+        onClose();
+      }
+    },
+    onError: form.showApiProblems,
+  });
+  const remove = useMutation({
+    mutationFn: () => api.send('DELETE', `${url}/${member?.id}`),
+    onSuccess: async () => {
+      await refresh();
+      onClose();
+    },
+  });
+
+  const title = member === null ? t('invite') : `${member.firstName} ${member.lastName}`;
+  if (typeof save.data === 'string') {
+    return (
+      <Sheet title={title} closeLabel={t('close')} onClose={onClose}>
+        <InvitationLink link={save.data} onClose={onClose} />
+      </Sheet>
+    );
+  }
+
+  return (
+    <Sheet title={title} closeLabel={t('close')} onClose={onClose}>
+      <form
+        noValidate
+        className="flex min-h-0 flex-1 flex-col"
+        onSubmit={(event) => void form.handleSubmit((input) => save.mutate(input))(event)}
+      >
+        <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-5">
+          {save.isError && <Notice tone="danger">{errorText(save.error)}</Notice>}
+          {remove.isError && <Notice tone="danger">{errorText(remove.error)}</Notice>}
+          <div className="grid gap-4 sm:grid-cols-2">
+            {member === null &&
+              NAME_FIELDS.map((name) => {
+                const error = fieldError(errors[name]?.message);
+                return (
+                  <Field key={name} id={name} label={t(name)} required error={error}>
+                    <Input
+                      type={name === 'email' ? 'email' : 'text'}
+                      autoComplete="off"
+                      {...fieldAria(name, error)}
+                      {...form.register(name)}
+                    />
+                  </Field>
+                );
+              })}
+            <Field id="role" label={t('role')}>
+              <Select id="role" {...form.register('role')}>
+                {ROLES.map((name) => (
+                  <option key={name} value={name}>
+                    {roles(name)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+          {role === 'DRIVER' ? (
+            <Notice>{t('driverText')}</Notice>
+          ) : (
+            <Controller
+              name="permissions"
+              control={form.control}
+              render={({ field }) => (
+                <PermissionEditor value={field.value} onChange={field.onChange} />
+              )}
+            />
+          )}
+        </div>
+        <footer className="border-line flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3.5">
+          {asksToRemove ? (
+            <>
+              <p role="alert" className="mr-auto font-medium">
+                {t('removeQuestion')}
+              </p>
+              <Button onClick={() => setAsksToRemove(false)}>{t('cancel')}</Button>
+              <Button variant="danger" busy={remove.isPending} onClick={() => remove.mutate()}>
+                {t('remove')}
+              </Button>
+            </>
+          ) : (
+            <>
+              {member !== null && (
+                <Button variant="quiet" className="mr-auto" onClick={() => setAsksToRemove(true)}>
+                  {t('remove')}
+                </Button>
+              )}
+              <Button onClick={onClose}>{t('cancel')}</Button>
+              <Button type="submit" variant="primary" busy={save.isPending}>
+                {member === null ? t('createLink') : t('save')}
+              </Button>
+            </>
+          )}
+        </footer>
+      </form>
+    </Sheet>
+  );
+}
+
+function InvitationLink({ link, onClose }: { link: string; onClose: () => void }) {
+  const t = useTranslations('team');
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex flex-col gap-4 p-5">
+      <Notice tone="good">{t('linkReady')}</Notice>
+      <Field id="link" label={t('link')} hint={t('linkHint')}>
+        <Input
+          readOnly
+          value={link}
+          {...fieldAria('link', undefined, t('linkHint'))}
+          onFocus={(event) => event.target.select()}
+        />
+      </Field>
+      <div className="flex justify-end gap-2">
+        <Button onClick={onClose}>{t('close')}</Button>
+        <Button
+          variant="primary"
+          onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true))}
+        >
+          {copied ? t('copied') : t('copy')}
+        </Button>
+      </div>
+    </div>
+  );
+}

@@ -6,7 +6,7 @@ import { forbidden, notFound, unauthenticated } from '../common/app-error.js';
 import { deviceOf } from '../common/device.js';
 import { env } from '../config/env.js';
 import { DatabaseService } from '../database/database.service.js';
-import { PUBLIC, REQUIRED, type CheckedRequest, type Member } from './access.js';
+import { ANY_OFFICE_ROLE, PUBLIC, REQUIRED, type CheckedRequest, type Member } from './access.js';
 import { ACCESS_COOKIE, readCookie } from './cookies.js';
 import { verifyAccessToken, type AccessClaims } from './tokens.js';
 
@@ -46,9 +46,15 @@ export class AccessGuard implements CanActivate {
       return true;
     }
 
-    const permission = this.reflector.getAllAndOverride<Permission | undefined>(REQUIRED, targets);
+    const needed = this.reflector.getAllAndOverride<
+      Permission | typeof ANY_OFFICE_ROLE | undefined
+    >(REQUIRED, targets);
     const member = await this.loadMember(request, claims, companyId);
-    if (permission === undefined || !can(member, permission)) {
+    const allowed =
+      needed === ANY_OFFICE_ROLE
+        ? member.role !== 'DRIVER'
+        : needed !== undefined && can(member, needed);
+    if (!allowed) {
       throw forbidden();
     }
     request.member = member;

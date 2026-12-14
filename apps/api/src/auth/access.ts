@@ -14,6 +14,10 @@ export const Public = () => SetMetadata(PUBLIC, true);
 /** The permission needed inside the company of the address. Without it the route is closed. */
 export const Requires = (permission: Permission) => SetMetadata(REQUIRED, permission);
 
+export const ANY_OFFICE_ROLE = 'office';
+/** Open to everybody in the company except drivers. The route checks each part itself. */
+export const RequiresOffice = () => SetMetadata(REQUIRED, ANY_OFFICE_ROLE);
+
 /** The signed-in person inside one company, already checked by the access guard. */
 export interface Member extends AccessHolder, AuditActor {
   readonly membershipId: string;

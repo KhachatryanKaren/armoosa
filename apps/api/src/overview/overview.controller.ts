@@ -1,0 +1,97 @@
+import type { Deadline, Overview } from '@armoosa/contracts';
+import type { Transaction } from '@armoosa/database';
+import { can } from '@armoosa/domain';
+import { Controller, Get } from '@nestjs/common';
+import { CurrentMember, RequiresOffice, type Member } from '../auth/access.js';
+
+const DEADLINE_DAYS = 30;
+const DEADLINE_COUNT = 20;
+
+const VEHICLE_DATES = ['insuranceExpiresOn', 'registrationExpiresOn', 'inspectionDueOn'] as const;
+
+async function vehicleDeadlines(tx: Transaction, companyId: string, until: Date) {
+  const vehicles = await tx.vehicle.findMany({
+    where: {
+      companyId,
+      status: { not: 'RETIRED' },
+      OR: VEHICLE_DATES.map((field) => ({ [field]: { lte: until } })),
+    },
+  });
+  return vehicles.flatMap((vehicle) =>
+    VEHICLE_DATES.map((field) => ({
+      kind: 'vehicles' as const,
+      recordId: vehicle.id,
+      name: `${vehicle.fleetNumber} ${vehicle.plate}`,
+      field,
+      date: vehicle[field],
+    })),
+  );
+}
+
+async function driverDeadlines(tx: Transaction, companyId: string, until: Date) {
+  const drivers = await tx.driver.findMany({
+    where: { companyId, status: { not: 'INACTIVE' }, licenseExpiresOn: { lte: until } },
+  });
+  const credentials = await tx.driverCredential.findMany({
+    where: { companyId, expiresOn: { lte: until }, driver: { status: { not: 'INACTIVE' } } },
+    include: { driver: true },
+  });
+  return [
+    ...drivers.map((driver) => ({
+      kind: 'drivers' as const,
+      recordId: driver.id,
+      name: `${driver.firstName} ${driver.lastName}`,
+      field: 'licenseExpiresOn',
+      date: driver.licenseExpiresOn,
+    })),
+    ...credentials.map(({ id, driver, type, expiresOn }) => ({
+      kind: 'driverCredentials' as const,
+      recordId: id,
+      name: `${driver.firstName} ${driver.lastName}`,
+      field: type,
+      date: expiresOn,
+    })),
+  ];
+}
+
+@Controller('companies/:companyId/overview')
+export class OverviewController {
+  /** Everybody in the office may ask. Each part is added only with its own permission. */
+  @Get()
+  @RequiresOffice()
+  read(@CurrentMember() member: Member): Promise<Overview> {
+    const { companyId } = member;
+    const active = { companyId, status: 'ACTIVE' };
+    const until = new Date(Date.now() + DEADLINE_DAYS * 86_400_000);
+
+    return member.run(async (tx) => {
+      const overview: Overview = { deadlines: [] };
+      const deadlines: (Omit<Deadline, 'date'> & { date: Date | null })[] = [];
+
+      if (can(member, 'members:view')) {
+        overview.activeMembers = await tx.member.count({ where: active });
+      }
+      if (can(member, 'vehicles:view')) {
+        overview.activeVehicles = await tx.vehicle.count({ where: active });
+        deadlines.push(...(await vehicleDeadlines(tx, companyId, until)));
+      }
+      if (can(member, 'drivers:view')) {
+        overview.activeDrivers = await tx.driver.count({ where: active });
+        deadlines.push(...(await driverDeadlines(tx, companyId, until)));
+      }
+      if (can(member, 'costs:view')) {
+        overview.openIncidents = await tx.incident.count({ where: { companyId, status: 'OPEN' } });
+      }
+
+      overview.deadlines = deadlines
+        .flatMap(({ date, ...rest }) =>
+          date !== null && date <= until
+            ? [{ ...rest, date: date.toISOString().slice(0, 10) }]
+            : [],
+        )
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .slice(0, DEADLINE_COUNT);
+      return overview;
+    });
+  }
+}
