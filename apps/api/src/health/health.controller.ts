@@ -1,8 +1,10 @@
 import type { Health, Readiness } from '@armoosa/contracts';
 import { Controller, Get, HttpStatus, Res } from '@nestjs/common';
 import type { Response } from 'express';
+import { Public } from '../auth/access.js';
 import { DatabaseService } from '../database/database.service.js';
 
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(private readonly database: DatabaseService) {}

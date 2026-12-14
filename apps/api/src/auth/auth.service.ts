@@ -125,7 +125,7 @@ export class AuthService {
         include: {
           memberships: {
             where: { company: { status: 'ACTIVE' } },
-            include: { company: true },
+            include: { company: { include: { settings: true } } },
             orderBy: { company: { name: 'asc' } },
           },
         },
@@ -150,9 +150,9 @@ export class AuthService {
         permissions: [
           ...effectivePermissions({ role, permissions: permissions.filter(isPermission) }),
         ],
-        timezone: company.timezone,
-        currency: company.currency,
-        distanceUnit: company.distanceUnit,
+        timezone: company.settings?.timezone ?? 'UTC',
+        currency: company.settings?.currency ?? 'USD',
+        distanceUnit: company.settings?.distanceUnit ?? 'MILE',
       })),
     };
   }

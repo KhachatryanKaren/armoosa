@@ -1,5 +1,5 @@
 import { healthSchema, readinessSchema } from '@armoosa/contracts';
-import type { INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import type { Server } from 'node:http';
 import request from 'supertest';
@@ -13,14 +13,14 @@ import { DatabaseService } from './database/database.service.js';
 const isReachable = vi.fn<() => Promise<boolean>>();
 
 describe('API', () => {
-  let app: INestApplication<Server>;
+  let app: NestExpressApplication<Server>;
 
   beforeAll(async () => {
     const testingModule = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(DatabaseService)
       .useValue({ isReachable })
       .compile();
-    app = testingModule.createNestApplication<INestApplication<Server>>();
+    app = testingModule.createNestApplication<NestExpressApplication<Server>>();
     configureApp(app);
     await app.init();
   });

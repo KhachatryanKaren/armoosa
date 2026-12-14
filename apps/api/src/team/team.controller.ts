@@ -1,0 +1,63 @@
+import {
+  accessSchema,
+  idSchema,
+  inviteSchema,
+  type AccessInput,
+  type CreatedInvitation,
+  type InviteInput,
+  type Team,
+} from '@armoosa/contracts';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Put } from '@nestjs/common';
+import { CurrentMember, Requires, type Member } from '../auth/access.js';
+import { TeamService } from './team.service.js';
+
+@Controller('companies/:companyId/team')
+export class TeamController {
+  constructor(private readonly team: TeamService) {}
+
+  @Get()
+  @Requires('team:view')
+  list(@CurrentMember() member: Member): Promise<Team> {
+    return this.team.list(member);
+  }
+
+  @Post('invitations')
+  @Requires('team:edit')
+  invite(
+    @CurrentMember() member: Member,
+    @Body({ schema: inviteSchema }) input: InviteInput,
+  ): Promise<CreatedInvitation> {
+    return this.team.invite(member, input);
+  }
+
+  @Delete('invitations/:id')
+  @Requires('team:edit')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  revokeInvitation(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+  ): Promise<void> {
+    return this.team.revokeInvitation(member, id);
+  }
+
+  @Put(':id')
+  @Requires('team:edit')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  changeAccess(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: accessSchema }) input: AccessInput,
+  ): Promise<void> {
+    return this.team.changeAccess(member, id, input);
+  }
+
+  @Delete(':id')
+  @Requires('team:edit')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  remove(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+  ): Promise<void> {
+    return this.team.remove(member, id);
+  }
+}

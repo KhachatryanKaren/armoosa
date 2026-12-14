@@ -257,6 +257,13 @@ CREATE POLICY "company_select" ON "company" FOR SELECT TO "armoosa_api" USING (
 CREATE POLICY "company_update" ON "company" FOR UPDATE TO "armoosa_api"
   USING ("id" = "app_company_id"()) WITH CHECK ("id" = "app_company_id"());
 
+-- A person needs the timezone and units of their companies before one is opened.
+CREATE POLICY "company_settings_select" ON "company_settings" FOR SELECT TO "armoosa_api" USING (
+  EXISTS (
+    SELECT FROM "membership" m
+    WHERE m."company_id" = "company_settings"."company_id" AND m."user_id" = "app_user_id"()
+  )
+);
 CREATE POLICY "company_settings_all" ON "company_settings" FOR ALL TO "armoosa_api"
   USING ("company_id" = "app_company_id"()) WITH CHECK ("company_id" = "app_company_id"());
 

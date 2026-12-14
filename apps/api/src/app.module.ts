@@ -1,11 +1,39 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
+import { AuditController } from './audit/audit.controller.js';
+import { AuditService } from './audit/audit.service.js';
+import { AccessGuard } from './auth/access.guard.js';
+import { AuthController } from './auth/auth.controller.js';
+import { AuthService } from './auth/auth.service.js';
 import { loggerOptions } from './config/logger.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthController } from './health/health.controller.js';
+import { SettingsController } from './settings/settings.controller.js';
+import { TeamController } from './team/team.controller.js';
+import { TeamService } from './team/team.service.js';
 
 @Module({
-  imports: [LoggerModule.forRoot(loggerOptions), DatabaseModule],
-  controllers: [HealthController],
+  imports: [
+    LoggerModule.forRoot(loggerOptions),
+    // Counted per address, in memory. Several API servers will need a shared store.
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 600 }]),
+    DatabaseModule,
+  ],
+  controllers: [
+    HealthController,
+    AuthController,
+    TeamController,
+    SettingsController,
+    AuditController,
+  ],
+  providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: AccessGuard },
+    AuthService,
+    TeamService,
+    AuditService,
+  ],
 })
 export class AppModule {}

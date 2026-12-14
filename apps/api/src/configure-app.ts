@@ -1,11 +1,25 @@
-import type { INestApplication } from '@nestjs/common';
+import { fieldProblems } from '@armoosa/contracts';
+import { StandardSchemaValidationPipe } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
+import { invalid } from './common/app-error.js';
+import { ErrorFilter } from './common/error.filter.js';
 import { env } from './config/env.js';
 
 /** Settings shared by the running API and the tests. */
-export function configureApp(app: INestApplication): void {
+export function configureApp(app: NestExpressApplication): void {
   app.setGlobalPrefix('v1');
+  // The web server runs on the same machine and passes on the visitor's address.
+  app.set('trust proxy', 'loopback');
   app.use(helmet());
+  app.use(cookieParser());
   app.enableCors({ origin: [env.WEB_URL], credentials: true });
+  app.useGlobalPipes(
+    new StandardSchemaValidationPipe({
+      exceptionFactory: (issues) => invalid(fieldProblems(issues)),
+    }),
+  );
+  app.useGlobalFilters(new ErrorFilter());
   app.enableShutdownHooks();
 }

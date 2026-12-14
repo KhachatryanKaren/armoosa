@@ -1,0 +1,43 @@
+import type { Transaction } from '@armoosa/database';
+import type { AccessHolder, Permission } from '@armoosa/domain';
+import { createParamDecorator, SetMetadata, type ExecutionContext } from '@nestjs/common';
+import type { Request } from 'express';
+import type { AuditActor } from '../audit/audit.service.js';
+import type { AccessClaims } from './tokens.js';
+
+export const PUBLIC = 'access:public';
+export const REQUIRED = 'access:required';
+
+/** Works without signing in. */
+export const Public = () => SetMetadata(PUBLIC, true);
+
+/** The permission needed inside the company of the address. Without it the route is closed. */
+export const Requires = (permission: Permission) => SetMetadata(REQUIRED, permission);
+
+/** The signed-in person inside one company, already checked by the access guard. */
+export interface Member extends AccessHolder, AuditActor {
+  readonly membershipId: string;
+  readonly userId: string;
+  /** One transaction limited to this company. */
+  run<T>(work: (tx: Transaction) => Promise<T>): Promise<T>;
+}
+
+export interface CheckedRequest extends Request {
+  claims?: AccessClaims;
+  member?: Member;
+}
+
+function required<T>(value: T | undefined, name: string): T {
+  if (value === undefined) {
+    throw new Error(`${name} is used on a route where the access guard does not set it`);
+  }
+  return value;
+}
+
+export const CurrentClaims = createParamDecorator((_: unknown, context: ExecutionContext) =>
+  required(context.switchToHttp().getRequest<CheckedRequest>().claims, 'CurrentClaims'),
+);
+
+export const CurrentMember = createParamDecorator((_: unknown, context: ExecutionContext) =>
+  required(context.switchToHttp().getRequest<CheckedRequest>().member, 'CurrentMember'),
+);
