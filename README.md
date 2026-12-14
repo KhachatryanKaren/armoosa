@@ -8,7 +8,7 @@ Needs Node.js 24 and pnpm 12.
 
 ```bash
 pnpm install
-cp .env.example .env
+cp .env.example .env   # then fill in DATABASE_URL and DIRECT_URL
 pnpm run dev
 ```
 

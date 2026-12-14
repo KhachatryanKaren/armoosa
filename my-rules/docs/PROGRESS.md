@@ -9,17 +9,19 @@
 - [x] Monorepo: web, API, shared contracts and config
 - [x] `pnpm run dev` starts web and API together
 - [x] Single `.env` file used by all apps
+- [x] Neon development database connected, through Prisma
+- [x] Web and API connected, from the server and the browser
 - [x] Formatting, lint, type checks, unit tests, pull request CI
 
 ## Next
 
 - [ ] Office layout: menu, header, light and dark theme
 - [ ] First database design, for approval
-- [ ] Neon development database connection
+- [ ] Separate limited database login for the API
 - [ ] Company sign-up, login, invitations
 - [ ] Roles and permissions
 - [ ] Audit log
 
 ## Waiting for
 
-- Neon development database links in `.env` (needed for the database steps)
+- Approval of the first database design, when it is ready
