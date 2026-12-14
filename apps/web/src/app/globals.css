@@ -1,1 +1,125 @@
 @import 'tailwindcss';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+:root {
+  color-scheme: light;
+  --canvas: #f3f6f4;
+  --surface: #ffffff;
+  --line: #d9e1dc;
+  --ink: #14201b;
+  --muted: #566860;
+  --accent: #0b6b4f;
+  --accent-hover: #08563f;
+  --accent-ink: #ffffff;
+  --accent-soft: #e0f0e9;
+  --danger: #b3261e;
+  --danger-soft: #fbe9e7;
+  --warning: #855300;
+  --warning-soft: #fcefd6;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #0d1311;
+  --surface: #151d1a;
+  --line: #2a3731;
+  --ink: #e7eeea;
+  --muted: #9aaba2;
+  --accent: #56c79c;
+  --accent-hover: #74d7b1;
+  --accent-ink: #06231a;
+  --accent-soft: #17352a;
+  --danger: #ff9b91;
+  --danger-soft: #3d1d1a;
+  --warning: #f2bd62;
+  --warning-soft: #3a2b10;
+}
+
+@theme inline {
+  --font-sans: var(--font-public-sans), ui-sans-serif, system-ui, sans-serif;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+}
+
+@layer base {
+  body {
+    @apply bg-canvas text-ink font-sans text-sm antialiased;
+  }
+
+  button:not(:disabled),
+  summary,
+  label:has(input[type='checkbox']) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    @apply outline-accent outline-2 outline-offset-2;
+  }
+
+  dialog {
+    @apply text-ink;
+  }
+
+  dialog::backdrop {
+    background: rgb(8 14 12 / 45%);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* On a phone every table row becomes a card, so nobody scrolls sideways. */
+@layer components {
+  .data-table {
+    @apply w-full border-collapse text-left;
+  }
+  .data-table th {
+    @apply text-muted border-line border-b px-4 py-2.5 text-xs font-medium whitespace-nowrap;
+  }
+  .data-table td {
+    @apply border-line border-b px-4 py-3 align-top;
+  }
+  .data-table tbody tr:last-child td {
+    @apply border-b-0;
+  }
+
+  @media (width < 48rem) {
+    .data-table thead {
+      @apply sr-only;
+    }
+    .data-table tbody tr {
+      @apply border-line block border-b px-4 py-3 last:border-b-0;
+    }
+    .data-table td {
+      @apply flex justify-between gap-4 border-0 px-0 py-1 text-right;
+    }
+    .data-table td::before {
+      @apply text-muted text-left;
+      content: attr(data-label);
+    }
+    .data-table td:first-child {
+      @apply text-left text-base font-medium;
+    }
+    .data-table td:first-child::before {
+      content: none;
+    }
+  }
+}
