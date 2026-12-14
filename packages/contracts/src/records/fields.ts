@@ -1,0 +1,70 @@
+import { z } from 'zod';
+
+const nothingToNull = <T>(value: T | null | undefined): T | null => value ?? null;
+
+export const wholeNumber = (min: number, max: number) => z.int().min(min).max(max);
+export const optionalWholeNumber = (min: number, max: number) =>
+  wholeNumber(min, max).nullish().transform(nothingToNull);
+
+/** Exact amounts travel as text, because JavaScript numbers round them. */
+const decimalText = (digits: number, decimals: number) =>
+  z.string().regex(new RegExp(`^\\d{1,${digits}}(\\.\\d{1,${decimals}})?$`));
+export const money = decimalText(8, 2);
+export const optionalMoney = money.nullish().transform(nothingToNull);
+export const quantity = decimalText(6, 3);
+
+export const optionalEmail = z
+  .union([z.literal(''), z.string().trim().toLowerCase().pipe(z.email())])
+  .nullish()
+  .transform((value) => (value === '' ? null : nothingToNull(value)));
+
+/** Accepts usual ways of writing a number and keeps only the digits and a leading plus. */
+export const optionalPhone = z
+  .string()
+  .trim()
+  .nullish()
+  .transform((value) => value?.replace(/[\s().-]/g, '') || null)
+  .refine((value) => value === null || /^\+?\d{7,15}$/.test(value), { message: 'invalid_phone' });
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const daysFromToday = (days: number) =>
+  new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10);
+
+const EARLIEST_DATE = '1990-01-01';
+
+/** A calendar day, `YYYY-MM-DD`. Far dates are almost always typing mistakes. */
+export const date = z.iso
+  .date()
+  .refine((value) => value >= EARLIEST_DATE && value <= daysFromToday(20 * 365), {
+    message: 'unlikely_date',
+  });
+export const optionalDate = date.nullish().transform(nothingToNull);
+
+/** Something that already happened. One day is allowed for people in an earlier timezone. */
+export const pastDate = date.refine((value) => value <= daysFromToday(1), {
+  message: 'future_date',
+});
+
+export const birthDate = z.iso
+  .date()
+  .refine((value) => value >= '1900-01-01' && value <= daysFromToday(1), {
+    message: 'unlikely_date',
+  })
+  .nullish()
+  .transform(nothingToNull);
+
+export const reference = z.uuid();
+export const optionalReference = z
+  .union([z.literal(''), z.uuid()])
+  .nullish()
+  .transform((value) => value || null);
+
+export const choice = <const T extends readonly [string, ...string[]]>(values: T) => z.enum(values);
+
+/** Wrong order is reported on the second date. Empty dates are fine. */
+export function inOrder(
+  first: string | null | undefined,
+  second: string | null | undefined,
+): boolean {
+  return !first || !second || first <= second;
+}
