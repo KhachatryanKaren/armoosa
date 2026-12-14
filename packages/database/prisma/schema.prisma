@@ -1,4 +1,4 @@
-// Models are added after the first database design is approved.
+// Row-level security, grants and the append-only audit trigger are written in the SQL migrations.
 
 generator client {
   provider = "prisma-client"
@@ -7,4 +7,161 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  EMPLOYEE
+  DRIVER
+}
+
+enum CompanyStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum DistanceUnit {
+  MILE
+  KILOMETER
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  READ
+}
+
+/// A person. One login can belong to several companies.
+model User {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  email        String    @unique
+  firstName    String    @map("first_name")
+  lastName     String    @map("last_name")
+  passwordHash String    @map("password_hash")
+  disabledAt   DateTime? @map("disabled_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sessions    Session[]
+  memberships Membership[]
+
+  @@map("app_user")
+}
+
+/// One signed-in device. Only hashes of refresh tokens are stored.
+model Session {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  tokenHash         String    @unique @map("token_hash")
+  previousTokenHash String?   @unique @map("previous_token_hash")
+  rotatedAt         DateTime  @default(now()) @map("rotated_at") @db.Timestamptz(3)
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(3)
+  ip                String?
+  userAgent         String?   @map("user_agent")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Company {
+  id        String        @id @default(uuid(7)) @db.Uuid
+  name      String
+  slug      String        @unique
+  status    CompanyStatus @default(ACTIVE)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  settings    CompanySettings?
+  memberships Membership[]
+  invitations Invitation[]
+  auditEvents AuditEvent[]
+
+  @@map("company")
+}
+
+model CompanySettings {
+  companyId                   String       @id @map("company_id") @db.Uuid
+  timezone                    String       @default("America/Los_Angeles")
+  currency                    String       @default("USD") @db.Char(3)
+  distanceUnit                DistanceUnit @default(MILE) @map("distance_unit")
+  serviceStates               String[]     @default([]) @map("service_states")
+  pickupWindowMinutes         Int          @default(15) @map("pickup_window_minutes")
+  dwellMinutes                Int          @default(15) @map("dwell_minutes")
+  willCallExpiryHours         Int          @default(6) @map("will_call_expiry_hours")
+  lateCancelHours             Int          @default(24) @map("late_cancel_hours")
+  onTimeToleranceMinutes      Int          @default(15) @map("on_time_tolerance_minutes")
+  noShowWaitMinutes           Int          @default(5) @map("no_show_wait_minutes")
+  allowFinishedTripCorrection Boolean      @default(true) @map("allow_finished_trip_correction")
+  updatedAt                   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("company_settings")
+}
+
+model Membership {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  role        Role
+  permissions String[] @default([])
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, userId])
+  @@index([userId])
+  @@map("membership")
+}
+
+model Invitation {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  email       String
+  firstName   String    @map("first_name")
+  lastName    String    @map("last_name")
+  role        Role
+  permissions String[]  @default([])
+  tokenHash   String    @unique @map("token_hash")
+  invitedById String?   @map("invited_by_id") @db.Uuid
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  acceptedAt  DateTime? @map("accepted_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, createdAt(sort: Desc)])
+  @@map("invitation")
+}
+
+/// Append-only. `actorName` is kept so the history stays readable after a person leaves.
+model AuditEvent {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  companyId  String      @map("company_id") @db.Uuid
+  actorId    String?     @map("actor_id") @db.Uuid
+  actorName  String      @map("actor_name")
+  action     AuditAction
+  entityType String      @map("entity_type")
+  entityId   String      @map("entity_id")
+  before     Json?
+  after      Json?
+  reason     String?
+  ip         String?
+  userAgent  String?     @map("user_agent")
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@index([companyId, createdAt(sort: Desc)])
+  @@index([companyId, entityType, entityId])
+  @@map("audit_event")
 }
