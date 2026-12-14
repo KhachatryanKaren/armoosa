@@ -77,10 +77,27 @@ model Company {
   createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  settings    CompanySettings?
-  memberships Membership[]
-  invitations Invitation[]
-  auditEvents AuditEvent[]
+  settings              CompanySettings?
+  memberships           Membership[]
+  invitations           Invitation[]
+  auditEvents           AuditEvent[]
+  levelOfServices       LevelOfService[]
+  noShowReasons         NoShowReason[]
+  facilitys             Facility[]
+  garages               Garage[]
+  vehicleGroups         VehicleGroup[]
+  vehicles              Vehicle[]
+  vehicleConfigurations VehicleConfiguration[]
+  drivers               Driver[]
+  driverCredentials     DriverCredential[]
+  rateSchedules         RateSchedule[]
+  payers                Payer[]
+  members               Member[]
+  authorizations        Authorization[]
+  maintenanceRecords    Maintenance[]
+  fuelRecords           Fuel[]
+  incidents             Incident[]
+  expenses              Expense[]
 
   @@map("company")
 }
@@ -164,4 +181,481 @@ model AuditEvent {
   @@index([companyId, createdAt(sort: Desc)])
   @@index([companyId, entityType, entityId])
   @@map("audit_event")
+}
+
+// Master data. The pair (company, id) is used in relations, so a record can never point to
+// another company.
+
+model LevelOfService {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  companyId         String   @map("company_id") @db.Uuid
+  name              String
+  code              String?
+  positionType      String   @map("position_type")
+  capacityUnits     Int      @map("capacity_units")
+  requiresLift      Boolean  @map("requires_lift")
+  requiresAttendant Boolean  @map("requires_attendant")
+  maxWeightLb       Int?     @map("max_weight_lb")
+  sortOrder         Int      @map("sort_order")
+  status            String
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  members        Member[]
+  authorizations Authorization[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, name])
+  @@map("level_of_service")
+}
+
+model NoShowReason {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  code      String
+  label     String
+  billable  Boolean
+  sortOrder Int      @map("sort_order")
+  status    String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, code])
+  @@map("no_show_reason")
+}
+
+model Facility {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  name        String
+  type        String
+  street      String?
+  unit        String?
+  city        String?
+  state       String?
+  zip         String?
+  phone       String?
+  contact     String?
+  hours       String?
+  stopMinutes Int?     @map("stop_minutes")
+  claimLetter String?  @map("claim_letter")
+  notes       String?
+  status      String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  members Member[]
+
+  @@unique([companyId, id])
+  @@index([companyId, name])
+  @@map("facility")
+}
+
+model Garage {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  name      String
+  type      String
+  street    String?
+  unit      String?
+  city      String?
+  state     String?
+  zip       String?
+  spaces    Int?
+  phone     String?
+  contact   String?
+  hours     String?
+  notes     String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  vehicles Vehicle[]
+  drivers  Driver[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, name])
+  @@map("garage")
+}
+
+model VehicleGroup {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  name      String
+  color     String
+  notes     String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  vehicles Vehicle[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, name])
+  @@map("vehicle_group")
+}
+
+model Vehicle {
+  id                    String    @id @default(uuid(7)) @db.Uuid
+  companyId             String    @map("company_id") @db.Uuid
+  fleetNumber           String    @map("fleet_number")
+  plate                 String
+  make                  String?
+  model                 String?
+  year                  Int?
+  vin                   String?
+  ambulatorySeats       Int       @map("ambulatory_seats")
+  wheelchairPositions   Int       @map("wheelchair_positions")
+  stretcherPositions    Int       @map("stretcher_positions")
+  hasLift               Boolean   @map("has_lift")
+  odometer              Int?
+  fuelType              String    @map("fuel_type")
+  insuranceExpiresOn    DateTime? @map("insurance_expires_on") @db.Date
+  registrationExpiresOn DateTime? @map("registration_expires_on") @db.Date
+  inspectionDueOn       DateTime? @map("inspection_due_on") @db.Date
+  notes                 String?
+  status                String
+  groupId               String?   @map("group_id") @db.Uuid
+  garageId              String?   @map("garage_id") @db.Uuid
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company               Company                @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  group                 VehicleGroup?          @relation(fields: [companyId, groupId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  garage                Garage?                @relation(fields: [companyId, garageId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicleConfigurations VehicleConfiguration[]
+  drivers               Driver[]
+  maintenanceRecords    Maintenance[]
+  fuelRecords           Fuel[]
+  incidents             Incident[]
+  expenses              Expense[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, fleetNumber])
+  @@unique([companyId, plate])
+  @@index([companyId, groupId])
+  @@index([companyId, garageId])
+  @@map("vehicle")
+}
+
+model VehicleConfiguration {
+  id                  String   @id @default(uuid(7)) @db.Uuid
+  companyId           String   @map("company_id") @db.Uuid
+  name                String
+  ambulatorySeats     Int      @map("ambulatory_seats")
+  wheelchairPositions Int      @map("wheelchair_positions")
+  stretcherPositions  Int      @map("stretcher_positions")
+  maxOccupancy        Int      @map("max_occupancy")
+  vehicleId           String   @map("vehicle_id") @db.Uuid
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  vehicle Vehicle @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, vehicleId, name])
+  @@map("vehicle_configuration")
+}
+
+model Driver {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  companyId        String    @map("company_id") @db.Uuid
+  firstName        String    @map("first_name")
+  lastName         String    @map("last_name")
+  employeeNumber   String?   @map("employee_number")
+  phone            String?
+  email            String?
+  hiredOn          DateTime? @map("hired_on") @db.Date
+  licenseNumber    String?   @map("license_number")
+  licenseClass     String?   @map("license_class")
+  licenseExpiresOn DateTime? @map("license_expires_on") @db.Date
+  urgentButton     Boolean   @map("urgent_button")
+  notes            String?
+  status           String
+  homeGarageId     String?   @map("home_garage_id") @db.Uuid
+  usualVehicleId   String?   @map("usual_vehicle_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company           Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  homeGarage        Garage?            @relation(fields: [companyId, homeGarageId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  usualVehicle      Vehicle?           @relation(fields: [companyId, usualVehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  driverCredentials DriverCredential[]
+  fuelRecords       Fuel[]
+  incidents         Incident[]
+  expenses          Expense[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, employeeNumber])
+  @@index([companyId, lastName])
+  @@index([companyId, homeGarageId])
+  @@index([companyId, usualVehicleId])
+  @@map("driver")
+}
+
+model DriverCredential {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  companyId String    @map("company_id") @db.Uuid
+  type      String
+  reference String?
+  issuedBy  String?   @map("issued_by")
+  issuedOn  DateTime? @map("issued_on") @db.Date
+  expiresOn DateTime  @map("expires_on") @db.Date
+  notes     String?
+  driverId  String    @map("driver_id") @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  driver  Driver  @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, expiresOn])
+  @@index([companyId, driverId])
+  @@map("driver_credential")
+}
+
+model RateSchedule {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  companyId       String   @map("company_id") @db.Uuid
+  name            String
+  baseFare        Decimal  @map("base_fare") @db.Decimal(10, 2)
+  perLoadedMile   Decimal  @map("per_loaded_mile") @db.Decimal(10, 2)
+  perDeadheadMile Decimal  @map("per_deadhead_mile") @db.Decimal(10, 2)
+  minimumFare     Decimal  @map("minimum_fare") @db.Decimal(10, 2)
+  freeWaitMinutes Int      @map("free_wait_minutes")
+  perWaitMinute   Decimal  @map("per_wait_minute") @db.Decimal(10, 2)
+  noShowFee       Decimal  @map("no_show_fee") @db.Decimal(10, 2)
+  lateCancelFee   Decimal  @map("late_cancel_fee") @db.Decimal(10, 2)
+  escortFee       Decimal  @map("escort_fee") @db.Decimal(10, 2)
+  baseCode        String?  @map("base_code")
+  mileageCode     String?  @map("mileage_code")
+  waitCode        String?  @map("wait_code")
+  notes           String?
+  status          String
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  payers  Payer[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, name])
+  @@map("rate_schedule")
+}
+
+model Payer {
+  id                     String   @id @default(uuid(7)) @db.Uuid
+  companyId              String   @map("company_id") @db.Uuid
+  name                   String
+  type                   String
+  payerIdentifier        String?  @map("payer_identifier")
+  requiresAuthorization  Boolean  @map("requires_authorization")
+  contact                String?
+  phone                  String?
+  email                  String?
+  paysNoShow             Boolean  @map("pays_no_show")
+  noShowMinWaitMinutes   Int?     @map("no_show_min_wait_minutes")
+  noShowWaitFrom         String   @map("no_show_wait_from")
+  noShowLateGraceMinutes Int      @map("no_show_late_grace_minutes")
+  noShowEvidence         String   @map("no_show_evidence")
+  noShowWithoutArrival   String   @map("no_show_without_arrival")
+  billingNotes           String?  @map("billing_notes")
+  status                 String
+  rateScheduleId         String?  @map("rate_schedule_id") @db.Uuid
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  rateSchedule   RateSchedule?   @relation(fields: [companyId, rateScheduleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  members        Member[]
+  authorizations Authorization[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, name])
+  @@index([companyId, rateScheduleId])
+  @@map("payer")
+}
+
+/// Encrypted by the API: mobilityNotes, privateComment, medicalNotes.
+model Member {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  companyId         String    @map("company_id") @db.Uuid
+  firstName         String    @map("first_name")
+  middleName        String?   @map("middle_name")
+  lastName          String    @map("last_name")
+  memberNumber      String?   @map("member_number")
+  birthDate         DateTime? @map("birth_date") @db.Date
+  sex               String
+  language          String?
+  phone             String?
+  mobile            String?
+  street            String?
+  unit              String?
+  city              String?
+  state             String?
+  zip               String?
+  mailingAddress    String?   @map("mailing_address")
+  weightLb          Int?      @map("weight_lb")
+  requiresAttendant Boolean   @map("requires_attendant")
+  escorts           Int
+  careAttendants    Int       @map("care_attendants")
+  mobilityNotes     String?   @map("mobility_notes")
+  policyNumber      String?   @map("policy_number")
+  alert             String?
+  privateComment    String?   @map("private_comment")
+  medicalNotes      String?   @map("medical_notes")
+  status            String
+  levelOfServiceId  String?   @map("level_of_service_id") @db.Uuid
+  homeFacilityId    String?   @map("home_facility_id") @db.Uuid
+  payerId           String?   @map("payer_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  levelOfService LevelOfService? @relation(fields: [companyId, levelOfServiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  homeFacility   Facility?       @relation(fields: [companyId, homeFacilityId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  payer          Payer?          @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  authorizations Authorization[]
+
+  @@unique([companyId, id])
+  @@index([companyId, lastName])
+  @@index([companyId, memberNumber])
+  @@index([companyId, levelOfServiceId])
+  @@index([companyId, homeFacilityId])
+  @@index([companyId, payerId])
+  @@map("member")
+}
+
+/// Encrypted by the API: diagnosisCodes.
+model Authorization {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  companyId        String   @map("company_id") @db.Uuid
+  number           String
+  validFrom        DateTime @map("valid_from") @db.Date
+  validTo          DateTime @map("valid_to") @db.Date
+  tripsAuthorized  Int?     @map("trips_authorized")
+  diagnosisCodes   String?  @map("diagnosis_codes")
+  notes            String?
+  memberId         String   @map("member_id") @db.Uuid
+  payerId          String   @map("payer_id") @db.Uuid
+  levelOfServiceId String?  @map("level_of_service_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  member         Member          @relation(fields: [companyId, memberId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  payer          Payer           @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  levelOfService LevelOfService? @relation(fields: [companyId, levelOfServiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, payerId, number])
+  @@index([companyId, memberId])
+  @@index([companyId, levelOfServiceId])
+  @@map("authorization")
+}
+
+model Maintenance {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  companyId       String    @map("company_id") @db.Uuid
+  doneOn          DateTime  @map("done_on") @db.Date
+  service         String
+  odometer        Int?
+  cost            Decimal?  @db.Decimal(10, 2)
+  vendor          String?
+  nextDueOn       DateTime? @map("next_due_on") @db.Date
+  nextDueOdometer Int?      @map("next_due_odometer")
+  notes           String?
+  vehicleId       String    @map("vehicle_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  vehicle Vehicle @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, doneOn])
+  @@index([companyId, vehicleId])
+  @@map("maintenance")
+}
+
+model Fuel {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  filledOn  DateTime @map("filled_on") @db.Date
+  gallons   Decimal  @db.Decimal(9, 3)
+  cost      Decimal  @db.Decimal(10, 2)
+  odometer  Int?
+  station   String?
+  notes     String?
+  vehicleId String   @map("vehicle_id") @db.Uuid
+  driverId  String?  @map("driver_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  vehicle Vehicle @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  driver  Driver? @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, filledOn])
+  @@index([companyId, vehicleId])
+  @@index([companyId, driverId])
+  @@map("fuel")
+}
+
+model Incident {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  happenedOn  DateTime @map("happened_on") @db.Date
+  type        String
+  severity    String
+  description String
+  actionTaken String?  @map("action_taken")
+  reportedTo  String?  @map("reported_to")
+  status      String
+  vehicleId   String?  @map("vehicle_id") @db.Uuid
+  driverId    String?  @map("driver_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  vehicle Vehicle? @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  driver  Driver?  @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, happenedOn])
+  @@index([companyId, vehicleId])
+  @@index([companyId, driverId])
+  @@map("incident")
+}
+
+model Expense {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  spentOn   DateTime @map("spent_on") @db.Date
+  category  String
+  amount    Decimal  @db.Decimal(10, 2)
+  vendor    String?
+  notes     String?
+  vehicleId String?  @map("vehicle_id") @db.Uuid
+  driverId  String?  @map("driver_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  vehicle Vehicle? @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  driver  Driver?  @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, spentOn])
+  @@index([companyId, vehicleId])
+  @@index([companyId, driverId])
+  @@map("expense")
 }
