@@ -1,7 +1,7 @@
 {
   "$schema": "https://turborepo.com/schema.json",
   "globalDependencies": [".env"],
-  "globalPassThroughEnv": ["API_PORT", "API_URL", "LOG_LEVEL", "WEB_URL"],
+  "globalPassThroughEnv": ["API_PORT", "API_URL", "DATABASE_URL", "LOG_LEVEL", "WEB_URL"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -17,6 +17,9 @@
     },
     "test": {
       "dependsOn": ["^build"]
+    },
+    "@armoosa/database#typecheck": {
+      "dependsOn": ["build"]
     }
   }
 }

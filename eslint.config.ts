@@ -11,6 +11,7 @@ export default defineConfig([
     '**/.next/**',
     '**/.turbo/**',
     '**/coverage/**',
+    'packages/database/src/generated/**',
     '**/next-env.d.ts',
   ]),
   {

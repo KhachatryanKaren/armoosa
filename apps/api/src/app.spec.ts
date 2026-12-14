@@ -1,18 +1,25 @@
-import { healthSchema } from '@armoosa/contracts';
+import { healthSchema, readinessSchema } from '@armoosa/contracts';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Server } from 'node:http';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from './app.module.js';
 import { env } from './config/env.js';
 import { configureApp } from './configure-app.js';
+import { DatabaseService } from './database/database.service.js';
+
+// The unit tests never open a real database connection.
+const isReachable = vi.fn<() => Promise<boolean>>();
 
 describe('API', () => {
   let app: INestApplication<Server>;
 
   beforeAll(async () => {
-    const testingModule = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const testingModule = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(DatabaseService)
+      .useValue({ isReachable })
+      .compile();
     app = testingModule.createNestApplication<INestApplication<Server>>();
     configureApp(app);
     await app.init();
@@ -25,6 +32,16 @@ describe('API', () => {
   it('reports its health in the shared contract format', async () => {
     const response = await request(app.getHttpServer()).get('/v1/health').expect(200);
     expect(healthSchema.safeParse(response.body).success).toBe(true);
+  });
+
+  it.each([
+    { reachable: true, status: 200, database: 'up' },
+    { reachable: false, status: 503, database: 'down' },
+  ])('answers $status when the database is $database', async ({ reachable, status, database }) => {
+    isReachable.mockResolvedValueOnce(reachable);
+
+    const response = await request(app.getHttpServer()).get('/v1/health/ready').expect(status);
+    expect(readinessSchema.parse(response.body)).toEqual({ database });
   });
 
   it('sends security headers', async () => {

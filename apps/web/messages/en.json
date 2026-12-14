@@ -6,8 +6,12 @@
   "start": {
     "heading": "NEMT Platform",
     "intro": "The project is running. The office app will be built here.",
-    "apiLabel": "API connection",
-    "apiUp": "Connected",
-    "apiDown": "Not reachable"
+    "api": "API",
+    "database": "Database",
+    "fromServer": "Checked by the web server",
+    "fromBrowser": "Checked by your browser",
+    "checking": "Checking…",
+    "up": "Connected",
+    "down": "Not reachable"
   }
 }

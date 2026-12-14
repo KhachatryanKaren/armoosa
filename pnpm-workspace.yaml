@@ -27,6 +27,8 @@ minimumReleaseAgeStrict: true
 # Install scripts are blocked. These packages work with their ready-made binaries.
 allowBuilds:
   '@parcel/watcher': false
+  '@prisma/engines': false
   '@swc/core': false
+  prisma: false
   sharp: false
   unrs-resolver: false
