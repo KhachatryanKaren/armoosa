@@ -10,6 +10,8 @@ import { AuthService } from './auth/auth.service.js';
 import { loggerOptions } from './config/logger.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthController } from './health/health.controller.js';
+import { recordControllers } from './records/record.controller.js';
+import { RecordService } from './records/record.service.js';
 import { SettingsController } from './settings/settings.controller.js';
 import { TeamController } from './team/team.controller.js';
 import { TeamService } from './team/team.service.js';
@@ -27,6 +29,7 @@ import { TeamService } from './team/team.service.js';
     TeamController,
     SettingsController,
     AuditController,
+    ...recordControllers,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
@@ -34,6 +37,7 @@ import { TeamService } from './team/team.service.js';
     AuthService,
     TeamService,
     AuditService,
+    RecordService,
   ],
 })
 export class AppModule {}

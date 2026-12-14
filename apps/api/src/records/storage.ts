@@ -1,0 +1,201 @@
+import type { RecordKind } from '@armoosa/contracts';
+import type { Transaction } from '@armoosa/database';
+
+export type Row = Record<string, unknown> & { id: string };
+
+/** The few database operations that every kind of record needs. */
+interface RecordTable {
+  findMany(args: object): Promise<Row[]>;
+  count(args: object): Promise<number>;
+  findFirst(args: object): Promise<Row | null>;
+  create(args: object): Promise<Row>;
+  update(args: object): Promise<Row>;
+  delete(args: object): Promise<Row>;
+}
+
+type TableName = Extract<
+  keyof Transaction,
+  | 'levelOfService'
+  | 'noShowReason'
+  | 'facility'
+  | 'garage'
+  | 'vehicleGroup'
+  | 'vehicle'
+  | 'vehicleConfiguration'
+  | 'driver'
+  | 'driverCredential'
+  | 'rateSchedule'
+  | 'payer'
+  | 'member'
+  | 'authorization'
+  | 'maintenance'
+  | 'fuel'
+  | 'incident'
+  | 'expense'
+>;
+
+interface Storage {
+  readonly table: TableName;
+  /** Name in the audit history. */
+  readonly entityType: string;
+  /** Columns that together form a readable name. */
+  readonly label: readonly string[];
+  /** Columns to search. `driver.lastName` searches in a connected record. */
+  readonly search: readonly string[];
+  readonly orderBy: readonly Readonly<Record<string, 'asc' | 'desc'>>[];
+  /** Field to blame when a value that must be unique already exists. */
+  readonly unique?: readonly string[];
+  /** Opening a record or a list is written to the audit history. */
+  readonly logReads?: boolean;
+}
+
+const VEHICLE_SEARCH = ['vehicle.fleetNumber', 'vehicle.plate'];
+
+export const STORAGE: Readonly<Record<RecordKind, Storage>> = {
+  levelsOfService: {
+    table: 'levelOfService',
+    entityType: 'level_of_service',
+    label: ['name'],
+    search: ['name', 'code'],
+    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    unique: ['name'],
+  },
+  noShowReasons: {
+    table: 'noShowReason',
+    entityType: 'no_show_reason',
+    label: ['label'],
+    search: ['code', 'label'],
+    orderBy: [{ sortOrder: 'asc' }, { label: 'asc' }],
+    unique: ['code'],
+  },
+  facilities: {
+    table: 'facility',
+    entityType: 'facility',
+    label: ['name'],
+    search: ['name', 'street', 'city', 'phone'],
+    orderBy: [{ name: 'asc' }],
+  },
+  garages: {
+    table: 'garage',
+    entityType: 'garage',
+    label: ['name'],
+    search: ['name', 'street', 'city'],
+    orderBy: [{ name: 'asc' }],
+    unique: ['name'],
+  },
+  vehicleGroups: {
+    table: 'vehicleGroup',
+    entityType: 'vehicle_group',
+    label: ['name'],
+    search: ['name'],
+    orderBy: [{ name: 'asc' }],
+    unique: ['name'],
+  },
+  vehicles: {
+    table: 'vehicle',
+    entityType: 'vehicle',
+    label: ['fleetNumber', 'plate'],
+    search: ['fleetNumber', 'plate', 'make', 'model', 'vin'],
+    orderBy: [{ fleetNumber: 'asc' }],
+    unique: ['fleetNumber', 'plate'],
+  },
+  vehicleConfigurations: {
+    table: 'vehicleConfiguration',
+    entityType: 'vehicle_configuration',
+    label: ['name'],
+    search: ['name', ...VEHICLE_SEARCH],
+    orderBy: [{ name: 'asc' }],
+    unique: ['name'],
+  },
+  drivers: {
+    table: 'driver',
+    entityType: 'driver',
+    label: ['firstName', 'lastName'],
+    search: ['firstName', 'lastName', 'employeeNumber', 'phone', 'email'],
+    orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+    unique: ['employeeNumber'],
+  },
+  driverCredentials: {
+    table: 'driverCredential',
+    entityType: 'driver_credential',
+    label: ['type'],
+    search: ['reference', 'issuedBy', 'driver.firstName', 'driver.lastName'],
+    orderBy: [{ expiresOn: 'asc' }],
+  },
+  rateSchedules: {
+    table: 'rateSchedule',
+    entityType: 'rate_schedule',
+    label: ['name'],
+    search: ['name'],
+    orderBy: [{ name: 'asc' }],
+    unique: ['name'],
+  },
+  payers: {
+    table: 'payer',
+    entityType: 'payer',
+    label: ['name'],
+    search: ['name', 'payerIdentifier', 'contact'],
+    orderBy: [{ name: 'asc' }],
+    unique: ['name'],
+  },
+  members: {
+    table: 'member',
+    entityType: 'member',
+    label: ['firstName', 'lastName'],
+    search: ['firstName', 'lastName', 'memberNumber', 'phone', 'mobile'],
+    orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+    logReads: true,
+  },
+  authorizations: {
+    table: 'authorization',
+    entityType: 'authorization',
+    label: ['number'],
+    search: ['number', 'member.firstName', 'member.lastName', 'payer.name'],
+    orderBy: [{ validTo: 'desc' }],
+    unique: ['number'],
+    logReads: true,
+  },
+  maintenance: {
+    table: 'maintenance',
+    entityType: 'maintenance',
+    label: ['service'],
+    search: ['service', 'vendor', ...VEHICLE_SEARCH],
+    orderBy: [{ doneOn: 'desc' }],
+  },
+  fuel: {
+    table: 'fuel',
+    entityType: 'fuel',
+    label: ['station'],
+    search: ['station', ...VEHICLE_SEARCH],
+    orderBy: [{ filledOn: 'desc' }],
+  },
+  incidents: {
+    table: 'incident',
+    entityType: 'incident',
+    label: ['description'],
+    search: ['description', 'driver.lastName', ...VEHICLE_SEARCH],
+    orderBy: [{ happenedOn: 'desc' }],
+  },
+  expenses: {
+    table: 'expense',
+    entityType: 'expense',
+    label: ['category'],
+    search: ['vendor', 'notes', ...VEHICLE_SEARCH],
+    orderBy: [{ spentOn: 'desc' }],
+  },
+};
+
+/**
+ * All tables share these operations, but their generated types differ.
+ * The values are safe: they are checked by the input schema of the kind before they arrive here.
+ */
+export function tableOf(tx: Transaction, kind: RecordKind): RecordTable {
+  return tx[STORAGE[kind].table] as unknown as RecordTable;
+}
+
+export function labelOf(kind: RecordKind, row: Row): string {
+  return STORAGE[kind].label
+    .map((column) => row[column])
+    .filter((value): value is string => typeof value === 'string' && value !== '')
+    .join(' ');
+}

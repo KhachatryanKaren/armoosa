@@ -12,6 +12,7 @@ export default defineConfig({
       // Not a real server: unit tests must never reach the shared database.
       DATABASE_URL: 'postgresql://test:test@localhost:1/test',
       AUTH_SECRET: 'only-for-tests-only-for-tests-only-for-tests',
+      DATA_KEY: Buffer.alloc(32, 1).toString('base64'),
     },
   },
 });

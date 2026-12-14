@@ -121,3 +121,10 @@ export type RecordPage = z.infer<typeof recordPageSchema>;
 
 export const recordOptionsSchema = z.array(z.object({ id: idSchema, name: z.string() }));
 export type RecordOptions = z.infer<typeof recordOptionsSchema>;
+
+/** One opened record, with its secret fields. */
+export const openedRecordSchema = z.object({
+  item: recordSchema,
+  names: z.record(z.string(), z.string()),
+});
+export type OpenedRecord = z.infer<typeof openedRecordSchema>;

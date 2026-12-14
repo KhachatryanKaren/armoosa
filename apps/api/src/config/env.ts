@@ -8,6 +8,10 @@ const envSchema = z.object({
   WEB_URL: z.url().default('http://localhost:3000'),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   AUTH_SECRET: z.string().min(32),
+  /** 32 bytes in base64. */
+  DATA_KEY: z
+    .base64()
+    .refine((value) => Buffer.from(value, 'base64').length === 32, { message: 'must be 32 bytes' }),
 });
 
 loadRootEnv();
