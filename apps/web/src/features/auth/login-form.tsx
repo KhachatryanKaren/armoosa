@@ -1,0 +1,67 @@
+'use client';
+
+import { loginSchema, type LoginInput } from '@armoosa/contracts';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
+import { useRouter } from 'next/navigation';
+import { Button } from '@/components/button';
+import { Notice } from '@/components/feedback';
+import { Field, fieldAria, Input } from '@/components/field';
+import { api } from '@/lib/api-client';
+import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
+import { useZodForm } from '@/lib/use-zod-form';
+import { AuthCard } from './auth-card';
+
+export function LoginForm() {
+  const t = useTranslations('login');
+  const errorText = useErrorText();
+  const fieldError = useFieldErrorText();
+  const router = useRouter();
+  const client = useQueryClient();
+  const { register, handleSubmit, formState } = useZodForm<LoginInput, LoginInput>({
+    schema: loginSchema,
+    defaultValues: { email: '', password: '' },
+  });
+  const login = useMutation({
+    mutationFn: (input: LoginInput) => api.send('POST', '/auth/login', input),
+    onSuccess: () => {
+      client.clear();
+      router.replace('/');
+    },
+  });
+
+  const emailError = fieldError(formState.errors.email?.message);
+  const passwordError = fieldError(formState.errors.password?.message);
+
+  return (
+    <AuthCard title={t('title')} text={t('text')}>
+      <form
+        noValidate
+        className="flex flex-col gap-4"
+        onSubmit={(event) => void handleSubmit((input) => login.mutate(input))(event)}
+      >
+        {login.isError && <Notice tone="danger">{errorText(login.error)}</Notice>}
+        <Field id="email" label={t('email')} error={emailError}>
+          <Input
+            type="email"
+            autoComplete="username"
+            autoFocus
+            {...fieldAria('email', emailError)}
+            {...register('email')}
+          />
+        </Field>
+        <Field id="password" label={t('password')} error={passwordError}>
+          <Input
+            type="password"
+            autoComplete="current-password"
+            {...fieldAria('password', passwordError)}
+            {...register('password')}
+          />
+        </Field>
+        <Button type="submit" variant="primary" busy={login.isPending || login.isSuccess}>
+          {t('submit')}
+        </Button>
+      </form>
+    </AuthCard>
+  );
+}

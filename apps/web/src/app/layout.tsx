@@ -1,7 +1,12 @@
 import type { Metadata } from 'next';
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { Public_Sans } from 'next/font/google';
+import { THEME_SCRIPT } from '@/lib/theme-script';
 import './globals.css';
+import { Providers } from './providers';
+
+const publicSans = Public_Sans({ subsets: ['latin'], variable: '--font-public-sans' });
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('app');
@@ -10,9 +15,15 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    <html lang={await getLocale()}>
-      <body className="bg-white text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
-        <NextIntlClientProvider>{children}</NextIntlClientProvider>
+    // The script below sets the theme before React starts, so this attribute may differ.
+    <html lang={await getLocale()} className={publicSans.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
+      <body>
+        <NextIntlClientProvider>
+          <Providers>{children}</Providers>
+        </NextIntlClientProvider>
       </body>
     </html>
   );
