@@ -30,6 +30,7 @@ Versions were checked on npm on 2026-12-14. Exact versions are pinned when the p
 | 1.7 | Node.js | 24 LTS | 🟡 | |
 | 1.8 | Task runner | Turborepo 2 | 🟡 | Starts and builds all apps together |
 | 1.9 | Git | Feature branches, Conventional Commits | 🟡 | Template standard |
+| 1.10 | Secrets | One `.env` file for the whole project, holding all secrets | ✅ | Kept in the root folder, never committed. No `.env` files inside apps or packages |
 
 ## 2. Folder layout
 
