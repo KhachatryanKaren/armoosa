@@ -1,0 +1,27 @@
+# Dependabot: keep GitHub Actions, the validator's npm deps, and app npm (if added later) up to date.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  # Agent config validator dependencies (lockfile in scripts/agent-validation)
+  - package-ecosystem: "npm"
+    directory: "/scripts/agent-validation"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 2
+
+  # ────────────────────────────────────────────────
+  # npm (app) — раскомментировать при создании проекта
+  # (когда появится package.json)
+  # ────────────────────────────────────────────────
+  # - package-ecosystem: "npm"
+  #   directory: "/"
+  #   schedule:
+  #     interval: "weekly"
+  #   open-pull-requests-limit: 5
+  #   labels:
+  #     - "dependencies"

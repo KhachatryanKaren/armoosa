@@ -1,0 +1,50 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Env and secrets
+.env
+.env.*
+!.env.example
+*.env
+.envrc
+
+# Private material and key files (keep outside the repo; reference by path in .env)
+Private/
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ecdsa*
+id_ed25519*
+*credentials*.json
+service-account*.json
+client_secret*.json
+
+# Payment-provider documents (PDF/DOCX/ZIP manuals, transcriptions, handover notes) are not
+# stored in the template: providers supply current documents per project, kept outside the repo.
+docs/reference/payment integration/official-api-integration-docs/
+
+# Dependencies (if scripts use Node/npm)
+node_modules/
+
+# Build output
+.next/
+dist/
+build/
+coverage/
+
+# Logs and temp
+*.log
+npm-debug.log*
+tmp/
+temp/
+.cache/
+
+# IDE (optional, uncomment if needed)
+# .idea/
+# .vscode/
+# *.swp
+# *.swo
+#docs/reference/payment integration/Example only

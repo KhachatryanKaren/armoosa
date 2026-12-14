@@ -1,0 +1,60 @@
+# CI приложения на GitHub: только на pull_request; внутри lint (вместе с format check), typecheck, unit-тесты и build.
+# После merge в main не повторять. e2e, dependency audit и secret scan выполняются локально
+# (см. .cursor/rules/17-cicd.mdc), результат записывается как evidence в PR/release (.github/PULL_REQUEST_TEMPLATE.md).
+# Скрипт `test` должен запускать только unit-тесты; e2e — отдельным скриптом (например `test:e2e`) локально.
+# Это не валидатор Rules-Template (.github/workflows/agent-config-validation.yml) и не деплой (deploy-vercel.yml).
+# Скопировать в .github/workflows/ci.yml нового проекта.
+
+name: CI
+
+on:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '20'
+  PNPM_VERSION: '9'
+
+jobs:
+  # ==========================================
+  # QUALITY — блокирующий, PR не мержится без него
+  # ==========================================
+  quality:
+    name: Quality checks
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint — format check
+        run: pnpm format:check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Type check
+        run: pnpm typecheck
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build

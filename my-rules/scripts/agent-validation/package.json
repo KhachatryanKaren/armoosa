@@ -1,0 +1,14 @@
+{
+  "name": "agent-validation",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Isolated tooling for scripts/validate-agent-config.mjs: strict YAML 1.2 frontmatter parsing for Cursor Rules and Agent Skills, and the template-origin.json field contract. Not an application dependency.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "scripts": {
+    "test": "node --test test/frontmatter.test.mjs test/template-origin.test.mjs"
+  },
+  "dependencies": {
+    "yaml": "2.9.1"
+  }
+}

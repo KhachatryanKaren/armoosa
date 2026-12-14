@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "repository": "https://github.com/neetrino/Rules-Template",
+  "tag": null,
+  "commit": null,
+  "recordedAt": null,
+  "protectedPaths": [
+    "README.md",
+    "LICENSE",
+    "list.md",
+    "docs/BRIEF.md"
+  ]
+}

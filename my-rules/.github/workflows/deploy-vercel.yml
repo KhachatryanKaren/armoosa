@@ -1,0 +1,75 @@
+# Стандарт деплоя Vercel: GitHub Actions + Vercel CLI токеном владельца.
+# Канон и чеклист подключения: Vercel/README.md в DevOps Control.
+#
+# Копировать в репозиторий приложения как:
+#   .github/workflows/deploy-vercel.yml
+#
+# Нужно:
+#   Organization secret VERCEL_DEPLOY_TOKEN, доступ All repositories.
+#   В repo не класть: repo-секрет с тем же именем перекрывает organization secret.
+#   Variable VERCEL_ORG_ID       — team_pdw3vDn593ayeYSdeAiQbmmm
+#   Variable VERCEL_PROJECT_ID   — prj_... этого проекта
+#   Пока VERCEL_PROJECT_ID не задан (новый repo из шаблона), job пропускается.
+#
+# main            → production
+# deploy, staging → preview
+# Сборка идёт на Vercel (env vars, включая sensitive, подставляет Vercel).
+# .git удаляется перед deploy: с git metadata Vercel проверяет автора commit
+# и блокирует deployment (seatBlock TEAM_ACCESS_REQUIRED). Не убирать этот шаг.
+# Native Vercel Git integration и Ignored Build Step у проекта должны быть
+# отключены (Git link проверяется перед deploy, иначе run падает). Не деплоит Coolify, Cloud Run, Hetzner — только Vercel.
+
+name: Deploy to Vercel
+
+on:
+  push:
+    branches: [main, deploy, staging]
+  workflow_dispatch:
+
+concurrency:
+  group: vercel-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: ${{ vars.VERCEL_PROJECT_ID != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_DEPLOY_TOKEN }}
+      PROD_FLAG: ${{ github.ref_name == 'main' && '--prod' || '' }}
+    steps:
+      - name: Check configuration
+        run: |
+          for v in VERCEL_ORG_ID VERCEL_PROJECT_ID VERCEL_TOKEN; do
+            [ -n "${!v}" ] || { echo "::error::$v is not set"; exit 1; }
+          done
+      - name: Check Vercel project is not connected to Git
+        run: |
+          project=$(curl -fsS -H "Authorization: Bearer $VERCEL_TOKEN" \
+            "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID?teamId=$VERCEL_ORG_ID")
+          if [ -n "$(jq -c '.link // empty' <<<"$project")" ]; then
+            echo "::error::Vercel project is still connected to Git: every push deploys twice. Vercel → project → Settings → Git → Disconnect, then re-run this workflow."
+            exit 1
+          fi
+          if [ -n "$(jq -r '.commandForIgnoringBuildStep // empty' <<<"$project")" ]; then
+            echo "::warning::Ignored Build Step is set in Vercel. Clear it: Settings → Git → Ignored Build Step."
+          fi
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Strip git metadata
+        run: rm -rf .git
+      - run: npm install -g vercel@65.7.0
+      - name: Deploy
+        run: |
+          vercel deploy $PROD_FLAG --yes --token="$VERCEL_TOKEN" \
+            --meta ciCommit="$GITHUB_SHA" \
+            --meta ciRef="$GITHUB_REF_NAME" \
+            --meta ciActor="$GITHUB_ACTOR" \
+            --meta ciRun="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

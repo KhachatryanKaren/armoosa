@@ -1,0 +1,37 @@
+# Validates Agent configuration (Cursor Rules, Skills, catalog) on every pull request.
+# Read-only: no deployment, no secrets, no write permissions, no dependency caching.
+
+name: Agent config validation
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-config-validation-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install validator dependencies (lockfile, no lifecycle scripts)
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/agent-validation
+
+      - name: Validate Agent configuration
+        run: node scripts/validate-agent-config.mjs
+
+      - name: Validator tests (frontmatter parser, template origin)
+        run: node --test scripts/agent-validation/test/frontmatter.test.mjs scripts/agent-validation/test/template-origin.test.mjs

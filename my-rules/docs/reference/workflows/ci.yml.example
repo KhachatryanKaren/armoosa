@@ -1,0 +1,35 @@
+# Структурная проверка репозитория по шаблону Rules-Template (наличие rules/docs), не CI приложения.
+# CI приложения (только pull_request: lint, typecheck, unit-тесты, build) — в ci-quality.yml.example.
+# Конфигурацию Agent проверяет отдельный .github/workflows/agent-config-validation.yml.
+
+name: CI
+
+on:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check required structure
+        run: |
+          test -f .cursor/rules/00-core.mdc || (echo "Missing .cursor/rules/00-core.mdc" && exit 1)
+          test -f docs/BRIEF.md || (echo "Missing docs/BRIEF.md" && exit 1)
+          test -d .cursor/rules || (echo "Missing .cursor/rules/" && exit 1)
+          test -d docs/reference/templates || (echo "Missing docs/reference/templates/" && exit 1)
+          echo "Structure OK"
+
+      - name: Check docs when present (TECH_CARD/ARCHITECTURE/PROGRESS created at onboarding)
+        run: |
+          for f in docs/TECH_CARD.md docs/01-ARCHITECTURE.md docs/PROGRESS.md; do
+            if [ -f "$f" ]; then
+              test -s "$f" || (echo "Empty: $f" && exit 1)
+            fi
+          done
+          echo "Docs check OK"
