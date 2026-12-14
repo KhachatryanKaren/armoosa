@@ -2,7 +2,7 @@ import { inContext, type PrismaClient } from '@armoosa/database';
 import { startTestDatabase } from '@armoosa/database/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import type { Server } from 'node:http';
+import { createServer, type RequestListener } from 'node:http';
 import request from 'supertest';
 import { AppModule } from './app.module.js';
 import { createSecretToken, hashToken } from './auth/tokens.js';
@@ -38,17 +38,17 @@ export async function startTestApi(): Promise<TestApi> {
     .overrideProvider(DatabaseService)
     .useValue(service)
     .compile();
-  const app = testingModule.createNestApplication<NestExpressApplication<Server>>();
+  const app = testingModule.createNestApplication<NestExpressApplication>();
   configureApp(app);
   await app.init();
 
-  // The tests call the API directly, so the cookie paths of the web app are made wider.
-  const server = app.getHttpServer();
-  const widenCookiePaths = (agent: Browser): Browser =>
-    agent.set('Origin', env.WEB_URL).set('X-Test-Cookies', '1');
-  app.enableShutdownHooks();
-
-  const browser = () => widenCookiePaths(request.agent(server));
+  // Forwards /api/v1 like the web app does, so cookies have the same paths as in a real browser.
+  const handle = app.getHttpAdapter().getInstance() as unknown as RequestListener;
+  const server = createServer((incoming, outgoing) => {
+    incoming.url = incoming.url?.replace(/^\/api/, '');
+    handle(incoming, outgoing);
+  });
+  const browser = () => request.agent(server).set('Origin', env.WEB_URL);
 
   return {
     client,
@@ -78,7 +78,7 @@ export async function startTestApi(): Promise<TestApi> {
     async join(token) {
       const agent = browser();
       await agent
-        .post('/v1/auth/invitations/accept')
+        .post('/api/v1/auth/invitations/accept')
         .send({ token, hasAccount: false, firstName: 'Test', lastName: 'Person', password: PASSWORD })
         .expect(204);
       return agent;
