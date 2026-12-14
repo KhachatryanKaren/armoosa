@@ -1,0 +1,92 @@
+import {
+  openedRecordSchema,
+  recordOptionsSchema,
+  recordPageSchema,
+  recordSchema,
+  type RecordKind,
+} from '@armoosa/contracts';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCompany } from '@/features/auth/session';
+import { api } from '@/lib/api-client';
+
+export interface ListFilter {
+  readonly search: string;
+  readonly status: string;
+  readonly page: number;
+}
+
+function query({ search, status, page }: ListFilter): string {
+  const params = new URLSearchParams({ page: String(page) });
+  if (search !== '') {
+    params.set('search', search);
+  }
+  if (status !== '') {
+    params.set('status', status);
+  }
+  return params.toString();
+}
+
+export function useRecords(kind: RecordKind, filter: ListFilter) {
+  const { path } = useCompany();
+  const url = path(`records/${kind}`);
+  return useQuery({
+    queryKey: [url, 'list', filter],
+    queryFn: () => api.get(`${url}?${query(filter)}`, recordPageSchema),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useRecord(kind: RecordKind, id: string | null) {
+  const { path } = useCompany();
+  const url = path(`records/${kind}`);
+  return useQuery({
+    queryKey: [url, 'one', id],
+    enabled: id !== null,
+    queryFn: () => api.get(`${url}/${id}`, openedRecordSchema),
+    // A form must never start from old values.
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+export function useRecordOptions(kind: RecordKind, search: string, enabled: boolean) {
+  const { path } = useCompany();
+  const url = path(`records/${kind}`);
+  return useQuery({
+    queryKey: [url, 'options', search],
+    enabled,
+    queryFn: () =>
+      api.get(`${url}/options?${new URLSearchParams({ search }).toString()}`, recordOptionsSchema),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Refreshes every list of the company, because other kinds can show the changed name. */
+function useRefresh() {
+  const client = useQueryClient();
+  return () => client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[1] !== 'one' });
+}
+
+export function useSaveRecord(kind: RecordKind, id: string | null) {
+  const { path } = useCompany();
+  const refresh = useRefresh();
+  const url = path(`records/${kind}`);
+  return useMutation({
+    mutationFn: (input: Record<string, unknown>) =>
+      id === null
+        ? api.submit('POST', url, input, recordSchema)
+        : api.submit('PUT', `${url}/${id}`, input, recordSchema),
+    onSuccess: refresh,
+  });
+}
+
+export function useDeleteRecord(kind: RecordKind, id: string | null) {
+  const { path } = useCompany();
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: () => api.send('DELETE', path(`records/${kind}/${id}`)),
+    onSuccess: refresh,
+  });
+}

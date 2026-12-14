@@ -1,0 +1,267 @@
+'use client';
+
+import { recordDefinition, type OpenedRecord, type RecordKind } from '@armoosa/contracts';
+import { useTranslations } from 'next-intl';
+import { useState, type ReactNode } from 'react';
+import { Controller, type Control, type UseFormRegister } from 'react-hook-form';
+import { z } from 'zod';
+import { Button } from '@/components/button';
+import { Notice } from '@/components/feedback';
+import { Checkbox, Field, fieldAria, Input, Select, Textarea } from '@/components/field';
+import { useCompany } from '@/features/auth/session';
+import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
+import { useZodForm } from '@/lib/use-zod-form';
+import {
+  fromFormValues,
+  RECORD_FORMS,
+  toFormValues,
+  type FieldSpec,
+  type FormValues,
+} from './forms';
+import { useDeleteRecord, useSaveRecord } from './queries';
+import { ReferencePicker } from './reference-picker';
+import { useRecordText } from './use-record-text';
+
+interface RecordFormProps {
+  readonly kind: RecordKind;
+  /** `null` for a new record. */
+  readonly opened: OpenedRecord | null;
+  readonly onClose: () => void;
+  /** The form tells when it has unsaved changes and the person tries to leave. */
+  readonly asksToDiscard: boolean;
+  readonly onKeepEditing: () => void;
+  readonly onDirtyChange: (dirty: boolean) => void;
+}
+
+/** A field is required when the API does not accept an empty value for it. */
+function isRequired(kind: RecordKind, { name, type }: FieldSpec): boolean {
+  const schema = recordDefinition(kind).input.shape[name] as z.ZodType;
+  return type !== 'check' && !schema.safeParse(null).success;
+}
+
+export function RecordForm({
+  kind,
+  opened,
+  onClose,
+  asksToDiscard,
+  onKeepEditing,
+  onDirtyChange,
+}: RecordFormProps) {
+  const t = useTranslations('records');
+  const text = useRecordText();
+  const errorText = useErrorText();
+  const fieldError = useFieldErrorText();
+  const { can } = useCompany();
+  const [asksToDelete, setAsksToDelete] = useState(false);
+
+  const id = opened?.item.id ?? null;
+  const { area, input: schema } = recordDefinition(kind);
+  const mayEdit = can(`${area}:edit` as never);
+  const mayDelete = id !== null && can(`${area}:delete` as never);
+
+  const form = useZodForm<FormValues, Record<string, unknown>>({
+    schema,
+    defaultValues: toFormValues(kind, opened?.item),
+    prepare: (values) => fromFormValues(kind, values),
+  });
+  const save = useSaveRecord(kind, id);
+  const remove = useDeleteRecord(kind, id);
+  const errors = form.formState.errors as Partial<Record<string, { message?: string }>>;
+  const hasFieldErrors = Object.keys(errors).length > 0;
+
+  const submit = form.handleSubmit((input) =>
+    save.mutate(input, { onSuccess: onClose, onError: form.showApiProblems }),
+  );
+
+  let footer: ReactNode;
+  if (asksToDelete) {
+    footer = (
+      <Question text={t('deleteQuestion')}>
+        <Button onClick={() => setAsksToDelete(false)}>{t('keep')}</Button>
+        <Button
+          variant="danger"
+          busy={remove.isPending}
+          onClick={() => {
+            remove.mutate(undefined, {
+              onSuccess: onClose,
+              onError: () => setAsksToDelete(false),
+            });
+          }}
+        >
+          {t('delete')}
+        </Button>
+      </Question>
+    );
+  } else if (asksToDiscard) {
+    footer = (
+      <Question text={t('discardQuestion')}>
+        <Button onClick={onKeepEditing}>{t('keepEditing')}</Button>
+        <Button variant="danger" onClick={onClose}>
+          {t('discard')}
+        </Button>
+      </Question>
+    );
+  } else {
+    footer = (
+      <>
+        {mayDelete && (
+          <Button variant="quiet" className="mr-auto" onClick={() => setAsksToDelete(true)}>
+            {t('delete')}
+          </Button>
+        )}
+        <Button onClick={onClose}>{mayEdit ? t('cancel') : t('close')}</Button>
+        {mayEdit && (
+          <Button type="submit" variant="primary" busy={save.isPending}>
+            {t('save')}
+          </Button>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <form
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+      onChange={() => onDirtyChange(true)}
+      onSubmit={(event) => void submit(event)}
+    >
+      <fieldset disabled={!mayEdit} className="flex flex-1 flex-col gap-7 overflow-y-auto p-5">
+        {hasFieldErrors && <Notice tone="danger">{t('checkFields')}</Notice>}
+        {save.isError && !hasFieldErrors && (
+          <Notice tone="danger">{errorText(save.error)}</Notice>
+        )}
+        {remove.isError && <Notice tone="danger">{errorText(remove.error)}</Notice>}
+        {RECORD_FORMS[kind].sections.map(({ title, fields }) => (
+          <section key={title}>
+            <h3 className="mb-3 font-semibold">{text.section(title)}</h3>
+            <div className="grid gap-x-4 gap-y-4 sm:grid-cols-2">
+              {fields.map((spec) => (
+                <RecordField
+                  key={spec.name}
+                  kind={kind}
+                  spec={spec}
+                  error={fieldError(errors[spec.name]?.message)}
+                  register={form.register}
+                  control={form.control}
+                  names={opened?.names ?? {}}
+                  onPick={() => onDirtyChange(true)}
+                />
+              ))}
+            </div>
+          </section>
+        ))}
+      </fieldset>
+      <footer className="border-line bg-surface flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3.5">
+        {footer}
+      </footer>
+    </form>
+  );
+}
+
+function Question({ text, children }: { text: string; children: ReactNode }) {
+  return (
+    <div role="alert" className="flex w-full flex-wrap items-center justify-end gap-2">
+      <p className="mr-auto font-medium">{text}</p>
+      {children}
+    </div>
+  );
+}
+
+interface RecordFieldProps {
+  readonly kind: RecordKind;
+  readonly spec: FieldSpec;
+  readonly error: string | undefined;
+  readonly register: UseFormRegister<FormValues>;
+  readonly control: Control<FormValues, unknown, Record<string, unknown>>;
+  readonly names: Readonly<Record<string, string>>;
+  readonly onPick: () => void;
+}
+
+function RecordField({ kind, spec, error, register, control, names, onPick }: RecordFieldProps) {
+  const t = useTranslations('records');
+  const text = useRecordText();
+  const { name, type } = spec;
+  const id = `field-${name}`;
+  const required = isRequired(kind, spec);
+  const label = text.field(name);
+  const hint = text.hint(name);
+  const aria = fieldAria(id, error, hint);
+
+  if (type === 'check') {
+    return <Checkbox label={label} className="self-end" {...register(name)} />;
+  }
+
+  let input: ReactNode;
+  switch (type) {
+    case 'area':
+      input = <Textarea {...aria} {...register(name)} />;
+      break;
+    case 'choice': {
+      const schema = recordDefinition(kind).input.shape[name];
+      const options = schema instanceof z.ZodEnum ? schema.options : [];
+      input = (
+        <Select {...aria} {...register(name)}>
+          <option value="" disabled>
+            {t('choose')}
+          </option>
+          {options.map((option) => (
+            <option key={option} value={option}>
+              {text.choice(String(option))}
+            </option>
+          ))}
+        </Select>
+      );
+      break;
+    }
+    case 'reference':
+      input = (
+        <Controller
+          name={name}
+          control={control}
+          render={({ field }) => (
+            <ReferencePicker
+              {...aria}
+              kind={recordDefinition(kind).references?.[name] as RecordKind}
+              value={String(field.value)}
+              savedName={names[String(field.value)] ?? ''}
+              required={required}
+              onChange={(value) => {
+                field.onChange(value);
+                onPick();
+              }}
+            />
+          )}
+        />
+      );
+      break;
+    case 'number':
+    case 'money':
+      input = (
+        <Input
+          inputMode={type === 'number' ? 'numeric' : 'decimal'}
+          className="tabular-nums"
+          {...aria}
+          {...register(name)}
+        />
+      );
+      break;
+    case 'text':
+    case 'date':
+    case 'color':
+      input = <Input type={type} {...aria} {...register(name)} />;
+  }
+
+  return (
+    <Field
+      id={id}
+      label={label}
+      required={required}
+      hint={hint}
+      error={error}
+      className={type === 'area' ? 'sm:col-span-2' : ''}
+    >
+      {input}
+    </Field>
+  );
+}

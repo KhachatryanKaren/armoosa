@@ -1,0 +1,90 @@
+'use client';
+
+import type { RecordItem } from '@armoosa/contracts';
+import { useTranslations } from 'next-intl';
+import { Badge, type Tone } from '@/components/feedback';
+import { daysBetween, useFormat } from '@/lib/format';
+import type { FieldSpec } from './forms';
+import { useRecordText } from './use-record-text';
+
+const WARNING_DAYS = 30;
+
+const STATUS_TONES: Partial<Record<string, Tone>> = {
+  ACTIVE: 'good',
+  RESOLVED: 'good',
+  OPEN: 'warning',
+  ON_LEAVE: 'warning',
+  OUT_OF_SERVICE: 'danger',
+  MEDIUM: 'warning',
+  HIGH: 'danger',
+  CRITICAL: 'danger',
+};
+const BADGE_FIELDS = new Set(['status', 'severity']);
+
+interface RecordValueProps {
+  readonly spec: FieldSpec;
+  readonly item: RecordItem;
+  readonly names: Readonly<Record<string, string>>;
+}
+
+/** One value of a record as people read it. */
+export function RecordValue({ spec: { name, type, deadline }, item, names }: RecordValueProps) {
+  const t = useTranslations('records');
+  const text = useRecordText();
+  const format = useFormat();
+  const value = item[name];
+
+  if (type === 'check') {
+    return value === true ? t('yes') : t('no');
+  }
+  if (value === null || value === undefined || value === '') {
+    return <span className="text-muted">–</span>;
+  }
+  if (typeof value === 'number') {
+    return <span className="tabular-nums">{format.number(value)}</span>;
+  }
+  if (typeof value !== 'string') {
+    return null;
+  }
+
+  switch (type) {
+    case 'reference':
+      return names[value] ?? t('unknownRecord');
+    case 'money':
+      return <span className="tabular-nums">{format.money(value)}</span>;
+    case 'color':
+      return (
+        <span
+          role="img"
+          aria-label={value}
+          className="border-line inline-block size-4 rounded-full border align-middle"
+          style={{ backgroundColor: value }}
+        />
+      );
+    case 'choice':
+      return BADGE_FIELDS.has(name) ? (
+        <Badge tone={STATUS_TONES[value] ?? 'neutral'}>{text.choice(value)}</Badge>
+      ) : (
+        text.choice(value)
+      );
+    case 'date': {
+      const day = <span className="whitespace-nowrap tabular-nums">{format.day(value)}</span>;
+      const daysLeft = daysBetween(format.today, value);
+      if (deadline !== true || daysLeft > WARNING_DAYS) {
+        return day;
+      }
+      return (
+        <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+          {day}
+          {daysLeft < 0 ? (
+            <Badge tone="danger">{t('expired')}</Badge>
+          ) : (
+            <Badge tone="warning">{t('daysLeft', { days: daysLeft })}</Badge>
+          )}
+        </span>
+      );
+    }
+    default:
+      return <span className="line-clamp-2 break-words">{value}</span>;
+  }
+}

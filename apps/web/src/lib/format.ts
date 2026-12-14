@@ -1,0 +1,37 @@
+import { useLocale } from 'next-intl';
+import { useMemo } from 'react';
+import { useCompany } from '@/features/auth/session';
+
+/** Today as `YYYY-MM-DD` in the company's timezone, not the browser's. */
+export function todayIn(timezone: string, now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(now);
+}
+
+/** Days from one calendar day to another. Negative when the second is earlier. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+}
+
+/** Dates, times and money in the way of the open company. */
+export function useFormat() {
+  const locale = useLocale();
+  const { timezone, currency } = useCompany().company;
+  return useMemo(() => {
+    // A calendar day has no timezone, so it is always read and shown as UTC.
+    const day = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
+    const moment = new Intl.DateTimeFormat(locale, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: timezone,
+    });
+    const amount = new Intl.NumberFormat(locale, { style: 'currency', currency });
+    const number = new Intl.NumberFormat(locale);
+    return {
+      today: todayIn(timezone),
+      day: (value: string) => day.format(new Date(value)),
+      moment: (value: string) => moment.format(new Date(value)),
+      money: (value: string) => amount.format(Number(value)),
+      number: (value: number) => number.format(value),
+    };
+  }, [locale, timezone, currency]);
+}

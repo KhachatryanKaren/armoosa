@@ -1,0 +1,135 @@
+'use client';
+
+import type { RecordKind } from '@armoosa/contracts';
+import { ChevronDown } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { useDeferredValue, useState, type KeyboardEvent } from 'react';
+import { classes } from '@/components/classes';
+import { Input } from '@/components/field';
+import { useRecordOptions } from './queries';
+
+interface ReferencePickerProps {
+  readonly id: string;
+  readonly kind: RecordKind;
+  readonly value: string;
+  /** Name of the saved value, known before any option is loaded. */
+  readonly savedName: string;
+  readonly required: boolean;
+  readonly onChange: (id: string) => void;
+  readonly 'aria-invalid'?: boolean | undefined;
+  readonly 'aria-describedby'?: string | undefined;
+}
+
+/** Chooses another record by typing a part of its name. */
+export function ReferencePicker({
+  id,
+  kind,
+  value,
+  savedName,
+  required,
+  onChange,
+  ...aria
+}: ReferencePickerProps) {
+  const t = useTranslations('records');
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState<string | null>(null);
+  const [name, setName] = useState(savedName);
+  const [active, setActive] = useState(0);
+  const search = useDeferredValue(typed ?? '');
+  const options = useRecordOptions(kind, search, open);
+
+  const none = { id: '', name: t('noValue') };
+  const items = [...(required || search !== '' ? [] : [none]), ...(options.data ?? [])];
+  const listId = `${id}-options`;
+
+  const close = () => {
+    setOpen(false);
+    setTyped(null);
+  };
+  const choose = (item: { id: string; name: string } | undefined) => {
+    if (item !== undefined) {
+      setName(item.id === '' ? '' : item.name);
+      onChange(item.id);
+      close();
+    }
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      setOpen(true);
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      setActive((index) => Math.min(Math.max(index + step, 0), Math.max(items.length - 1, 0)));
+    } else if (event.key === 'Enter' && open) {
+      event.preventDefault();
+      choose(items[active]);
+    } else if (event.key === 'Escape' && open) {
+      // Closes only the list, not the whole form.
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    }
+  };
+
+  return (
+    <div className="relative">
+      <Input
+        {...aria}
+        id={id}
+        role="combobox"
+        autoComplete="off"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-activedescendant={open && items[active] ? `${listId}-${active}` : undefined}
+        placeholder={t('choose')}
+        className="pr-8"
+        value={typed ?? (value === '' ? '' : name)}
+        onClick={() => setOpen(true)}
+        onChange={(event) => {
+          setTyped(event.target.value);
+          setActive(0);
+          setOpen(true);
+        }}
+        onKeyDown={onKeyDown}
+        onBlur={close}
+      />
+      <ChevronDown
+        aria-hidden
+        className="text-muted pointer-events-none absolute top-2.5 right-2.5 size-4"
+      />
+      {open && (
+        <ul
+          id={listId}
+          role="listbox"
+          className="border-line bg-surface absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-md border py-1 shadow-lg"
+        >
+          {items.map((item, index) => (
+            <li
+              key={item.id}
+              id={`${listId}-${index}`}
+              role="option"
+              aria-selected={item.id === value}
+              className={classes(
+                'cursor-pointer px-3 py-2',
+                index === active && 'bg-accent-soft',
+                item.id === value && 'font-medium',
+                item.id === '' && 'text-muted',
+              )}
+              onMouseEnter={() => setActive(index)}
+              // Before the input loses focus and closes the list.
+              onMouseDown={(event) => {
+                event.preventDefault();
+                choose(item);
+              }}
+            >
+              {item.name}
+            </li>
+          ))}
+          {options.data?.length === 0 && (
+            <li className="text-muted px-3 py-2">{t('nothingFound')}</li>
+          )}
+          {options.isError && <li className="text-danger px-3 py-2">{t('optionsFailed')}</li>}
+        </ul>
+      )}
+    </div>
+  );
+}

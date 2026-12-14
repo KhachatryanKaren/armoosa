@@ -1,0 +1,422 @@
+import type { RecordKind } from '@armoosa/contracts';
+
+export type FieldType =
+  | 'text'
+  | 'area'
+  | 'number'
+  | 'money'
+  | 'date'
+  | 'choice'
+  | 'check'
+  | 'reference'
+  | 'color';
+
+export interface FieldSpec {
+  readonly name: string;
+  readonly type: FieldType;
+  /** A future date that is worth a warning when it is near or over. */
+  readonly deadline?: boolean;
+}
+
+interface FormSection {
+  readonly title: string;
+  readonly fields: readonly FieldSpec[];
+}
+
+interface RecordForm {
+  readonly sections: readonly FormSection[];
+  /** Fields shown in the list. The first one opens the record. */
+  readonly columns: readonly string[];
+  /** Values of a new record. Everything else starts empty. */
+  readonly defaults: Readonly<Record<string, string | boolean>>;
+}
+
+const of =
+  (type: FieldType) =>
+  (...names: string[]): FieldSpec[] =>
+    names.map((name) => ({ name, type }));
+
+const text = of('text');
+const area = of('area');
+const number = of('number');
+const money = of('money');
+const date = of('date');
+const choice = of('choice');
+const check = of('check');
+const reference = of('reference');
+const deadline = (...names: string[]): FieldSpec[] =>
+  names.map((name) => ({ name, type: 'date', deadline: true }));
+const section = (title: string, ...fields: FieldSpec[][]): FormSection => ({
+  title,
+  fields: fields.flat(),
+});
+
+const ADDRESS = text('street', 'unit', 'city', 'state', 'zip');
+const ACTIVE = { status: 'ACTIVE' };
+
+export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
+  members: {
+    columns: ['lastName', 'firstName', 'birthDate', 'memberNumber', 'phone', 'payerId', 'status'],
+    defaults: {
+      ...ACTIVE,
+      sex: 'UNKNOWN',
+      requiresAttendant: false,
+      escorts: '0',
+      careAttendants: '0',
+    },
+    sections: [
+      section(
+        'identity',
+        text('firstName', 'middleName', 'lastName', 'memberNumber'),
+        date('birthDate'),
+        choice('sex'),
+        text('language'),
+        choice('status'),
+      ),
+      section('contact', text('phone', 'mobile'), ADDRESS, text('mailingAddress')),
+      section(
+        'transport',
+        reference('levelOfServiceId'),
+        number('weightLb', 'escorts', 'careAttendants'),
+        check('requiresAttendant'),
+        area('mobilityNotes'),
+      ),
+      section('coverage', reference('payerId'), text('policyNumber'), reference('homeFacilityId')),
+      section('alertAndNotes', text('alert'), area('privateComment', 'medicalNotes')),
+    ],
+  },
+  drivers: {
+    columns: ['lastName', 'firstName', 'phone', 'usualVehicleId', 'licenseExpiresOn', 'status'],
+    defaults: { ...ACTIVE, urgentButton: true },
+    sections: [
+      section(
+        'identity',
+        text('firstName', 'lastName', 'employeeNumber'),
+        choice('status'),
+        text('phone', 'email'),
+        date('hiredOn'),
+      ),
+      section('license', text('licenseNumber', 'licenseClass'), deadline('licenseExpiresOn')),
+      section(
+        'assignment',
+        reference('homeGarageId', 'usualVehicleId'),
+        check('urgentButton'),
+        area('notes'),
+      ),
+    ],
+  },
+  driverCredentials: {
+    columns: ['type', 'driverId', 'reference', 'issuedOn', 'expiresOn'],
+    defaults: {},
+    sections: [
+      section(
+        'details',
+        reference('driverId'),
+        choice('type'),
+        text('reference', 'issuedBy'),
+        date('issuedOn'),
+        deadline('expiresOn'),
+        area('notes'),
+      ),
+    ],
+  },
+  vehicles: {
+    columns: [
+      'fleetNumber',
+      'plate',
+      'model',
+      'wheelchairPositions',
+      'garageId',
+      'inspectionDueOn',
+      'status',
+    ],
+    defaults: {
+      ...ACTIVE,
+      fuelType: 'GASOLINE',
+      hasLift: false,
+      ambulatorySeats: '0',
+      wheelchairPositions: '0',
+      stretcherPositions: '0',
+    },
+    sections: [
+      section(
+        'identity',
+        text('fleetNumber', 'plate', 'make', 'model'),
+        number('year'),
+        text('vin'),
+        choice('status'),
+      ),
+      section(
+        'capacity',
+        number('ambulatorySeats', 'wheelchairPositions', 'stretcherPositions'),
+        check('hasLift'),
+      ),
+      section(
+        'assignment',
+        reference('groupId', 'garageId'),
+        number('odometer'),
+        choice('fuelType'),
+      ),
+      section(
+        'compliance',
+        deadline('insuranceExpiresOn', 'registrationExpiresOn', 'inspectionDueOn'),
+        area('notes'),
+      ),
+    ],
+  },
+  vehicleConfigurations: {
+    columns: [
+      'name',
+      'vehicleId',
+      'ambulatorySeats',
+      'wheelchairPositions',
+      'stretcherPositions',
+      'maxOccupancy',
+    ],
+    defaults: { ambulatorySeats: '0', wheelchairPositions: '0', stretcherPositions: '0' },
+    sections: [
+      section('details', reference('vehicleId'), text('name')),
+      section(
+        'capacity',
+        number('ambulatorySeats', 'wheelchairPositions', 'stretcherPositions', 'maxOccupancy'),
+      ),
+    ],
+  },
+  garages: {
+    columns: ['name', 'type', 'street', 'city', 'spaces'],
+    defaults: { type: 'GARAGE' },
+    sections: [
+      section('details', text('name'), choice('type'), number('spaces')),
+      section('address', ADDRESS),
+      section('contact', text('contact', 'phone', 'hours'), area('notes')),
+    ],
+  },
+  vehicleGroups: {
+    columns: ['name', 'color', 'notes'],
+    defaults: { color: '#0b6b4f' },
+    sections: [section('details', text('name'), of('color')('color'), area('notes'))],
+  },
+  facilities: {
+    columns: ['name', 'type', 'street', 'city', 'phone', 'status'],
+    defaults: ACTIVE,
+    sections: [
+      section('details', text('name'), choice('type', 'status'), number('stopMinutes')),
+      section('address', ADDRESS),
+      section(
+        'contact',
+        text('contact', 'phone', 'hours', 'claimLetter'),
+        area('notes'),
+      ),
+    ],
+  },
+  levelsOfService: {
+    columns: ['name', 'code', 'positionType', 'requiresLift', 'maxWeightLb', 'status'],
+    defaults: {
+      ...ACTIVE,
+      capacityUnits: '1',
+      sortOrder: '0',
+      requiresLift: false,
+      requiresAttendant: false,
+    },
+    sections: [
+      section(
+        'details',
+        text('name', 'code'),
+        choice('positionType'),
+        number('capacityUnits', 'maxWeightLb', 'sortOrder'),
+        choice('status'),
+        check('requiresLift', 'requiresAttendant'),
+      ),
+    ],
+  },
+  noShowReasons: {
+    columns: ['label', 'code', 'billable', 'status'],
+    defaults: { ...ACTIVE, billable: false, sortOrder: '0' },
+    sections: [
+      section(
+        'details',
+        text('label', 'code'),
+        number('sortOrder'),
+        choice('status'),
+        check('billable'),
+      ),
+    ],
+  },
+  payers: {
+    columns: ['name', 'type', 'rateScheduleId', 'requiresAuthorization', 'phone', 'status'],
+    defaults: {
+      ...ACTIVE,
+      requiresAuthorization: false,
+      paysNoShow: false,
+      noShowWaitFrom: 'WINDOW_OPEN',
+      noShowLateGraceMinutes: '0',
+      noShowEvidence: 'NONE',
+      noShowWithoutArrival: 'NEVER',
+    },
+    sections: [
+      section(
+        'details',
+        text('name'),
+        choice('type'),
+        text('payerIdentifier'),
+        reference('rateScheduleId'),
+        choice('status'),
+        check('requiresAuthorization'),
+      ),
+      section('contact', text('contact', 'phone', 'email')),
+      section(
+        'noShow',
+        check('paysNoShow'),
+        number('noShowMinWaitMinutes'),
+        choice('noShowWaitFrom'),
+        number('noShowLateGraceMinutes'),
+        choice('noShowEvidence', 'noShowWithoutArrival'),
+        area('billingNotes'),
+      ),
+    ],
+  },
+  rateSchedules: {
+    columns: ['name', 'baseFare', 'perLoadedMile', 'perWaitMinute', 'noShowFee', 'status'],
+    defaults: {
+      ...ACTIVE,
+      baseFare: '0',
+      perLoadedMile: '0',
+      perDeadheadMile: '0',
+      minimumFare: '0',
+      freeWaitMinutes: '0',
+      perWaitMinute: '0',
+      noShowFee: '0',
+      lateCancelFee: '0',
+      escortFee: '0',
+    },
+    sections: [
+      section('details', text('name'), choice('status')),
+      section(
+        'prices',
+        money('baseFare', 'minimumFare', 'perLoadedMile', 'perDeadheadMile'),
+        number('freeWaitMinutes'),
+        money('perWaitMinute', 'escortFee', 'noShowFee', 'lateCancelFee'),
+      ),
+      section('billingCodes', text('baseCode', 'mileageCode', 'waitCode'), area('notes')),
+    ],
+  },
+  authorizations: {
+    columns: ['number', 'memberId', 'payerId', 'validFrom', 'validTo', 'tripsAuthorized'],
+    defaults: {},
+    sections: [
+      section(
+        'details',
+        reference('memberId', 'payerId'),
+        text('number'),
+        reference('levelOfServiceId'),
+        date('validFrom'),
+        deadline('validTo'),
+        number('tripsAuthorized'),
+        text('diagnosisCodes'),
+        area('notes'),
+      ),
+    ],
+  },
+  maintenance: {
+    columns: ['service', 'vehicleId', 'doneOn', 'cost', 'vendor', 'nextDueOn'],
+    defaults: {},
+    sections: [
+      section(
+        'details',
+        reference('vehicleId'),
+        date('doneOn'),
+        text('service', 'vendor'),
+        money('cost'),
+        number('odometer'),
+        deadline('nextDueOn'),
+        number('nextDueOdometer'),
+        area('notes'),
+      ),
+    ],
+  },
+  fuel: {
+    columns: ['filledOn', 'vehicleId', 'driverId', 'gallons', 'cost', 'odometer', 'station'],
+    defaults: {},
+    sections: [
+      section(
+        'details',
+        reference('vehicleId', 'driverId'),
+        date('filledOn'),
+        text('gallons'),
+        money('cost'),
+        number('odometer'),
+        text('station'),
+        area('notes'),
+      ),
+    ],
+  },
+  incidents: {
+    columns: ['description', 'happenedOn', 'type', 'severity', 'vehicleId', 'driverId', 'status'],
+    defaults: { status: 'OPEN', severity: 'LOW' },
+    sections: [
+      section(
+        'details',
+        date('happenedOn'),
+        choice('type', 'severity', 'status'),
+        reference('vehicleId', 'driverId'),
+        area('description', 'actionTaken'),
+        text('reportedTo'),
+      ),
+    ],
+  },
+  expenses: {
+    columns: ['category', 'spentOn', 'amount', 'vehicleId', 'driverId', 'vendor'],
+    defaults: {},
+    sections: [
+      section(
+        'details',
+        choice('category'),
+        date('spentOn'),
+        money('amount'),
+        text('vendor'),
+        reference('vehicleId', 'driverId'),
+        area('notes'),
+      ),
+    ],
+  },
+};
+
+export const fieldsOf = (kind: RecordKind): FieldSpec[] =>
+  RECORD_FORMS[kind].sections.flatMap(({ fields }) => fields);
+
+export type FormValues = Record<string, string | boolean>;
+
+/** Texts for the form. Missing values become empty fields. */
+export function toFormValues(
+  kind: RecordKind,
+  item?: Readonly<Record<string, unknown>>,
+): FormValues {
+  const values: FormValues = {};
+  for (const { name, type } of fieldsOf(kind)) {
+    const value = item === undefined ? RECORD_FORMS[kind].defaults[name] : item[name];
+    if (type === 'check') {
+      values[name] = value === true;
+    } else {
+      values[name] = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+    }
+  }
+  return values;
+}
+
+/** Values for the API. An empty field means "no value". */
+export function fromFormValues(kind: RecordKind, values: FormValues): Record<string, unknown> {
+  return Object.fromEntries(
+    fieldsOf(kind).map(({ name, type }) => {
+      const value = values[name];
+      if (typeof value !== 'string') {
+        return [name, value === true];
+      }
+      const clean = value.trim();
+      if (clean === '') {
+        // Required texts and choices must fail as "empty", not as "wrong type".
+        return [name, type === 'text' || type === 'area' ? '' : null];
+      }
+      return [name, type === 'number' ? Number(clean) : clean];
+    }),
+  );
+}
