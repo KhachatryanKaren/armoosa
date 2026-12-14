@@ -48,7 +48,15 @@ export async function startTestApi(): Promise<TestApi> {
     incoming.url = incoming.url?.replace(/^\/api/, '');
     handle(incoming, outgoing);
   });
-  const browser = () => request.agent(server).set('Origin', env.WEB_URL);
+  let visitors = 0;
+  // Every browser has its own address, because guessing limits are counted per address.
+  const browser = () => {
+    visitors += 1;
+    return request
+      .agent(server)
+      .set('Origin', env.WEB_URL)
+      .set('X-Forwarded-For', `10.0.${visitors >> 8}.${visitors & 255}`);
+  };
 
   return {
     client,

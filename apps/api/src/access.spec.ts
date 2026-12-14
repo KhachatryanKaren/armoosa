@@ -102,6 +102,18 @@ describe('login, team, settings and audit', () => {
       expect(open).toBe(0);
     });
 
+    it('slows down guessing', async () => {
+      const browser = api.browser();
+      const statuses: number[] = [];
+      for (let attempt = 0; attempt < 11; attempt += 1) {
+        const response = await browser
+          .post('/api/v1/auth/login')
+          .send({ email: ownerEmail, password: 'wrong password' });
+        statuses.push(response.status);
+      }
+      expect(statuses).toEqual([...Array<number>(10).fill(401), 429]);
+    });
+
     it('names the wrong fields', async () => {
       const response = await api
         .browser()
