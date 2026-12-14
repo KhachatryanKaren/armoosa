@@ -2,3 +2,18 @@
 .env
 .env.*
 !.env.example
+
+# Dependencies
+node_modules/
+
+# Build output and caches
+dist/
+.next/
+.turbo/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Logs and system files
+*.log
+.DS_Store

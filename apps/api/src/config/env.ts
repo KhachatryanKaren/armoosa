@@ -1,0 +1,14 @@
+import { loadRootEnv } from '@armoosa/config/load-root-env';
+import { z } from 'zod';
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  WEB_URL: z.url().default('http://localhost:3000'),
+});
+
+loadRootEnv();
+
+/** Validated settings. The API refuses to start when a value is wrong. */
+export const env = envSchema.parse(process.env);

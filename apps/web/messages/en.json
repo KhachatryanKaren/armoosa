@@ -1,0 +1,13 @@
+{
+  "app": {
+    "title": "NEMT Platform",
+    "description": "Dispatch and billing for medical transportation"
+  },
+  "start": {
+    "heading": "NEMT Platform",
+    "intro": "The project is running. The office app will be built here.",
+    "apiLabel": "API connection",
+    "apiUp": "Connected",
+    "apiDown": "Not reachable"
+  }
+}

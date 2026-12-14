@@ -1,0 +1,44 @@
+import { healthSchema } from '@armoosa/contracts';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import type { Server } from 'node:http';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AppModule } from './app.module.js';
+import { env } from './config/env.js';
+import { configureApp } from './configure-app.js';
+
+describe('API', () => {
+  let app: INestApplication<Server>;
+
+  beforeAll(async () => {
+    const testingModule = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = testingModule.createNestApplication<INestApplication<Server>>();
+    configureApp(app);
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('reports its health in the shared contract format', async () => {
+    const response = await request(app.getHttpServer()).get('/v1/health').expect(200);
+    expect(healthSchema.safeParse(response.body).success).toBe(true);
+  });
+
+  it('sends security headers', async () => {
+    const response = await request(app.getHttpServer()).get('/v1/health');
+    expect(response.headers['x-content-type-options']).toBe('nosniff');
+  });
+
+  it('allows the web app origin and no other', async () => {
+    const own = await request(app.getHttpServer()).get('/v1/health').set('Origin', env.WEB_URL);
+    const other = await request(app.getHttpServer())
+      .get('/v1/health')
+      .set('Origin', 'https://example.com');
+
+    expect(own.headers['access-control-allow-origin']).toBe(env.WEB_URL);
+    expect(other.headers['access-control-allow-origin']).toBeUndefined();
+  });
+});

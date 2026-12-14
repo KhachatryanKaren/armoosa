@@ -1,0 +1,32 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Exact versions, shared by every app and package.
+catalog:
+  '@eslint/js': 9.39.5
+  '@types/node': 24.19.5
+  # ESLint 9: plugins used by eslint-config-next do not support version 10 yet.
+  eslint: 9.39.5
+  eslint-config-next: 16.5.1
+  eslint-config-prettier: 10.2.0
+  jiti: 2.7.0
+  prettier: 3.10.2
+  turbo: 2.11.14
+  # TypeScript 6: typescript-eslint and NestJS tools do not support version 7 yet.
+  typescript: 6.0.3
+  typescript-eslint: 8.75.0
+  vitest: 5.1.2
+  zod: 4.6.7
+
+saveExact: true
+
+# Refuse packages published too recently, as protection against hacked releases.
+minimumReleaseAgeStrict: true
+
+# Install scripts are blocked. These packages work with their ready-made binaries.
+allowBuilds:
+  '@parcel/watcher': false
+  '@swc/core': false
+  sharp: false
+  unrs-resolver: false
