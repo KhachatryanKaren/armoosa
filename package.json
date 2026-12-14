@@ -13,7 +13,9 @@
     "test": "turbo run test",
     "lint": "turbo run build --filter=./packages/* && eslint . --max-warnings 0",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "company:create": "turbo run build --filter=@armoosa/api --output-logs=errors-only && node apps/api/dist/cli/create-company.js",
+    "db:migrate": "pnpm --filter @armoosa/database db:migrate"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",

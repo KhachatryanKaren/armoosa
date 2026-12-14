@@ -5,15 +5,22 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { createSecretToken, hashToken } from '../auth/tokens.js';
 import { env } from '../config/env.js';
+import { LEVELS_OF_SERVICE, NO_SHOW_REASONS } from './starter-data.js';
 
 const USAGE = `Usage:
   pnpm run company:create --name "City Transport" --slug city-transport \\
     --email owner@example.com --first Anna --last Petrosyan [--timezone America/Los_Angeles]
 `;
 
+/** Addresses of the web app itself, which a company cannot take. */
+const RESERVED_SLUGS = ['api', 'invite', 'login'];
+
 const inputSchema = z.object({
   name: textSchema(),
-  slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+  slug: z
+    .string()
+    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+    .refine((value) => !RESERVED_SLUGS.includes(value), { message: 'This slug is reserved' }),
   email: emailSchema,
   first: textSchema(60),
   last: textSchema(60),
@@ -50,6 +57,8 @@ async function main(): Promise<void> {
         name,
         slug,
         settings: { create: { timezone } },
+        levelsOfService: { create: LEVELS_OF_SERVICE },
+        noShowReasons: { create: NO_SHOW_REASONS },
         invitations: {
           create: {
             email,
