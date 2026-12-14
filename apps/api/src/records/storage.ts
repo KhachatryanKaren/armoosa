@@ -190,7 +190,7 @@ export const STORAGE: Readonly<Record<RecordKind, Storage>> = {
  * The values are safe: they are checked by the input schema of the kind before they arrive here.
  */
 export function tableOf(tx: Transaction, kind: RecordKind): RecordTable {
-  return tx[STORAGE[kind].table] as unknown as RecordTable;
+  return tx[STORAGE[kind].table];
 }
 
 export function labelOf(kind: RecordKind, row: Row): string {

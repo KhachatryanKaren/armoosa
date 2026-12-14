@@ -87,7 +87,13 @@ export async function startTestApi(): Promise<TestApi> {
       const agent = browser();
       await agent
         .post('/api/v1/auth/invitations/accept')
-        .send({ token, hasAccount: false, firstName: 'Test', lastName: 'Person', password: PASSWORD })
+        .send({
+          token,
+          hasAccount: false,
+          firstName: 'Test',
+          lastName: 'Person',
+          password: PASSWORD,
+        })
         .expect(204);
       return agent;
     },

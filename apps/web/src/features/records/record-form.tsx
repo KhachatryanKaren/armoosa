@@ -128,9 +128,7 @@ export function RecordForm({
     >
       <fieldset disabled={!mayEdit} className="flex flex-1 flex-col gap-7 overflow-y-auto p-5">
         {hasFieldErrors && <Notice tone="danger">{t('checkFields')}</Notice>}
-        {save.isError && !hasFieldErrors && (
-          <Notice tone="danger">{errorText(save.error)}</Notice>
-        )}
+        {save.isError && !hasFieldErrors && <Notice tone="danger">{errorText(save.error)}</Notice>}
         {remove.isError && <Notice tone="danger">{errorText(remove.error)}</Notice>}
         {RECORD_FORMS[kind].sections.map(({ title, fields }) => (
           <section key={title}>

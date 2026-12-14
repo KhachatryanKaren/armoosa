@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { inContext } from './index.js';
 import { startTestDatabase, type TestDatabase } from './testing.js';
@@ -15,7 +16,12 @@ describe('database isolation', () => {
 
     const create = async (slug: string) => {
       const user = await client.user.create({
-        data: { email: `${slug}@example.com`, firstName: slug, lastName: 'Test', passwordHash: 'x' },
+        data: {
+          email: `${slug}@example.com`,
+          firstName: slug,
+          lastName: 'Test',
+          passwordHash: 'x',
+        },
       });
       const company = await client.company.create({
         data: {
@@ -69,6 +75,16 @@ describe('database isolation', () => {
     await expect(write).rejects.toThrow(/row-level security/);
   });
 
+  it('creates only the company of the open context', async () => {
+    const id = randomUUID();
+    const create = (companyId: string, slug: string) =>
+      inContext(database.client, { companyId }, (tx) =>
+        tx.company.create({ data: { id, name: slug, slug, settings: { create: {} } } }),
+      );
+    await expect(create(ownCompany, 'foreign')).rejects.toThrow(/row-level security/);
+    await expect(create(id, 'registered')).resolves.toMatchObject({ id });
+  });
+
   it('shows a person their own companies before one is opened', async () => {
     const companies = await inContext(database.client, { userId: boris }, (tx) =>
       tx.company.findMany({ select: { id: true } }),
@@ -85,7 +101,12 @@ describe('database isolation', () => {
   });
 
   it('keeps the audit history unchangeable, even for the table owner', async () => {
-    const event = { actorName: 'Anna', action: 'CREATE', entityType: 'vehicle', entityId: '1' } as const;
+    const event = {
+      actorName: 'Anna',
+      action: 'CREATE',
+      entityType: 'vehicle',
+      entityId: '1',
+    } as const;
     await inContext(database.client, { companyId: ownCompany }, (tx) =>
       tx.auditEvent.create({ data: { companyId: ownCompany, ...event } }),
     );
@@ -96,9 +117,9 @@ describe('database isolation', () => {
         tx.auditEvent.updateMany({ data: { actorName: 'Other' } }),
       ),
     ).rejects.toThrow(/append-only/);
-    await expect(
-      database.client.$transaction((tx) => tx.auditEvent.deleteMany()),
-    ).rejects.toThrow(/append-only/);
+    await expect(database.client.$transaction((tx) => tx.auditEvent.deleteMany())).rejects.toThrow(
+      /append-only/,
+    );
     expect(await database.client.auditEvent.count()).toBe(1);
   });
 

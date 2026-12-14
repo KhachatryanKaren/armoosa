@@ -57,13 +57,13 @@ describe('login, team, settings and audit', () => {
         .send({ email: ownerEmail.toUpperCase(), password: PASSWORD })
         .expect(204);
 
-      const { body } = await browser.get('/api/v1/auth/session').expect(200);
-      const session = sessionSchema.parse(body);
+      const response = await browser.get('/api/v1/auth/session').expect(200);
+      const session = sessionSchema.parse(response.body);
       expect(session.user.email).toBe(ownerEmail);
       expect(session.companies).toMatchObject([
         { id: companyId, role: 'OWNER', timezone: 'America/Los_Angeles' },
       ]);
-      expect(JSON.stringify(body)).not.toContain('argon2');
+      expect(JSON.stringify(response.body)).not.toContain('argon2');
     });
 
     it('gives the same answer for a wrong password and an unknown email', async () => {
@@ -126,6 +126,75 @@ describe('login, team, settings and audit', () => {
           fields: { email: 'invalid_format', password: 'too_small' },
         },
       });
+    });
+  });
+
+  describe('registration', () => {
+    const register = (browser: Browser, values: object) =>
+      browser.post('/api/v1/auth/register').send({
+        companyName: 'Night Riders',
+        firstName: 'Anna',
+        lastName: 'Petrosyan',
+        email: `anna@${companyId}.com`,
+        password: PASSWORD,
+        timezone: 'America/New_York',
+        ...values,
+      });
+
+    const companiesOf = async (browser: Browser) => {
+      const response = await browser.get('/api/v1/auth/session').expect(200);
+      return sessionSchema.parse(response.body).companies;
+    };
+
+    it('creates a ready company and signs its owner in', async () => {
+      const browser = api.browser();
+      await register(browser, { companyName: 'Sunny Rides' }).expect(204);
+
+      const [company, ...others] = await companiesOf(browser);
+      expect(others).toEqual([]);
+      expect(company).toMatchObject({
+        name: 'Sunny Rides',
+        slug: 'sunny-rides',
+        role: 'OWNER',
+        timezone: 'America/New_York',
+      });
+      const id = company?.id ?? expect.fail('no company');
+      await browser.get(path('team', id)).expect(200);
+      expect(await api.client.levelOfService.count({ where: { companyId: id } })).toBe(3);
+
+      const audit = await browser.get(path('audit?entityType=company', id)).expect(200);
+      expect(auditPageSchema.parse(audit.body).items).toMatchObject([
+        { action: 'CREATE', actorName: 'Anna Petrosyan' },
+      ]);
+    });
+
+    it('gives two companies with the same name different addresses', async () => {
+      const slugs: (string | undefined)[] = [];
+      for (const person of ['first', 'second']) {
+        const browser = api.browser();
+        await register(browser, { email: `${person}@${companyId}.com` }).expect(204);
+        slugs.push((await companiesOf(browser))[0]?.slug);
+      }
+      expect(slugs[0]).toBe('night-riders');
+      expect(slugs[1]).toMatch(/^night-riders-[0-9a-f]{6}$/);
+    });
+
+    it('refuses an email that already has an account and creates nothing', async () => {
+      const companies = await api.client.company.count();
+      const response = await register(api.browser(), { email: ownerEmail }).expect(409);
+      expect(response.body).toMatchObject({
+        error: { code: 'email_registered', fields: { email: 'email_registered' } },
+      });
+      expect(await api.client.company.count()).toBe(companies);
+    });
+
+    it('checks the values and replaces an unknown timezone', async () => {
+      const response = await register(api.browser(), { password: 'short' }).expect(400);
+      expect(response.body).toMatchObject({ error: { fields: { password: 'too_small' } } });
+
+      const browser = api.browser();
+      await register(browser, { timezone: 'Etc/Unknown' }).expect(204);
+      expect((await companiesOf(browser))[0]?.timezone).toBe('America/Los_Angeles');
     });
   });
 

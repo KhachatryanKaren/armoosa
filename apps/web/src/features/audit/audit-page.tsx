@@ -92,7 +92,7 @@ function shown(value: unknown): string {
   if (value === null || value === undefined || value === '') {
     return '–';
   }
-  return typeof value === 'object' ? JSON.stringify(value) : String(value as string | number);
+  return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
 function AuditRow({ event }: { event: AuditEvent }) {

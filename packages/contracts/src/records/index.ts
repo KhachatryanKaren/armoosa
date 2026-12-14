@@ -8,7 +8,7 @@ export type RecordFields = Record<string, z.core.util.JSONType>;
 interface RecordDefinition {
   /** Permission area that opens this kind of record. */
   readonly area: Area;
-  readonly input: z.ZodObject;
+  readonly input: z.ZodObject<Readonly<Record<string, z.ZodType>>>;
   /** Fields that point to another kind of record. */
   readonly references?: Readonly<Record<string, string>>;
   /** Encrypted in the database. Returned only when one record is opened, never in lists. */

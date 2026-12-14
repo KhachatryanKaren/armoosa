@@ -7,7 +7,17 @@ import {
   type InviteInput,
   type Team,
 } from '@armoosa/contracts';
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Put } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Put,
+} from '@nestjs/common';
 import { CurrentMember, Requires, type Member } from '../auth/access.js';
 import { TeamService } from './team.service.js';
 

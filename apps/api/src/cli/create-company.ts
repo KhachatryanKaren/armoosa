@@ -4,16 +4,13 @@ import { ALL_PERMISSIONS } from '@armoosa/domain';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { createSecretToken, hashToken } from '../auth/tokens.js';
+import { newCompany, RESERVED_SLUGS } from '../companies/new-company.js';
 import { env } from '../config/env.js';
-import { LEVELS_OF_SERVICE, NO_SHOW_REASONS } from './starter-data.js';
 
 const USAGE = `Usage:
   pnpm run company:create --name "City Transport" --slug city-transport \\
     --email owner@example.com --first Anna --last Petrosyan [--timezone America/Los_Angeles]
 `;
-
-/** Addresses of the web app itself, which a company cannot take. */
-const RESERVED_SLUGS = ['api', 'invite', 'login'];
 
 const inputSchema = z.object({
   name: textSchema(),
@@ -27,7 +24,7 @@ const inputSchema = z.object({
   timezone: z.string().default('America/Los_Angeles'),
 });
 
-/** Creates a company and the invitation link of its owner. Only the platform can do this. */
+/** Creates a company for someone else, and the invitation link of its owner. */
 async function main(): Promise<void> {
   const string = { type: 'string' } as const;
   const { values } = parseArgs({
@@ -49,16 +46,12 @@ async function main(): Promise<void> {
 
   const { name, slug, email, first, last, timezone } = input.data;
   const token = createSecretToken();
-  // The limited role of the API cannot create companies, so this uses the owner link.
+  // Runs outside of the API and its limited role, so this uses the owner link.
   const client = createDatabaseClient(process.env.DIRECT_URL ?? env.DATABASE_URL);
   try {
     await client.company.create({
       data: {
-        name,
-        slug,
-        settings: { create: { timezone } },
-        levelsOfService: { create: LEVELS_OF_SERVICE },
-        noShowReasons: { create: NO_SHOW_REASONS },
+        ...newCompany({ name, slug, timezone }),
         invitations: {
           create: {
             email,

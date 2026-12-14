@@ -1,15 +1,7 @@
 import type { RecordKind } from '@armoosa/contracts';
 
 export type FieldType =
-  | 'text'
-  | 'area'
-  | 'number'
-  | 'money'
-  | 'date'
-  | 'choice'
-  | 'check'
-  | 'reference'
-  | 'color';
+  'text' | 'area' | 'number' | 'money' | 'date' | 'choice' | 'check' | 'reference' | 'color';
 
 export interface FieldSpec {
   readonly name: string;
@@ -202,11 +194,7 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
     sections: [
       section('details', text('name'), choice('type', 'status'), number('stopMinutes')),
       section('address', ADDRESS),
-      section(
-        'contact',
-        text('contact', 'phone', 'hours', 'claimLetter'),
-        area('notes'),
-      ),
+      section('contact', text('contact', 'phone', 'hours', 'claimLetter'), area('notes')),
     ],
   },
   levelsOfService: {
@@ -406,7 +394,7 @@ export function toFormValues(
 /** Values for the API. An empty field means "no value". */
 export function fromFormValues(kind: RecordKind, values: FormValues): Record<string, unknown> {
   return Object.fromEntries(
-    fieldsOf(kind).map(({ name, type }) => {
+    fieldsOf(kind).map(({ name, type }): [string, unknown] => {
       const value = values[name];
       if (typeof value !== 'string') {
         return [name, value === true];

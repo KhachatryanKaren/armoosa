@@ -66,7 +66,10 @@ export function RecordsPage({ section }: { section: Section }) {
       }
     >
       {tabs.length > 1 && (
-        <nav aria-label={navigation(section)} className="border-line flex gap-5 overflow-x-auto border-b">
+        <nav
+          aria-label={navigation(section)}
+          className="border-line flex gap-5 overflow-x-auto border-b"
+        >
           {tabs.map((tab) => (
             <Link
               key={tab}

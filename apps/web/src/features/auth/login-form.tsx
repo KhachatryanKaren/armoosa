@@ -3,6 +3,7 @@
 import { loginSchema, type LoginInput } from '@armoosa/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/button';
 import { Notice } from '@/components/feedback';
@@ -62,6 +63,12 @@ export function LoginForm() {
           {t('submit')}
         </Button>
       </form>
+      <p className="text-muted">
+        {t('newCompany')}{' '}
+        <Link href="/register" className="text-accent font-medium underline">
+          {t('toRegister')}
+        </Link>
+      </p>
     </AuthCard>
   );
 }

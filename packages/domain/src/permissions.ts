@@ -138,8 +138,6 @@ export function missingToGrant(actor: AccessHolder, granted: AccessHolder): Perm
 /** Whether `actor` may change or remove `target`. Owners cannot be changed by anyone. */
 export function canManage(actor: AccessHolder, target: AccessHolder): boolean {
   return (
-    target.role !== 'OWNER' &&
-    can(actor, 'team:edit') &&
-    missingToGrant(actor, target).length === 0
+    target.role !== 'OWNER' && can(actor, 'team:edit') && missingToGrant(actor, target).length === 0
   );
 }

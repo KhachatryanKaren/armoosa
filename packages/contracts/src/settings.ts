@@ -12,9 +12,11 @@ function isTimezone(value: string): boolean {
   }
 }
 
+export const timezoneSchema = z.string().refine(isTimezone, { message: 'unknown_timezone' });
+
 export const companySettingsSchema = z.object({
   name: textSchema(),
-  timezone: z.string().refine(isTimezone, { message: 'unknown_timezone' }),
+  timezone: timezoneSchema,
   currency: z.string().regex(/^[A-Z]{3}$/),
   distanceUnit: distanceUnitSchema,
   serviceStates: z.array(z.string().regex(/^[A-Z]{2}$/)).max(60),

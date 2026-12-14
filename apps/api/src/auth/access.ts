@@ -23,7 +23,7 @@ export interface Member extends AccessHolder, AuditActor {
   readonly membershipId: string;
   readonly userId: string;
   /** One transaction limited to this company. */
-  run<T>(work: (tx: Transaction) => Promise<T>): Promise<T>;
+  readonly run: <T>(work: (tx: Transaction) => Promise<T>) => Promise<T>;
 }
 
 export interface CheckedRequest extends Request {

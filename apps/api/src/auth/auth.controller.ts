@@ -2,9 +2,11 @@ import {
   acceptInvitationSchema,
   invitationTokenSchema,
   loginSchema,
+  registerSchema,
   type AcceptInvitationInput,
   type InvitationPreview,
   type LoginInput,
+  type RegisterInput,
   type Session,
 } from '@armoosa/contracts';
 import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, Res } from '@nestjs/common';
@@ -34,6 +36,18 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
     setTokenCookies(response, await this.auth.login(input, deviceOf(request)));
+  }
+
+  @Public()
+  @GuessLimit()
+  @Post('register')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async register(
+    @Body({ schema: registerSchema }) input: RegisterInput,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    setTokenCookies(response, await this.auth.register(input, deviceOf(request)));
   }
 
   @Public()

@@ -2,7 +2,7 @@ import { ROLES } from '@armoosa/domain';
 import { z } from 'zod';
 import { emailSchema, idSchema, textSchema } from './common.js';
 import { permissionSchema } from './permissions.js';
-import { distanceUnitSchema } from './settings.js';
+import { distanceUnitSchema, timezoneSchema } from './settings.js';
 
 /** A long password is stronger than a short one with special characters. */
 const newPasswordSchema = z.string().min(12).max(128);
@@ -12,6 +12,18 @@ export const loginSchema = z.object({
   password: z.string().min(1).max(128),
 });
 export type LoginInput = z.infer<typeof loginSchema>;
+
+/** A new company and its owner. */
+export const registerSchema = z.object({
+  companyName: textSchema(),
+  firstName: textSchema(60),
+  lastName: textSchema(60),
+  email: emailSchema,
+  password: newPasswordSchema,
+  /** Read from the browser, so a strange value must not stop the person. */
+  timezone: timezoneSchema.catch('America/Los_Angeles'),
+});
+export type RegisterInput = z.infer<typeof registerSchema>;
 
 export const sessionCompanySchema = z.object({
   id: idSchema,

@@ -159,9 +159,9 @@ export class RecordService {
         const after = toItem(companyId, kind, row, { withSecrets: true });
 
         // Compared before hiding, so a changed medical note is still recorded as changed.
-        const changes = changedValues(before as AuditInput, after as AuditInput);
+        const changes = changedValues(before, after);
         if (changes !== null) {
-          const hide = (values: AuditInput) => toAudit(kind, { ...values, id } as RecordItem);
+          const hide = (values: AuditInput) => toAudit(kind, { ...values, id });
           await this.audit.record(tx, member, {
             action: 'UPDATE',
             entityType: STORAGE[kind].entityType,

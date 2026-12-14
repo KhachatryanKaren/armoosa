@@ -218,16 +218,23 @@ describe('records', () => {
     expect(page.items[0]?.id).toBe(id(kind));
 
     // What the form receives can be sent back without any change.
-    const { id: _, ...fields } = opened.item;
-    const again = await owner.put(path(kind, `/${id(kind)}`)).send(fields).expect(200);
+    const { id: ownId, ...fields } = opened.item;
+    expect(ownId).toBe(id(kind));
+    const again = await owner
+      .put(path(kind, `/${id(kind)}`))
+      .send(fields)
+      .expect(200);
     expect(again.body).toEqual(saved[kind]);
 
     // Another company can neither read, change nor delete it.
     const foreign = path(kind, `/${id(kind)}`, otherCompanyId);
     await otherOwner.get(foreign).expect(404);
-    await otherOwner.put(foreign).send(fields).expect((response) => {
-      expect([400, 404]).toContain(response.status);
-    });
+    await otherOwner
+      .put(foreign)
+      .send(fields)
+      .expect((response) => {
+        expect([400, 404]).toContain(response.status);
+      });
     await otherOwner.delete(foreign).expect(404);
     await otherOwner.get(path(kind)).expect(404);
     const otherPage = await otherOwner.get(path(kind, '', otherCompanyId)).expect(200);
@@ -263,7 +270,10 @@ describe('records', () => {
     expect(await options()).toEqual([{ id: id('noShowReasons'), name: 'Not at the pickup' }]);
 
     const url = path('noShowReasons', `/${id('noShowReasons')}`);
-    await owner.put(url).send({ ...examples.noShowReasons(), status: 'INACTIVE' }).expect(200);
+    await owner
+      .put(url)
+      .send({ ...examples.noShowReasons(), status: 'INACTIVE' })
+      .expect(200);
     expect(await options()).toEqual([]);
     await owner.put(url).send(examples.noShowReasons()).expect(200);
   });

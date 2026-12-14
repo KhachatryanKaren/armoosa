@@ -1,0 +1,82 @@
+import { RECORD_KINDS, recordDefinition } from '@armoosa/contracts';
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import messages from '../../../messages/en.json';
+import { fieldsOf, fromFormValues, RECORD_FORMS, toFormValues } from './forms';
+import { SECTIONS } from './sections';
+
+describe.each(RECORD_KINDS)('form of %s', (kind) => {
+  const { shape } = recordDefinition(kind).input;
+  const fields = fieldsOf(kind);
+
+  it('has every field of the API exactly once', () => {
+    expect(fields.map(({ name }) => name).sort()).toEqual(Object.keys(shape).sort());
+  });
+
+  it('shows only known columns and never a secret one', () => {
+    const { columns } = RECORD_FORMS[kind];
+    const secret = recordDefinition(kind).secret ?? [];
+    expect(columns.filter((name) => !(name in shape) || secret.includes(name))).toEqual([]);
+  });
+
+  it('has a text for every section, field and choice', () => {
+    const choices = fields.flatMap(({ name }) => {
+      const schema = shape[name];
+      return schema instanceof z.ZodEnum ? schema.options.map(String) : [];
+    });
+    const missing = [
+      ...RECORD_FORMS[kind].sections.filter(({ title }) => !(title in messages.recordSections)),
+      ...fields.filter(({ name }) => !(name in messages.fields)),
+      ...choices.filter((value) => !(value in messages.choices)),
+    ];
+    expect(missing).toEqual([]);
+    expect(messages.recordKinds).toHaveProperty(kind);
+  });
+
+  it('uses the right control for lists, links and switches', () => {
+    for (const { name, type } of fields) {
+      const schema = shape[name];
+      expect(type === 'choice', name).toBe(schema instanceof z.ZodEnum);
+      expect(type === 'check', name).toBe(schema instanceof z.ZodBoolean);
+      expect(type === 'reference', name).toBe(name in (recordDefinition(kind).references ?? {}));
+    }
+  });
+
+  it('is on exactly one page', () => {
+    const pages = Object.values(SECTIONS).filter((kinds: readonly string[]) =>
+      kinds.includes(kind),
+    );
+    expect(pages).toHaveLength(1);
+  });
+});
+
+describe('form values', () => {
+  it('turns empty and typed texts into API values', () => {
+    const values = {
+      ...toFormValues('maintenance'),
+      service: ' Oil ',
+      odometer: '1200',
+      cost: '89.9',
+    };
+    expect(fromFormValues('maintenance', values)).toMatchObject({
+      service: 'Oil',
+      odometer: 1200,
+      cost: '89.9',
+      nextDueOn: null,
+      vehicleId: null,
+      notes: '',
+    });
+  });
+
+  it('keeps the values of an opened record', () => {
+    const item = { name: 'Two chairs', vehicleId: 'a', ambulatorySeats: 2, maxOccupancy: 4 };
+    expect(
+      fromFormValues('vehicleConfigurations', toFormValues('vehicleConfigurations', item)),
+    ).toMatchObject(item);
+  });
+
+  it('does not turn a wrong number into an empty value', () => {
+    const values = { ...toFormValues('fuel'), odometer: '12x' };
+    expect(fromFormValues('fuel', values).odometer).toBeNaN();
+  });
+});

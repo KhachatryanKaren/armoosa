@@ -2,20 +2,25 @@ import type {
   AcceptInvitationInput,
   InvitationPreview,
   LoginInput,
+  RegisterInput,
   Session,
 } from '@armoosa/contracts';
 import { actAs, isUniqueViolation, type Transaction } from '@armoosa/database';
-import { effectivePermissions, isPermission } from '@armoosa/domain';
+import { ALL_PERMISSIONS, effectivePermissions, isPermission } from '@armoosa/domain';
 import { HttpStatus, Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError, conflict, unauthenticated } from '../common/app-error.js';
 import type { Device } from '../common/device.js';
+import { newCompany, slugForAttempt } from '../companies/new-company.js';
 import { DatabaseService } from '../database/database.service.js';
 import { hashPassword, verifyPassword } from './passwords.js';
 import { createSecretToken, hashToken, SESSION_SECONDS, signAccessToken } from './tokens.js';
 
 /** Two tabs can refresh at the same moment. The slower one still has the old token. */
 const REFRESH_GRACE_MS = 30_000;
+
+const REGISTER_ATTEMPTS = 5;
 
 export interface IssuedTokens {
   readonly accessToken: string;
@@ -46,6 +51,21 @@ export class AuthService {
       throw wrongLogin();
     }
     return this.database.run({ userId: user.id }, (tx) => this.openSession(tx, user.id, device));
+  }
+
+  /** Creates a company with its owner and signs the owner in. */
+  async register(input: RegisterInput, device: Device): Promise<IssuedTokens> {
+    const passwordHash = await hashPassword(input.password);
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await this.createCompany(input, passwordHash, attempt, device);
+      } catch (error) {
+        // Other companies are hidden here, so only saving can show that an address is taken.
+        if (!isUniqueViolation(error) || attempt + 1 === REGISTER_ATTEMPTS) {
+          throw error;
+        }
+      }
+    }
   }
 
   /** Exchanges a refresh token for new tokens. An old token used again ends the session. */
@@ -241,6 +261,43 @@ export class AuthService {
       }
       throw error;
     }
+  }
+
+  private createCompany(
+    { companyName, firstName, lastName, email, timezone }: RegisterInput,
+    passwordHash: string,
+    attempt: number,
+    device: Device,
+  ): Promise<IssuedTokens> {
+    const companyId = randomUUID();
+    return this.database.run({ companyId, email }, async (tx) => {
+      if ((await tx.user.findUnique({ where: { email } })) !== null) {
+        throw conflict('email_registered', 'This email already has an account', {
+          email: 'email_registered',
+        });
+      }
+      const user = await tx.user.create({ data: { email, firstName, lastName, passwordHash } });
+      const slug = slugForAttempt(companyName, attempt);
+      await tx.company.create({
+        data: { id: companyId, ...newCompany({ name: companyName, slug, timezone }) },
+      });
+      await tx.membership.create({
+        data: { companyId, userId: user.id, role: 'OWNER', permissions: [...ALL_PERMISSIONS] },
+      });
+      await this.audit.record(
+        tx,
+        { companyId, userId: user.id, actorName: `${firstName} ${lastName}`, device },
+        {
+          action: 'CREATE',
+          entityType: 'company',
+          entityId: companyId,
+          after: { name: companyName, email, timezone },
+        },
+      );
+
+      await actAs(tx, { userId: user.id });
+      return this.openSession(tx, user.id, device);
+    });
   }
 
   private async openInvitation(tx: Transaction, tokenHash: string) {

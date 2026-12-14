@@ -111,12 +111,7 @@ function SettingsForm({ url, saved }: { url: string; saved: CompanySettings }) {
             <summary className="font-medium">{t('serviceStates')}</summary>
             <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))]">
               {US_STATES.map((state) => (
-                <Checkbox
-                  key={state}
-                  label={state}
-                  value={state}
-                  {...register('serviceStates')}
-                />
+                <Checkbox key={state} label={state} value={state} {...register('serviceStates')} />
               ))}
             </div>
           </details>
