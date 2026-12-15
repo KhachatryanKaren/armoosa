@@ -4,6 +4,7 @@ import type {
   CorrectTripInput,
   NewTripInput,
   OpenedTrip,
+  OutsideTripInput,
   Trip,
   TripInput,
   TripPage,
@@ -14,6 +15,7 @@ import { isReferenceViolation, type Prisma, type Transaction } from '@armoosa/da
 import {
   assignmentBlockers,
   authorizationProblem,
+  AUTHORIZED_STATUSES,
   can,
   canAssignTrip,
   cancelStatus,
@@ -24,24 +26,30 @@ import {
   nextSteps,
   PLANNED_STATUSES,
   runWarnings,
+  toLocal,
+  toMoment,
   type RunWarning,
   type TripStatus,
 } from '@armoosa/domain';
 import { Injectable } from '@nestjs/common';
-import { AuditService, changedValues, type AuditValues } from '../audit/audit.service.js';
+import { AuditService, changedValues } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
 import { conflict, forbidden, invalid, notFound } from '../common/app-error.js';
 import {
+  hideNotes,
+  isoOf,
+  personName,
   plannedTimes,
   RUN_INCLUDE,
   toPlannedTrip,
   toReturnInput,
   toRunFacts,
   toTrip,
-  toTripAudit,
   toTripData,
   toTripInput,
+  toTripValues,
   TRIP_INCLUDE,
+  vehicleName,
   type CompanyRules,
   type RunRow,
   type TripRow,
@@ -57,10 +65,13 @@ const changedMeanwhile = () =>
 
 /** Driver and vehicle of a run in one short text. */
 const crewOf = ({ driver, vehicle }: RunRow) =>
-  [
-    driver === null ? '–' : `${driver.firstName} ${driver.lastName}`,
-    vehicle === null ? '–' : `${vehicle.fleetNumber} ${vehicle.plate}`,
-  ].join(', ');
+  [driver === null ? '–' : personName(driver), vehicle === null ? '–' : vehicleName(vehicle)].join(
+    ', ',
+  );
+
+/** The people and the vehicle that a finished trip keeps. */
+const crewOfRun = ({ run }: TripRow) =>
+  run === null ? {} : { driverId: run.driverId, vehicleId: run.vehicleId };
 
 @Injectable()
 export class TripService {
@@ -84,6 +95,7 @@ export class TripService {
             { member: { lastName: match } },
             { pickupAddress: match },
             { dropoffAddress: match },
+            { stops: { some: { address: match } } },
             ...(/^\d{1,9}$/.test(word) ? [{ number: Number(word) }] : []),
           ],
         };
@@ -113,6 +125,9 @@ export class TripService {
           pickupFacility: true,
           dropoffFacility: true,
           authorization: true,
+          driver: true,
+          vehicle: true,
+          stops: { orderBy: { position: 'asc' }, include: { facility: true } },
           events: { orderBy: { id: 'asc' } },
         },
       });
@@ -130,11 +145,18 @@ export class TripService {
         [pickupFacility?.id, pickupFacility?.name],
         [dropoffFacility?.id, dropoffFacility?.name],
         [authorization?.id, authorization?.number],
+        ...row.stops.map(({ facility }) => [facility?.id, facility?.name]),
       ].filter((pair): pair is [string, string] => pair.every((part) => part !== undefined));
       return {
         trip,
         input: toTripInput(row, timezone),
         names: Object.fromEntries(names),
+        done: {
+          driverName: row.driver && personName(row.driver),
+          vehicleName: row.vehicle && vehicleName(row.vehicle),
+          pickedUpAt: isoOf(row.pickedUpAt),
+          droppedOffAt: isoOf(row.droppedOffAt),
+        },
         canCorrect: allowFinishedTripCorrection && can(member, 'tripCorrections:edit'),
         events: row.events.map(({ id: eventId, createdAt, ...event }) => ({
           id: eventId,
@@ -153,7 +175,7 @@ export class TripService {
     return this.saving(() =>
       member.run(async (tx) => {
         const rules = await this.rules(tx, member.companyId);
-        const outbound = await this.insert(tx, member, input, rules, null);
+        const outbound = await this.insert(tx, member, input, rules);
         if (returnTrip === 'NONE') {
           return [toTrip(outbound)];
         }
@@ -162,9 +184,43 @@ export class TripService {
           member,
           toReturnInput(input, returnTrip, returnTime),
           rules,
-          outbound.id,
+          { outboundTripId: outbound.id },
         );
         return [toTrip(outbound), toTrip(back)];
+      }),
+    );
+  }
+
+  /** Writes down a ride that was done outside the system. */
+  createOutside(member: Member, input: OutsideTripInput): Promise<Trip> {
+    const { dropoffTime, driverId, vehicleId, ...plan } = input;
+    return this.saving(() =>
+      member.run(async (tx) => {
+        const rules = await this.rules(tx, member.companyId);
+        const at = (time: string) => toMoment(plan.serviceDate, time, rules.timezone);
+        const droppedOffAt = at(dropoffTime);
+        if (droppedOffAt > new Date()) {
+          throw invalid({ dropoffTime: 'future_time' });
+        }
+        const row = await this.insert(
+          tx,
+          member,
+          { ...plan, willCall: false, windowMinutes: null },
+          rules,
+          {
+            status: 'COMPLETED',
+            isOutside: true,
+            driverId,
+            vehicleId,
+            pickedUpAt: at(plan.pickupTime),
+            droppedOffAt,
+          },
+        );
+        // A ride without a needed authorization still happened, so only a wrong one is refused.
+        if (row.authorizationId !== null) {
+          await this.checkAuthorization(tx, row);
+        }
+        return toTrip(row);
       }),
     );
   }
@@ -185,10 +241,12 @@ export class TripService {
         const planned: TripStatus = input.willCall ? 'WILL_CALL' : 'SCHEDULED';
         const status: TripStatus = keepsRun ? 'ASSIGNED' : planned;
 
+        const { columns, stops } = toTripData(companyId, input, rules);
         const updated = await tx.trip.update({
           where: { id, companyId },
           data: {
-            ...toTripData(companyId, input, rules),
+            ...columns,
+            stops: { deleteMany: {}, create: stops },
             status,
             runId: keepsRun ? row.runId : null,
           },
@@ -201,18 +259,16 @@ export class TripService {
           await this.addEvent(tx, member, id, row.status, status, null);
         }
         const changes = changedValues(
-          toTripInput(row, rules.timezone),
-          toTripInput(updated, rules.timezone),
+          toTripValues(toTripInput(row, rules.timezone)),
+          toTripValues(toTripInput(updated, rules.timezone)),
         );
         if (changes !== null) {
-          const hide = (values: AuditValues): AuditValues =>
-            values.notes == null ? values : { ...values, notes: '[protected]' };
           await this.audit.record(tx, member, {
             action: 'UPDATE',
             entityType: 'trip',
             entityId: id,
-            before: hide(changes.before),
-            after: hide(changes.after),
+            before: hideNotes(changes.before),
+            after: hideNotes(changes.after),
           });
         }
         return toTrip(updated);
@@ -250,6 +306,9 @@ export class TripService {
                 rules,
               )),
             ...(to === 'NO_SHOW' && { noShowReasonId: step.noShowReasonId }),
+            ...(to === 'ON_BOARD' && { pickedUpAt: new Date() }),
+            ...(to === 'COMPLETED' && { droppedOffAt: new Date() }),
+            ...((to === 'COMPLETED' || to === 'NO_SHOW') && crewOfRun(row)),
           },
           include: TRIP_INCLUDE,
         });
@@ -322,7 +381,12 @@ export class TripService {
         }
         const updated = await tx.trip.update({
           where: { id, companyId },
-          data: { status: to, noShowReasonId: to === 'NO_SHOW' ? noShowReasonId : null },
+          data: {
+            status: to,
+            noShowReasonId: to === 'NO_SHOW' ? noShowReasonId : null,
+            // Who did it is known already, unless the trip was cancelled before.
+            ...(isCancelled(from) && row.driverId === null && crewOfRun(row)),
+          },
           include: TRIP_INCLUDE,
         });
         await this.addEvent(tx, member, id, from, to, reason);
@@ -437,10 +501,10 @@ export class TripService {
             endTime: run.endTime,
             unitNumber: run.unit?.number ?? null,
             driverId: run.driverId,
-            driverName: run.driver && `${run.driver.firstName} ${run.driver.lastName}`,
+            driverName: run.driver && personName(run.driver),
             driverPhone: run.driver?.phone ?? null,
             vehicleId: run.vehicleId,
-            vehicleName: run.vehicle && `${run.vehicle.fleetNumber} ${run.vehicle.plate}`,
+            vehicleName: run.vehicle && vehicleName(run.vehicle),
             warnings: this.warnings(run, own, rules),
             trips: own.map(toTrip),
           };
@@ -452,14 +516,14 @@ export class TripService {
   private warnings(
     run: Prisma.RunGetPayload<{ include: typeof RUN_INCLUDE }>,
     trips: readonly TripRow[],
-    { timezone }: CompanyRules,
+    rules: CompanyRules,
   ): (RunWarning | 'closed_with_open_trips')[] {
-    const planned = trips.map(toPlannedTrip).filter((trip) => trip !== null);
+    const planned = trips.map((trip) => toPlannedTrip(trip, rules)).filter((trip) => trip !== null);
     const open = trips.some(({ status }) => !isFinished(status));
     const closed = run.status === 'FINISHED' || run.status === 'CANCELLED';
     return [
       ...(closed && open ? (['closed_with_open_trips'] as const) : []),
-      ...runWarnings(toRunFacts(run, timezone), planned),
+      ...runWarnings(toRunFacts(run, rules.timezone), planned),
     ];
   }
 
@@ -468,7 +532,7 @@ export class TripService {
     member: Member,
     input: TripInput,
     rules: CompanyRules,
-    outboundTripId: string | null,
+    more: Partial<Prisma.TripUncheckedCreateInput> & { status?: TripStatus } = {},
   ): Promise<TripRow> {
     const { companyId } = member;
     const { lastNumber } = await tx.tripCounter.upsert({
@@ -476,14 +540,16 @@ export class TripService {
       create: { companyId, lastNumber: 1 },
       update: { lastNumber: { increment: 1 } },
     });
-    const status = input.willCall ? 'WILL_CALL' : 'SCHEDULED';
+    const status = more.status ?? (input.willCall ? 'WILL_CALL' : 'SCHEDULED');
+    const { columns, stops } = toTripData(companyId, input, rules);
     const row = await tx.trip.create({
       data: {
-        ...toTripData(companyId, input, rules),
+        ...columns,
+        stops: { create: stops },
         companyId,
         number: lastNumber,
+        ...more,
         status,
-        outboundTripId,
       },
       include: TRIP_INCLUDE,
     });
@@ -492,14 +558,22 @@ export class TripService {
       action: 'CREATE',
       entityType: 'trip',
       entityId: row.id,
-      after: toTripAudit(toTripInput(row, rules.timezone)),
+      after: {
+        ...hideNotes(toTripValues(toTripInput(row, rules.timezone))),
+        ...(row.isOutside && {
+          isOutside: true,
+          driverId: row.driverId,
+          vehicleId: row.vehicleId,
+          dropoffTime: row.droppedOffAt && toLocal(row.droppedOffAt, rules.timezone).time,
+        }),
+      },
     });
     return row;
   }
 
   /** Refuses a trip that does not belong on its run. Throwing undoes the whole change. */
   private async checkAssignment(tx: Transaction, row: TripRow, rules: CompanyRules): Promise<void> {
-    const { companyId, runId, authorizationId } = row;
+    const { companyId, runId } = row;
     if (runId === null) {
       return;
     }
@@ -507,7 +581,7 @@ export class TripService {
       where: { id: runId, companyId },
       include: RUN_INCLUDE,
     });
-    const planned = toPlannedTrip(row);
+    const planned = toPlannedTrip(row, rules);
     const blocker =
       planned === null
         ? undefined
@@ -515,7 +589,12 @@ export class TripService {
     if (blocker !== undefined) {
       throw conflict(blocker, `The trip cannot be on this run: ${blocker}`);
     }
+    await this.checkAuthorization(tx, row);
+  }
 
+  /** Refuses a trip that its authorization does not cover. */
+  private async checkAuthorization(tx: Transaction, row: TripRow): Promise<void> {
+    const { companyId, authorizationId } = row;
     if (authorizationId !== null) {
       // Two dispatchers cannot use up the last authorized trip at the same time.
       await tx.$queryRaw`
@@ -543,8 +622,7 @@ export class TripService {
             companyId,
             authorizationId: authorization.id,
             id: { not: row.id },
-            // A planned trip without a run does not use the authorization yet.
-            status: { in: ['ASSIGNED', 'EN_ROUTE', 'ARRIVED', 'ON_BOARD', 'COMPLETED'] },
+            status: { in: [...AUTHORIZED_STATUSES] },
           },
         }),
       },

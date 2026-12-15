@@ -211,7 +211,9 @@
     "return_before_appointment": "The way back must be after the appointment.",
     "past_date": "This date is over.",
     "no_weekday": "Choose at least one day.",
-    "too_far_ahead": "Choose a day within the next 31 days."
+    "too_far_ahead": "Choose a day within the next 31 days.",
+    "dropoff_before_pickup": "The drop-off must be after the pickup.",
+    "future_time": "This time has not come yet."
   },
   "recordSections": {
     "identity": "Identity",
@@ -512,6 +514,7 @@
     "validFrom": "Valid from",
     "validTo": "Valid to",
     "tripsAuthorized": "Trips allowed",
+    "tripsLeft": "Trips left",
     "diagnosisCodes": "Diagnosis codes",
     "doneOn": "Done on",
     "service": "Work done",
@@ -565,7 +568,10 @@
     "unitId": "Dispatch unit",
     "weekdays": "Weekdays",
     "until": "Until",
-    "from": "From"
+    "from": "From",
+    "stops": "Stops on the way",
+    "dropoffTime": "Drop-off time",
+    "isOutside": "Done outside"
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
@@ -892,7 +898,8 @@
       "pickup": "Pickup",
       "dropoff": "Drop-off",
       "coverage": "Service and payer",
-      "back": "Way back"
+      "back": "Way back",
+      "crew": "Who drove"
     },
     "willCallText": "The clinic will call when the passenger is ready",
     "return": {
@@ -924,7 +931,28 @@
       "to": "How the trip really ended",
       "why": "Reason for the correction",
       "save": "Save correction"
-    }
+    },
+    "stops": {
+      "title": "Stops on the way",
+      "text": "Other places for the same passenger, in the order of driving.",
+      "one": "Stop {number}",
+      "count": "{count, plural, one {# stop} other {# stops}} on the way",
+      "add": "Add a stop",
+      "facility": "Facility",
+      "place": "Place",
+      "address": "Address",
+      "earlier": "Move stop {number} up",
+      "later": "Move stop {number} down",
+      "remove": "Remove stop {number}",
+      "notBack": "The way back is created without the stops."
+    },
+    "outside": {
+      "add": "Record a finished trip",
+      "text": "For a ride that was done outside the system. It is saved as completed.",
+      "short": "Done outside"
+    },
+    "pickedUp": "Picked up",
+    "droppedOff": "Dropped off"
   },
   "dispatch": {
     "title": "Dispatch board",

@@ -1,5 +1,5 @@
 import { fieldProblems } from '@armoosa/contracts';
-import { useForm, type DefaultValues, type FieldValues, type Path } from 'react-hook-form';
+import { set, useForm, type DefaultValues, type FieldValues, type Path } from 'react-hook-form';
 import type { z } from 'zod';
 import { ApiError } from './api-client';
 
@@ -23,12 +23,11 @@ export function useZodForm<Values extends FieldValues, Output extends FieldValue
       if (result.success) {
         return { values: result.data, errors: {} };
       }
-      const errors = Object.fromEntries(
-        Object.entries(fieldProblems(result.error.issues)).map(([field, code]) => [
-          field,
-          { type: code, message: code },
-        ]),
-      );
+      const errors = {};
+      for (const [field, code] of Object.entries(fieldProblems(result.error.issues))) {
+        // Nested for fields in lists, such as `stops.0.address`.
+        set(errors, field, { type: code, message: code });
+      }
       return { values: {}, errors: errors as never };
     },
   });

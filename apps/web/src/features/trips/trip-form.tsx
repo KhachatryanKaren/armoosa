@@ -2,16 +2,18 @@
 
 import {
   newTripSchema,
+  outsideTripSchema,
   RETURN_TRIPS,
   tripInputSchema,
   type NewTripInput,
   type OpenedTrip,
+  type OutsideTripInput,
   type RecordKind,
   type TripInput,
 } from '@armoosa/contracts';
 import { useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
-import { Controller, useWatch } from 'react-hook-form';
+import { Controller, useWatch, type Path } from 'react-hook-form';
 import { Button } from '@/components/button';
 import { Notice } from '@/components/feedback';
 import { Checkbox, Field, fieldAria, Input, Select, Textarea } from '@/components/field';
@@ -22,7 +24,8 @@ import { useRecordText } from '@/features/records/use-record-text';
 import { useFormat } from '@/lib/format';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { useZodForm } from '@/lib/use-zod-form';
-import { useSaveTrip } from './queries';
+import { useSaveOutsideTrip, useSaveTrip } from './queries';
+import { TripStops, type StopValues } from './trip-stops';
 
 const TEXT_FIELDS = [
   'memberId',
@@ -42,19 +45,34 @@ const TEXT_FIELDS = [
   'escorts',
   'careAttendants',
   'notes',
+  'dropoffTime',
+  'driverId',
+  'vehicleId',
 ] as const;
 type TextField = (typeof TEXT_FIELDS)[number];
 
-type Values = Record<TextField | 'returnTrip' | 'returnTime', string> & { willCall: boolean };
+export type TripOutput = NewTripInput | TripInput | OutsideTripInput;
 
-function toValues(input: OpenedTrip['input'] | null, day: string): Values {
+export type TripValues = Record<TextField | 'returnTrip' | 'returnTime', string> & {
+  willCall: boolean;
+  stops: StopValues[];
+};
+
+function toValues(input: OpenedTrip['input'] | null, day: string): TripValues {
+  // A saved trip has no values for the fields of an outside trip.
+  const saved: Partial<Record<TextField, string | number | null>> | null = input;
   const texts = Object.fromEntries(
-    TEXT_FIELDS.map((name) => [name, String(input?.[name] ?? '')]),
+    TEXT_FIELDS.map((name) => [name, String(saved?.[name] ?? '')]),
   ) as Record<TextField, string>;
   return {
     ...texts,
     ...(input === null && { serviceDate: day, escorts: '0', careAttendants: '0' }),
     willCall: input?.willCall ?? false,
+    stops: (input?.stops ?? []).map(({ facilityId, label, address }) => ({
+      facilityId: facilityId ?? '',
+      label: label ?? '',
+      address,
+    })),
     returnTrip: 'NONE',
     returnTime: '',
   };
@@ -65,6 +83,8 @@ const numberOf = (value: string) => (value.trim() === '' ? null : Number(value))
 interface TripFormProps {
   /** `null` for a new trip. */
   readonly opened: OpenedTrip | null;
+  /** A new trip that was already done outside the system. */
+  readonly outside?: boolean;
   readonly day?: string | undefined;
   readonly onDone: () => void;
   readonly onCancel: () => void;
@@ -76,6 +96,7 @@ interface TripFormProps {
 
 export function TripForm({
   opened,
+  outside = false,
   day,
   onDone,
   onCancel,
@@ -91,11 +112,14 @@ export function TripForm({
   const format = useFormat();
   const [names, setNames] = useState<Readonly<Record<string, string>>>(opened?.names ?? {});
   const [filled, setFilled] = useState(false);
-  const save = useSaveTrip(opened?.trip.id ?? null);
-  const isNew = opened === null;
+  const savePlan = useSaveTrip(opened?.trip.id ?? null);
+  const saveOutside = useSaveOutsideTrip();
+  const save = outside ? saveOutside : savePlan;
+  const isNew = opened === null && !outside;
+  const planSchema = isNew ? newTripSchema : tripInputSchema;
 
-  const form = useZodForm<Values, NewTripInput | TripInput>({
-    schema: isNew ? newTripSchema : tripInputSchema,
+  const form = useZodForm<TripValues, TripOutput>({
+    schema: outside ? outsideTripSchema : planSchema,
     defaultValues: toValues(opened?.input ?? null, day ?? format.today),
     prepare: (values) => ({
       ...values,
@@ -107,12 +131,13 @@ export function TripForm({
     }),
   });
   const { register, control } = form;
-  const [memberId, willCall, returnTrip] = useWatch({
+  const [memberId, willCall, returnTrip, stops] = useWatch({
     control,
-    name: ['memberId', 'willCall', 'returnTrip'],
+    name: ['memberId', 'willCall', 'returnTrip', 'stops'],
   });
-  const errors = form.formState.errors as Partial<Record<string, { message?: string }>>;
-  const problem = (name: string) => fieldError(errors[name]?.message);
+  const { errors } = form.formState;
+  const problem = (name: Path<TripValues>) =>
+    fieldError(form.getFieldState(name, form.formState).error?.message);
   const hasFieldErrors = Object.keys(errors).length > 0;
 
   const filling = useFilling({
@@ -127,7 +152,9 @@ export function TripForm({
       | 'dropoffFacilityId'
       | 'levelOfServiceId'
       | 'payerId'
-      | 'authorizationId',
+      | 'authorizationId'
+      | 'driverId'
+      | 'vehicleId',
     kind: RecordKind,
     onPick?: (id: string) => Promise<void>,
   ) => {
@@ -164,13 +191,21 @@ export function TripForm({
   };
 
   const input = (
-    name: Exclude<keyof Values, 'willCall'>,
+    name: Exclude<keyof TripValues, 'willCall' | 'stops'>,
     type: 'text' | 'date' | 'time' | 'number' = 'text',
     { hint, required = false }: { hint?: string; required?: boolean } = {},
   ) => (
     <Field id={name} label={text.field(name)} required={required} hint={hint} error={problem(name)}>
       <Input type={type} {...fieldAria(name, problem(name), hint)} {...register(name)} />
     </Field>
+  );
+
+  const place = (side: 'pickup' | 'dropoff') => (
+    <FormSection title={t(`sections.${side}`)}>
+      {picker(`${side}FacilityId`, 'facilities', (id) => filling.fromFacility(side, id))}
+      {input(`${side}Label`, 'text', { hint: t('labelHint') })}
+      <div className="sm:col-span-2">{input(`${side}Address`, 'text', { required: true })}</div>
+    </FormSection>
   );
 
   return (
@@ -180,13 +215,15 @@ export function TripForm({
       onChange={() => onDirtyChange(true)}
       onSubmit={(event) =>
         void form.handleSubmit((values) =>
-          save.mutate(values, { onSuccess: onDone, onError: form.showApiProblems }),
+          // The schema that checked the values belongs to the same choice.
+          save.mutate(values as never, { onSuccess: onDone, onError: form.showApiProblems }),
         )(event)
       }
     >
       <div className="flex flex-1 flex-col gap-7 overflow-y-auto p-5">
         {save.isError && <Notice tone="danger">{errorText(save.error)}</Notice>}
         {hasFieldErrors && !save.isError && <Notice tone="danger">{records('checkFields')}</Notice>}
+        {outside && <p className="text-muted">{t('outside.text')}</p>}
         <FormSection title={t('sections.who')}>
           {picker('memberId', 'members', async (id) => {
             if (await filling.fromMember(id)) {
@@ -201,20 +238,36 @@ export function TripForm({
           )}
         </FormSection>
         <FormSection title={t('sections.when')}>
-          <Checkbox className="sm:col-span-2" label={t('willCallText')} {...register('willCall')} />
+          {!outside && (
+            <Checkbox
+              className="sm:col-span-2"
+              label={t('willCallText')}
+              {...register('willCall')}
+            />
+          )}
           {!willCall && input('pickupTime', 'time', { required: true })}
-          {!willCall && input('windowMinutes', 'number', { hint: t('windowHint') })}
+          {outside && input('dropoffTime', 'time', { required: true })}
+          {!willCall && !outside && input('windowMinutes', 'number', { hint: t('windowHint') })}
           {input('appointmentTime', 'time')}
         </FormSection>
-        {(['pickup', 'dropoff'] as const).map((side) => (
-          <FormSection key={side} title={t(`sections.${side}`)}>
-            {picker(`${side}FacilityId`, 'facilities', (id) => filling.fromFacility(side, id))}
-            {input(`${side}Label`, 'text', { hint: t('labelHint') })}
-            <div className="sm:col-span-2">
-              {input(`${side}Address`, 'text', { required: true })}
-            </div>
+        {place('pickup')}
+        <TripStops
+          form={form}
+          names={names}
+          problem={problem}
+          onFacility={(index, id, label) => {
+            setNames((known) => ({ ...known, [id]: label }));
+            void filling.fromStopFacility(index, id);
+          }}
+          onChange={() => onDirtyChange(true)}
+        />
+        {place('dropoff')}
+        {outside && (
+          <FormSection title={t('sections.crew')}>
+            {picker('driverId', 'drivers')}
+            {picker('vehicleId', 'vehicles')}
           </FormSection>
-        ))}
+        )}
         <FormSection title={t('sections.coverage')}>
           {picker('levelOfServiceId', 'levelsOfService')}
           {picker('payerId', 'payers')}
@@ -246,6 +299,9 @@ export function TripForm({
               </Select>
             </Field>
             {returnTrip === 'TIMED' && input('returnTime', 'time', { required: true })}
+            {returnTrip !== 'NONE' && stops.length > 0 && (
+              <p className="text-muted text-xs sm:col-span-2">{t('stops.notBack')}</p>
+            )}
           </FormSection>
         )}
       </div>

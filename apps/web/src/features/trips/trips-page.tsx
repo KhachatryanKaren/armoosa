@@ -1,7 +1,7 @@
 'use client';
 
 import { TRIP_STATUSES } from '@armoosa/domain';
-import { Plus } from 'lucide-react';
+import { ClipboardCheck, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -16,7 +16,7 @@ import { addDays, useFormat } from '@/lib/format';
 import { useDebounced } from '@/lib/use-debounced';
 import { useErrorText } from '@/lib/use-error-text';
 import { useTrips } from './queries';
-import { NEW_TRIP, TripSheet } from './trip-sheet';
+import { NEW_TRIP, OUTSIDE_TRIP, TripSheet } from './trip-sheet';
 import { placeOf, TripStatusBadge } from './trip-status';
 
 const PERIODS = ['today', 'tomorrow', 'week', 'upcoming', 'all'] as const;
@@ -75,10 +75,18 @@ export function TripsPage() {
       text={t('text')}
       actions={
         can('trips:edit') && (
-          <Button variant="primary" onClick={() => open(NEW_TRIP)}>
-            <Plus aria-hidden className="size-4" />
-            {t('add')}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {can('dispatch:edit') && (
+              <Button onClick={() => open(OUTSIDE_TRIP)}>
+                <ClipboardCheck aria-hidden className="size-4" />
+                {t('outside.add')}
+              </Button>
+            )}
+            <Button variant="primary" onClick={() => open(NEW_TRIP)}>
+              <Plus aria-hidden className="size-4" />
+              {t('add')}
+            </Button>
+          </div>
         )
       }
     >
@@ -175,13 +183,22 @@ export function TripsPage() {
                   <td data-label={t('route')}>
                     <span>
                       {placeOf(trip.pickupLabel, trip.pickupAddress)}
+                      {trip.stops.length > 0 && (
+                        <span className="text-muted block text-xs">
+                          {t('stops.count', { count: trip.stops.length })}
+                        </span>
+                      )}
                       <span className="text-muted block">
                         {placeOf(trip.dropoffLabel, trip.dropoffAddress)}
                       </span>
                     </span>
                   </td>
                   <td data-label={t('run')}>
-                    {trip.runName ?? <span className="text-muted">{t('noRun')}</span>}
+                    {trip.runName ?? (
+                      <span className="text-muted">
+                        {trip.isOutside ? t('outside.short') : t('noRun')}
+                      </span>
+                    )}
                   </td>
                   <td data-label={t('statusTitle')}>
                     <TripStatusBadge status={trip.status} />
@@ -206,7 +223,8 @@ export function TripsPage() {
       {opened !== null && (
         <TripSheet
           key={opened}
-          id={opened === NEW_TRIP ? null : opened}
+          id={opened === NEW_TRIP || opened === OUTSIDE_TRIP ? null : opened}
+          outside={opened === OUTSIDE_TRIP}
           onClose={() => router.push(pathname, { scroll: false })}
         />
       )}

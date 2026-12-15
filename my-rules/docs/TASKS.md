@@ -12,7 +12,7 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 |---|---|
 | 1. Foundation | Works. Two-step login, email and password reset are missing |
 | 2. Master data | Works. File uploads and nested member data are missing |
-| 3. Operations | Trips, runs, dispatch board, units and repeating plans work. Stops, corrections and the route map are missing |
+| 3. Operations | Trips with stops, runs, dispatch board, units and repeating plans work. Responsible dispatchers and the route map are missing |
 | 4. Driver app | Not started |
 | 5. Billing | Only payers, rates and authorizations |
 | 6. Claims | Not started |
@@ -78,16 +78,16 @@ The items marked done were tested with an in-memory database. They start working
 - [x] Warnings on a run: documents over, too many people at once, trip outside the hours
 - [~] Ride length is assumed to be 60 minutes when there is no appointment (needs a maps provider)
 - [~] Updates from other dispatchers come every 15 seconds. Instant updates are missing
-- [ ] Extra stops on the way
+- [x] Extra stops on the way, up to 5, in order. The way back and standing orders have none
 - [~] Correcting how a finished trip ended, with a reason. Missing: correcting its times and other details
-- [ ] Recording an outside trip
+- [x] Recording a finished trip that was done outside the system
 - [x] Moving trips by dragging onto a run or back to "Not assigned"
 - [x] Units: usual driver, vehicle and garage. Choosing a unit fills them in a run
 - [x] Standing orders (repeating trips), also with the way back. "Create trips" never creates a day twice
 - [~] Run schedules (repeating runs). "Create runs" works by hand. Missing: automatic creation two weeks ahead (needs the worker), and updating created runs when the schedule changes
 - [x] Cancelling the created trips of a standing order together, for a period
 - [x] Vehicle or driver change during the day, with a reason
-- [ ] Saving which driver and vehicle did each finished trip (now only in the trip history)
+- [x] Every finished trip keeps its driver, vehicle and real times
 - [ ] Problem report during the day
 - [ ] Responsible dispatchers
 - [ ] Route map
@@ -105,7 +105,7 @@ The items marked done were tested with an in-memory database. They start working
 
 - [x] Payers, rate schedules, authorizations
 - [ ] Trip charges with the saved rate
-- [~] Trips of an authorization are counted when assigning. The list does not show how many are left
+- [x] Trips of an authorization are counted when assigning, and the list shows how many are left
 - [ ] Invoices, PDF, payments, void
 
 ## 6. Claims

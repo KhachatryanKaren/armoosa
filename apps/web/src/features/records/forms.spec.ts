@@ -15,9 +15,13 @@ describe.each(RECORD_KINDS)('form of %s', (kind) => {
   });
 
   it('shows only known columns and never a secret one', () => {
-    const { columns } = RECORD_FORMS[kind];
+    const { columns, counted = [] } = RECORD_FORMS[kind];
+    const { counted: countedByApi = [] } = recordDefinition(kind);
+    expect(counted.map(({ name }) => name)).toEqual(countedByApi);
+    expect(countedByApi.filter((name) => !(name in messages.fields))).toEqual([]);
     const secret = recordDefinition(kind).secret ?? [];
-    expect(columns.filter((name) => !(name in shape) || secret.includes(name))).toEqual([]);
+    const known = [...Object.keys(shape), ...countedByApi];
+    expect(columns.filter((name) => !known.includes(name) || secret.includes(name))).toEqual([]);
   });
 
   it('has a text for every section, field and choice', () => {

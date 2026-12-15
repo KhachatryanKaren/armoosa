@@ -61,6 +61,14 @@ export function useFilling<Values extends FieldValues>({ form, onNames }: Fillin
     setFilled(written);
   };
 
+  const fillPlace = async (id: string, field: string, label: string, address: string) => {
+    const facility = id === '' ? null : await read('facilities', id, field);
+    if (facility !== null) {
+      set(address, addressOf(facility));
+      set(label, place(placeNameOf(facility)));
+    }
+  };
+
   return {
     /** Tells whether something was filled. */
     fromMember: async (id: string): Promise<boolean> => {
@@ -72,13 +80,10 @@ export function useFilling<Values extends FieldValues>({ form, onNames }: Fillin
       }
       return member !== null;
     },
-    fromFacility: async (side: 'pickup' | 'dropoff', id: string): Promise<void> => {
-      const facility = id === '' ? null : await read('facilities', id, `${side}FacilityId`);
-      if (facility !== null) {
-        set(`${side}Address`, addressOf(facility));
-        set(`${side}Label`, place(placeNameOf(facility)));
-      }
-    },
+    fromFacility: (side: 'pickup' | 'dropoff', id: string) =>
+      fillPlace(id, `${side}FacilityId`, `${side}Label`, `${side}Address`),
+    fromStopFacility: (index: number, id: string) =>
+      fillPlace(id, `stops.${index}.facilityId`, `stops.${index}.label`, `stops.${index}.address`),
     fromUnit: async (id: string): Promise<void> => {
       const unit = id === '' ? null : await read('units', id, 'unitId');
       if (unit !== null) {

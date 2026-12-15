@@ -13,6 +13,8 @@ interface RecordDefinition {
   readonly references?: Readonly<Record<string, string>>;
   /** Encrypted in the database. Returned only when one record is opened, never in lists. */
   readonly secret?: readonly string[];
+  /** Numbers that the API counts for lists. They are never saved. */
+  readonly counted?: readonly string[];
 }
 
 /** Every kind of record that is listed and edited in the same simple way. */
@@ -63,6 +65,7 @@ export const RECORDS = {
     input: schemas.authorizationSchema,
     references: { memberId: 'members', payerId: 'payers', levelOfServiceId: 'levelsOfService' },
     secret: ['diagnosisCodes'],
+    counted: ['tripsLeft'],
   },
   maintenance: {
     area: 'costs',

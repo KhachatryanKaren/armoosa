@@ -27,4 +27,11 @@ export function TripStatusBadge({ status }: { status: TripStatus }) {
 export const placeOf = (label: string | null, address: string): string =>
   label === null ? address : `${label}, ${address}`;
 
+/** All places of a trip in the order of driving. */
+export const routeOf = (trip: Trip): string[] => [
+  placeOf(trip.pickupLabel, trip.pickupAddress),
+  ...trip.stops.map(({ label, address }) => placeOf(label, address)),
+  placeOf(trip.dropoffLabel, trip.dropoffAddress),
+];
+
 export const companionsOf = ({ escorts, careAttendants }: Trip): number => escorts + careAttendants;

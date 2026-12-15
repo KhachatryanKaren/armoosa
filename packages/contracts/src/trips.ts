@@ -1,13 +1,24 @@
 import { FINISHED_STATUSES, TRIP_STATUSES } from '@armoosa/domain';
 import { z } from 'zod';
 import { idSchema, optionalTextSchema as optionalText, textSchema as text } from './common.js';
-import { date, optionalReference, optionalTime } from './records/fields.js';
+import { clockTime, date, optionalReference, optionalTime, pastDate } from './records/fields.js';
 import { checkAppointment, checkReturn, RETURN_TRIPS, rideFields } from './records/ride.js';
 
 export const tripStatusSchema = z.enum(TRIP_STATUSES);
 
+export const MAX_STOPS = 5;
+
+/** A place between pickup and drop-off, for the same passenger. The order of the list counts. */
+const stopSchema = z.object({
+  facilityId: optionalReference,
+  label: optionalText(60),
+  address: text(300),
+});
+export type TripStop = z.infer<typeof stopSchema>;
+
 const tripFields = z.object({
   ...rideFields,
+  stops: z.array(stopSchema).max(MAX_STOPS),
   serviceDate: date,
   /** The clinic calls when the passenger is ready, so there is no pickup time yet. */
   willCall: z.boolean(),
@@ -28,7 +39,7 @@ export type TripInput = z.infer<typeof tripInputSchema>;
 
 export const newTripSchema = tripFields
   .extend({
-    /** Also creates the way back, with the two addresses exchanged. */
+    /** Also creates the way back, with the two addresses exchanged and no stops. */
     returnTrip: z.enum(RETURN_TRIPS),
     returnTime: optionalTime,
   })
@@ -37,6 +48,28 @@ export const newTripSchema = tripFields
     checkReturn(trip, context);
   });
 export type NewTripInput = z.infer<typeof newTripSchema>;
+
+/** A ride that was done outside the system. It is saved as completed. */
+export const outsideTripSchema = tripFields
+  .omit({ willCall: true, windowMinutes: true })
+  .extend({
+    serviceDate: pastDate,
+    pickupTime: clockTime,
+    dropoffTime: clockTime,
+    driverId: optionalReference,
+    vehicleId: optionalReference,
+  })
+  .superRefine((trip, context) => {
+    checkAppointment(trip, context);
+    if (trip.dropoffTime <= trip.pickupTime) {
+      context.addIssue({
+        code: 'custom',
+        path: ['dropoffTime'],
+        message: 'dropoff_before_pickup',
+      });
+    }
+  });
+export type OutsideTripInput = z.infer<typeof outsideTripSchema>;
 
 const moment = z.iso.datetime();
 
@@ -56,6 +89,7 @@ export const tripSchema = z.object({
   pickupAddress: z.string(),
   dropoffLabel: z.string().nullable(),
   dropoffAddress: z.string(),
+  stops: z.array(z.object({ label: z.string().nullable(), address: z.string() })),
   levelOfService: z.string(),
   escorts: z.int(),
   careAttendants: z.int(),
@@ -64,6 +98,8 @@ export const tripSchema = z.object({
   runName: z.string().nullable(),
   /** The repeating plan that created this trip. */
   standingOrderId: idSchema.nullable(),
+  /** Done outside the system and written down afterwards. */
+  isOutside: z.boolean(),
 });
 export type Trip = z.infer<typeof tripSchema>;
 
@@ -93,6 +129,13 @@ export const openedTripSchema = z.object({
     dropoffFacilityId: idSchema.nullable(),
     dropoffLabel: z.string().nullable(),
     dropoffAddress: z.string(),
+    stops: z.array(
+      z.object({
+        facilityId: idSchema.nullable(),
+        label: z.string().nullable(),
+        address: z.string(),
+      }),
+    ),
     levelOfServiceId: idSchema,
     payerId: idSchema.nullable(),
     authorizationId: idSchema.nullable(),
@@ -101,6 +144,13 @@ export const openedTripSchema = z.object({
     notes: z.string().nullable(),
   }),
   names: z.record(z.string(), z.string()),
+  /** What really happened. Empty until the trip gets there. */
+  done: z.object({
+    driverName: z.string().nullable(),
+    vehicleName: z.string().nullable(),
+    pickedUpAt: moment.nullable(),
+    droppedOffAt: moment.nullable(),
+  }),
   /** The person has the right, and the company allows it. */
   canCorrect: z.boolean(),
   events: z.array(tripEventSchema),

@@ -76,8 +76,12 @@ export class RecordService {
           after: { count: rows.length, page },
         });
       }
+      const counted = await storage.count?.(tx, companyId, rows);
       return {
-        items: rows.map((row) => toItem(companyId, kind, row, { withSecrets: false })),
+        items: rows.map((row) => ({
+          ...toItem(companyId, kind, row, { withSecrets: false }),
+          ...counted?.get(row.id),
+        })),
         total,
         pageSize: PAGE_SIZE,
         names: await this.names(tx, companyId, kind, rows),

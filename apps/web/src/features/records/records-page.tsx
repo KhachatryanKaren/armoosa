@@ -124,7 +124,7 @@ function RecordList({ kind, hrefOf }: RecordListProps) {
 
   const statusSchema = recordDefinition(kind).input.shape.status;
   const statuses = statusSchema instanceof z.ZodEnum ? statusSchema.options : [];
-  const specs = fieldsOf(kind);
+  const specs = [...fieldsOf(kind), ...(RECORD_FORMS[kind].counted ?? [])];
   const columns = RECORD_FORMS[kind].columns.flatMap((name) =>
     specs.filter((spec) => spec.name === name),
   );

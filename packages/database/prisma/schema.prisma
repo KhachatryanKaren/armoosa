@@ -107,6 +107,7 @@ model Company {
   runs              Run[]
   trips             Trip[]
   tripEvents        TripEvent[]
+  tripStops         TripStop[]
 
   tripCounter TripCounter?
 
@@ -271,6 +272,7 @@ model Facility {
   standingOrderDropoffs StandingOrder[] @relation("standingOrderDropoff")
   tripPickups           Trip[]          @relation("pickupFacility")
   tripDropoffs          Trip[]          @relation("dropoffFacility")
+  tripStops             TripStop[]
 
   @@unique([companyId, id])
   @@index([companyId, name])
@@ -360,6 +362,7 @@ model Vehicle {
   units        Unit[]
   runSchedules RunSchedule[]
   runs         Run[]
+  trips        Trip[]
 
   @@unique([companyId, id])
   @@unique([companyId, fleetNumber])
@@ -420,6 +423,7 @@ model Driver {
   units        Unit[]
   runSchedules RunSchedule[]
   runs         Run[]
+  trips        Trip[]
 
   @@unique([companyId, id])
   @@unique([companyId, employeeNumber])
@@ -777,6 +781,13 @@ model Trip {
   runId             String?    @map("run_id") @db.Uuid
   noShowReasonId    String?    @map("no_show_reason_id") @db.Uuid
   standingOrderId   String?    @map("standing_order_id") @db.Uuid
+  /// Who really did the trip. Saved when it ends, so later changes of the run do not touch it.
+  driverId          String?    @map("driver_id") @db.Uuid
+  vehicleId         String?    @map("vehicle_id") @db.Uuid
+  pickedUpAt        DateTime?  @map("picked_up_at") @db.Timestamptz(3)
+  droppedOffAt      DateTime?  @map("dropped_off_at") @db.Timestamptz(3)
+  /// Done outside the system and written down afterwards.
+  isOutside         Boolean    @default(false) @map("is_outside")
   outboundTripId    String?    @map("outbound_trip_id") @db.Uuid
   createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -790,11 +801,14 @@ model Trip {
   authorization   Authorization? @relation(fields: [companyId, authorizationId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   // The date is part of the link, so a trip can never be on a run of another day.
   run             Run?           @relation(fields: [companyId, runId, serviceDate], references: [companyId, id, serviceDate], onDelete: Restrict, onUpdate: Restrict)
+  driver          Driver?        @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle         Vehicle?       @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   noShowReason    NoShowReason?  @relation(fields: [companyId, noShowReasonId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   standingOrder   StandingOrder? @relation(fields: [companyId, standingOrderId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   outboundTrip    Trip?          @relation("returnTrip", fields: [companyId, outboundTripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   returnTrips     Trip[]         @relation("returnTrip")
   events          TripEvent[]
+  stops           TripStop[]
 
   @@unique([companyId, id])
   @@unique([companyId, number])
@@ -803,7 +817,27 @@ model Trip {
   @@index([companyId, runId])
   @@index([companyId, authorizationId])
   @@index([companyId, standingOrderId])
+  @@index([companyId, driverId])
+  @@index([companyId, vehicleId])
   @@map("trip")
+}
+
+/// Places between pickup and drop-off, in order.
+model TripStop {
+  companyId  String  @map("company_id") @db.Uuid
+  tripId     String  @map("trip_id") @db.Uuid
+  position   Int
+  facilityId String? @map("facility_id") @db.Uuid
+  label      String?
+  address    String
+
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  trip     Trip      @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  facility Facility? @relation(fields: [companyId, facilityId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([companyId, tripId, position])
+  @@index([companyId, facilityId])
+  @@map("trip_stop")
 }
 
 /// Append-only history of the status.

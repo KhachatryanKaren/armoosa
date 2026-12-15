@@ -11,7 +11,9 @@ export type FieldType =
   | 'check'
   | 'reference'
   | 'color'
-  | 'weekdays';
+  | 'weekdays'
+  /** Counts down to zero. Only in lists. */
+  | 'left';
 
 export interface FieldSpec {
   readonly name: string;
@@ -29,6 +31,8 @@ interface RecordForm {
   readonly sections: readonly FormSection[];
   /** Fields shown in the list. The first one opens the record. */
   readonly columns: readonly string[];
+  /** Columns that the API counts. They are not in the form. */
+  readonly counted?: readonly FieldSpec[];
   /** Values of a new record. Everything else starts empty. */
   readonly defaults: Readonly<Record<string, string | boolean>>;
 }
@@ -301,7 +305,16 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
     ],
   },
   authorizations: {
-    columns: ['number', 'memberId', 'payerId', 'validFrom', 'validTo', 'tripsAuthorized'],
+    columns: [
+      'number',
+      'memberId',
+      'payerId',
+      'validFrom',
+      'validTo',
+      'tripsAuthorized',
+      'tripsLeft',
+    ],
+    counted: of('left')('tripsLeft'),
     defaults: {},
     sections: [
       section(

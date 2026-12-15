@@ -27,7 +27,7 @@ interface TripDetailsProps {
 const ASKS = new Set<TripStatus>(['NO_SHOW', 'CANCELLED', 'SCHEDULED']);
 
 export function TripDetails({
-  opened: { trip, input, events, canCorrect },
+  opened: { trip, input, events, done, canCorrect },
   onEdit,
 }: TripDetailsProps) {
   const t = useTranslations('trips');
@@ -41,16 +41,20 @@ export function TripDetails({
 
   const steps = can('dispatch:edit') ? nextSteps(trip.status) : [];
   const companions = companionsOf(trip);
+  const planned =
+    trip.pickupAt === null || trip.pickupUntil === null
+      ? t('noTime')
+      : t('window', { from: format.time(trip.pickupAt), to: format.time(trip.pickupUntil) });
   const rows: [string, string | null][] = [
     [text.field('serviceDate'), format.day(trip.serviceDate)],
-    [
-      t('time'),
-      trip.pickupAt === null || trip.pickupUntil === null
-        ? t('noTime')
-        : t('window', { from: format.time(trip.pickupAt), to: format.time(trip.pickupUntil) }),
-    ],
+    // A trip done outside was never planned here. Its real times are below.
+    [t('time'), trip.isOutside ? null : planned],
     [text.field('appointmentTime'), trip.appointmentAt && format.time(trip.appointmentAt)],
     [t('from'), placeOf(trip.pickupLabel, trip.pickupAddress)],
+    ...trip.stops.map(({ label, address }, index): [string, string] => [
+      t('stops.one', { number: index + 1 }),
+      placeOf(label, address),
+    ]),
     [t('to'), placeOf(trip.dropoffLabel, trip.dropoffAddress)],
     [
       t('level'),
@@ -60,7 +64,11 @@ export function TripDetails({
     ],
     [t('payer'), trip.payerName],
     [t('phone'), trip.memberPhone],
-    [t('run'), trip.runName ?? t('noRun')],
+    [t('run'), trip.runName ?? (trip.isOutside ? t('outside.short') : t('noRun'))],
+    [text.field('driverId'), done.driverName],
+    [text.field('vehicleId'), done.vehicleName],
+    [t('pickedUp'), done.pickedUpAt && format.time(done.pickedUpAt)],
+    [t('droppedOff'), done.droppedOffAt && format.time(done.droppedOffAt)],
     [text.field('notes'), input.notes],
   ];
 

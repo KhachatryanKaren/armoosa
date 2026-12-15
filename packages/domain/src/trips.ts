@@ -49,6 +49,15 @@ export const correctedStatuses = (status: TripStatus): readonly FinishedStatus[]
 /** Not started and not finished, so it can still be cancelled together with others. */
 export const PLANNED_STATUSES = ['WILL_CALL', 'SCHEDULED', 'ASSIGNED'] as const;
 
+/** Trips with these statuses use up an authorization. A planned trip without a run does not yet. */
+export const AUTHORIZED_STATUSES = [
+  'ASSIGNED',
+  'EN_ROUTE',
+  'ARRIVED',
+  'ON_BOARD',
+  'COMPLETED',
+] as const;
+
 export const isCancelled = (status: TripStatus): boolean =>
   status === 'CANCELLED' || status === 'LATE_CANCEL';
 
@@ -90,6 +99,8 @@ interface Load {
 export interface PlannedTrip extends Load {
   readonly pickupAt: Date;
   readonly appointmentAt: Date | null;
+  /** Time spent at stops on the way. */
+  readonly stopMinutes: number;
 }
 
 export interface VehicleFacts {
@@ -118,10 +129,10 @@ export interface RunFacts {
 /** Until a maps provider gives real driving times. */
 const ASSUMED_RIDE_MINUTES = 60;
 
-const rideEnd = ({ pickupAt, appointmentAt }: PlannedTrip): Date =>
+const rideEnd = ({ pickupAt, appointmentAt, stopMinutes }: PlannedTrip): Date =>
   appointmentAt !== null && appointmentAt > pickupAt
     ? appointmentAt
-    : addMinutes(pickupAt, ASSUMED_RIDE_MINUTES);
+    : addMinutes(pickupAt, ASSUMED_RIDE_MINUTES + stopMinutes);
 
 /** Escorts and attendants use normal seats, whatever the passenger uses. */
 function fits(loads: readonly Load[], vehicle: VehicleFacts, attendants: number): boolean {

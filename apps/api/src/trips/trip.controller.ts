@@ -5,6 +5,7 @@ import {
   correctTripSchema,
   idSchema,
   newTripSchema,
+  outsideTripSchema,
   tripInputSchema,
   tripQuerySchema,
   tripStepSchema,
@@ -13,12 +14,14 @@ import {
   type CorrectTripInput,
   type NewTripInput,
   type OpenedTrip,
+  type OutsideTripInput,
   type Trip,
   type TripInput,
   type TripPage,
   type TripQuery,
   type TripStep,
 } from '@armoosa/contracts';
+import { can } from '@armoosa/domain';
 import {
   Body,
   Controller,
@@ -31,6 +34,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { CurrentMember, Requires, type Member } from '../auth/access.js';
+import { forbidden } from '../common/app-error.js';
 import { TripService } from './trip.service.js';
 
 @Controller('companies/:companyId')
@@ -71,6 +75,19 @@ export class TripController {
     @Body({ schema: newTripSchema }) input: NewTripInput,
   ): Promise<Trip[]> {
     return this.trips.create(member, input);
+  }
+
+  /** Saved as completed, so it needs the right to change the status as well. */
+  @Post('trips/outside')
+  @Requires('trips:edit')
+  createOutside(
+    @CurrentMember() member: Member,
+    @Body({ schema: outsideTripSchema }) input: OutsideTripInput,
+  ): Promise<Trip> {
+    if (!can(member, 'dispatch:edit')) {
+      throw forbidden('This needs the right to change the status of trips');
+    }
+    return this.trips.createOutside(member, input);
   }
 
   @Put('trips/:id')

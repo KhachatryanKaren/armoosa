@@ -282,6 +282,7 @@ export class ScheduleService {
       dropoffFacilityId: order.dropoffFacilityId,
       dropoffLabel: order.dropoffLabel,
       dropoffAddress: order.dropoffAddress,
+      stops: [],
       levelOfServiceId: order.levelOfServiceId,
       payerId: order.payerId,
       authorizationId: order.authorizationId,
@@ -291,7 +292,7 @@ export class ScheduleService {
         order.notes === null ? null : decrypt(order.notes, `${companyId}:standingOrders:notes`),
     };
     const toTrip = (input: TripInput, outboundTripId: string | null): NewTrip => ({
-      ...toTripData(companyId, input, rules),
+      ...toTripData(companyId, input, rules).columns,
       id: randomUUID(),
       companyId,
       // Given when the trips are saved.

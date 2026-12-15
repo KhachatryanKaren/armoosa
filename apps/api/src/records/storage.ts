@@ -1,5 +1,6 @@
 import type { RecordKind } from '@armoosa/contracts';
 import type { Transaction } from '@armoosa/database';
+import { AUTHORIZED_STATUSES } from '@armoosa/domain';
 
 export type Row = Record<string, unknown> & { id: string };
 
@@ -54,6 +55,35 @@ interface Storage {
   readonly unique?: readonly string[];
   /** Opening a record or a list is written to the audit history. */
   readonly logReads?: boolean;
+  /** Counts the `counted` fields for the rows of one page, by id. */
+  readonly count?: (
+    tx: Transaction,
+    companyId: string,
+    rows: readonly Row[],
+  ) => Promise<ReadonlyMap<string, Readonly<Record<string, number | null>>>>;
+}
+
+/** `null` when the payer gave no limit. */
+async function countTripsLeft(tx: Transaction, companyId: string, rows: readonly Row[]) {
+  const used = await tx.trip.groupBy({
+    by: ['authorizationId'],
+    where: {
+      companyId,
+      authorizationId: { in: rows.map(({ id }) => id) },
+      status: { in: [...AUTHORIZED_STATUSES] },
+    },
+    _count: true,
+  });
+  const usedBy = new Map(used.map((group) => [group.authorizationId, group._count]));
+  return new Map(
+    rows.map(({ id, tripsAuthorized }) => [
+      id,
+      {
+        tripsLeft:
+          typeof tripsAuthorized === 'number' ? tripsAuthorized - (usedBy.get(id) ?? 0) : null,
+      },
+    ]),
+  );
 }
 
 const VEHICLE_SEARCH = ['vehicle.fleetNumber', 'vehicle.plate'];
@@ -161,6 +191,7 @@ export const STORAGE: Readonly<Record<RecordKind, Storage>> = {
     orderBy: [{ validTo: 'desc' }],
     unique: ['number'],
     logReads: true,
+    count: countTripsLeft,
   },
   maintenance: {
     table: 'maintenance',

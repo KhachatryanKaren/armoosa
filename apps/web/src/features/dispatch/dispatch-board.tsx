@@ -23,7 +23,7 @@ import { Page, Panel } from '@/components/layout';
 import { useCompany } from '@/features/auth/session';
 import { useAssignTrip, useTripStep } from '@/features/trips/queries';
 import { NEW_TRIP, TripSheet } from '@/features/trips/trip-sheet';
-import { placeOf, TripStatusBadge } from '@/features/trips/trip-status';
+import { routeOf, TripStatusBadge } from '@/features/trips/trip-status';
 import { api } from '@/lib/api-client';
 import { addDays, useFormat } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
@@ -321,9 +321,7 @@ function TripRow({ trip, board, href }: TripRowProps) {
             {trip.memberName}
           </Link>
           <span className="text-muted">{` · ${trip.levelOfService}`}</span>
-          <p className="text-muted">
-            {`${placeOf(trip.pickupLabel, trip.pickupAddress)} → ${placeOf(trip.dropoffLabel, trip.dropoffAddress)}`}
-          </p>
+          <p className="text-muted">{routeOf(trip).join(' → ')}</p>
           {trip.memberAlert !== null && <p className="text-warning">{trip.memberAlert}</p>}
         </div>
         <span className="flex gap-1.5">

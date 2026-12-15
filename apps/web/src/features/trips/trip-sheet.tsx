@@ -10,16 +10,19 @@ import { TripDetails } from './trip-details';
 import { TripForm } from './trip-form';
 
 export const NEW_TRIP = 'new';
+export const OUTSIDE_TRIP = 'outside';
 
 interface TripSheetProps {
   /** `null` for a new trip. */
   readonly id: string | null;
+  /** A new trip that was already done outside the system. */
+  readonly outside?: boolean;
   /** Day of a new trip. Today when it is missing. */
   readonly day?: string;
   readonly onClose: () => void;
 }
 
-export function TripSheet({ id, day, onClose }: TripSheetProps) {
+export function TripSheet({ id, outside = false, day, onClose }: TripSheetProps) {
   const t = useTranslations('trips');
   const errorText = useErrorText();
   const opened = useOpenedTrip(id);
@@ -37,7 +40,7 @@ export function TripSheet({ id, day, onClose }: TripSheetProps) {
     onDirtyChange: setDirty,
   };
 
-  let title = t('add');
+  let title = outside ? t('outside.add') : t('add');
   if (id !== null) {
     title = editing ? t('edit') : t('one', { number: opened.data?.trip.number ?? '' });
   }
@@ -55,7 +58,14 @@ export function TripSheet({ id, day, onClose }: TripSheetProps) {
       )}
       {id !== null && opened.isPending && <Skeleton rows={8} />}
       {id === null && (
-        <TripForm opened={null} day={day} onDone={onClose} onCancel={onClose} {...leaving} />
+        <TripForm
+          opened={null}
+          outside={outside}
+          day={day}
+          onDone={onClose}
+          onCancel={onClose}
+          {...leaving}
+        />
       )}
       {opened.data !== undefined &&
         (editing ? (

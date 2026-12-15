@@ -3,6 +3,7 @@ import {
   createdInvitationSchema,
   openedTripSchema,
   overviewSchema,
+  recordPageSchema,
   recordSchema,
   tripPageSchema,
   tripSchema,
@@ -42,6 +43,7 @@ describe('trips', () => {
     pickupAddress: '1 Main St, Glendale',
     dropoffLabel: 'Clinic',
     dropoffAddress: '2 Oak Ave, Burbank',
+    stops: [],
     levelOfServiceId: ids.walking,
     escorts: 0,
     careAttendants: 0,
@@ -213,10 +215,71 @@ describe('trips', () => {
       'returnTime',
     ],
     [{ pickupAddress: ' ' }, 'pickupAddress'],
+    [{ stops: [{ address: 'Elm St' }, { address: '' }] }, 'stops.1.address'],
+    [{ stops: Array.from({ length: 6 }, () => ({ address: 'Elm St' })) }, 'stops'],
     [{ serviceDate: '2003-01-01', memberId: 'x' }, 'memberId'],
   ])('refuses a wrong plan: %o', async (change, field) => {
     const response = await owner.post(path('trips')).send(tripInput(change)).expect(400);
     expect(response.body).toHaveProperty(['error', 'fields', field]);
+  });
+
+  it('keeps stops on the way in order', async () => {
+    const facilityId = await add('facilities', {
+      name: 'Corner Pharmacy',
+      type: 'PHARMACY',
+      street: '5 Elm St',
+      city: 'Glendale',
+      state: 'CA',
+      zip: '91203',
+      status: 'ACTIVE',
+    });
+    const pharmacy = { facilityId, label: 'Pharmacy', address: '5 Elm St, Glendale' };
+    const bank = { facilityId: null, label: null, address: '7 Pine Rd, Glendale' };
+    const response = await owner
+      .post(path('trips'))
+      .send(tripInput({ stops: [pharmacy, bank], returnTrip: 'WILL_CALL' }))
+      .expect(201);
+    const [there, back] = z.array(tripSchema).parse(response.body);
+    expect(there?.stops.map(({ address }) => address)).toEqual([pharmacy.address, bank.address]);
+    expect(back?.stops).toEqual([]);
+
+    const open = async () =>
+      openedTripSchema.parse((await owner.get(path(`trips/${there?.id}`)).expect(200)).body);
+    const opened = await open();
+    expect(opened.input.stops).toEqual([pharmacy, bank]);
+    expect(opened.names[facilityId]).toBe('Corner Pharmacy');
+    const found = await owner.get(path('trips?search=pine')).expect(200);
+    expect(tripPageSchema.parse(found.body).items.map(({ id }) => id)).toEqual([there?.id]);
+
+    const save = (stops: object[]) =>
+      owner.put(path(`trips/${there?.id}`)).send({ ...opened.input, stops });
+    await save([bank, pharmacy]).expect(200);
+    expect((await open()).input.stops).toEqual([bank, pharmacy]);
+    await save([]).expect(200);
+    expect((await open()).input.stops).toEqual([]);
+
+    const changes = await api.client.auditEvent.findMany({
+      where: { companyId, entityType: 'trip', action: 'UPDATE' },
+      orderBy: { id: 'asc' },
+    });
+    expect(changes.map(({ before, after }) => ({ before, after }))).toEqual([
+      {
+        before: { stops: 'Pharmacy, 5 Elm St, Glendale → 7 Pine Rd, Glendale' },
+        after: { stops: '7 Pine Rd, Glendale → Pharmacy, 5 Elm St, Glendale' },
+      },
+      {
+        before: { stops: '7 Pine Rd, Glendale → Pharmacy, 5 Elm St, Glendale' },
+        after: { stops: null },
+      },
+    ]);
+
+    const other = await api.createCompany(`foreign-stop-${companyNumber}`);
+    const stranger = await api.join(other.token);
+    const foreign = await stranger
+      .post(path('records/facilities', other.companyId))
+      .send({ name: 'Other', type: 'CLINIC', status: 'ACTIVE' });
+    const foreignId = recordSchema.parse(foreign.body).id;
+    await save([{ ...bank, facilityId: foreignId }]).expect(400);
   });
 
   it('goes through the whole day and remembers every step', async () => {
@@ -322,6 +385,18 @@ describe('trips', () => {
       expect(await api.client.tripEvent.count({ where: { tripId: family.id } })).toBe(1);
     });
 
+    it('shows how many trips of an authorization are left', async () => {
+      const left = async () => {
+        const response = await owner.get(path('records/authorizations')).expect(200);
+        return recordPageSchema.parse(response.body).items.map(({ tripsLeft }) => tripsLeft);
+      };
+      expect(await left()).toEqual([1]);
+      const trip = await createTrip({ payerId: ids.payer, authorizationId: ids.authorization });
+      expect(await left()).toEqual([1]);
+      await assign(trip.id, await createRun('Morning')).expect(200);
+      expect(await left()).toEqual([0]);
+    });
+
     it('needs a valid authorization and counts its trips', async () => {
       const runId = await createRun('Morning');
       const payer = { payerId: ids.payer };
@@ -362,6 +437,79 @@ describe('trips', () => {
         .expect(409);
       expect(codeOf(moved.body)).toBe('used_elsewhere');
       expect(codeOf((await owner.delete(url).expect(409)).body)).toBe('in_use');
+    });
+  });
+
+  it('keeps who did a finished trip when the run changes later', async () => {
+    const driver = (firstName: string) =>
+      add('drivers', { firstName, lastName: 'Lee', urgentButton: true, status: 'ACTIVE' });
+    const driverId = await driver('Ann');
+    const vehicleId = await createVehicle('1');
+    const runId = await createRun('Morning', { driverId, vehicleId });
+    const { id } = await createTrip();
+    const done = async () =>
+      openedTripSchema.parse((await owner.get(path(`trips/${id}`)).expect(200)).body).done;
+
+    await assign(id, runId).expect(200);
+    const steps = ['ASSIGNED', 'EN_ROUTE', 'ARRIVED', 'ON_BOARD', 'COMPLETED'] as const;
+    for (const [index, from] of steps.slice(0, -1).entries()) {
+      await step(id, from, steps[index + 1] ?? '').expect(200);
+    }
+    await owner
+      .put(path(`runs/${runId}/crew`))
+      .send({ driverId: await driver('Bob'), vehicleId, reason: 'Ann went home' })
+      .expect(204);
+    const result = await done();
+    expect(result).toMatchObject({ driverName: 'Ann Lee', vehicleName: '1 P1' });
+    expect(result.pickedUpAt).not.toBeNull();
+    expect(result.droppedOffAt).not.toBeNull();
+  });
+
+  describe('a trip done outside the system', () => {
+    const PAST = '2026-01-20';
+    const outside = (change: object = {}, by = owner) =>
+      by
+        .post(path('trips/outside'))
+        .send(tripInput({ serviceDate: PAST, dropoffTime: '10:30', ...change }));
+
+    it('is saved as completed with its real times, driver and vehicle', async () => {
+      const vehicleId = await createVehicle('1');
+      const driverId = await add('drivers', {
+        firstName: 'Ann',
+        lastName: 'Lee',
+        urgentButton: true,
+        status: 'ACTIVE',
+      });
+      const trip = tripSchema.parse((await outside({ driverId, vehicleId }).expect(201)).body);
+      expect(trip).toMatchObject({ status: 'COMPLETED', isOutside: true, runId: null });
+
+      const opened = openedTripSchema.parse((await owner.get(path(`trips/${trip.id}`))).body);
+      expect(opened.done).toEqual({
+        driverName: 'Ann Lee',
+        vehicleName: '1 P1',
+        pickedUpAt: '2026-01-20T17:00:00.000Z',
+        droppedOffAt: '2026-01-20T18:30:00.000Z',
+      });
+      expect(opened.events).toMatchObject([{ fromStatus: null, toStatus: 'COMPLETED' }]);
+    });
+
+    it.each([
+      [{ dropoffTime: '' }, 'dropoffTime'],
+      [{ dropoffTime: '09:00' }, 'dropoffTime'],
+      [{ pickupTime: '' }, 'pickupTime'],
+      [{ serviceDate: DAY }, 'serviceDate'],
+      [{ driverId: crypto.randomUUID() }, ''],
+    ])('refuses: %o', async (change, field) => {
+      const response = await outside(change).expect(400);
+      expect(response.body).toHaveProperty(['error', 'fields', field]);
+    });
+
+    it('refuses an authorization that does not cover it, and missing rights', async () => {
+      const covered = { payerId: ids.payer, authorizationId: ids.authorization };
+      expect(codeOf((await outside(covered).expect(409)).body)).toBe('authorization_not_valid');
+      await outside({ payerId: ids.payer }).expect(201);
+      await outside({}, await employee(['trips:edit'])).expect(403);
+      expect(await api.client.trip.count({ where: { companyId } })).toBe(1);
     });
   });
 

@@ -3,6 +3,7 @@ import {
   tripPageSchema,
   tripSchema,
   type NewTripInput,
+  type OutsideTripInput,
   type TripInput,
   type TripStep,
 } from '@armoosa/contracts';
@@ -53,6 +54,16 @@ export function useSaveTrip(id: string | null) {
       await (id === null
         ? api.submit('POST', path('trips'), input, z.array(tripSchema))
         : api.submit('PUT', path(`trips/${id}`), input, tripSchema));
+    },
+    onSuccess: useRefreshTrips(),
+  });
+}
+
+export function useSaveOutsideTrip() {
+  const { path } = useCompany();
+  return useMutation({
+    mutationFn: async (input: OutsideTripInput): Promise<void> => {
+      await api.submit('POST', path('trips/outside'), input, tripSchema);
     },
     onSuccess: useRefreshTrips(),
   });

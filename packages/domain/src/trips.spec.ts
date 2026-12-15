@@ -37,6 +37,7 @@ const trip = (change: Partial<PlannedTrip> = {}): PlannedTrip & { serviceDate: s
   serviceDate: '2026-12-15',
   pickupAt: at('09:00'),
   appointmentAt: at('10:00'),
+  stopMinutes: 0,
   positionType: 'AMBULATORY',
   capacityUnits: 1,
   requiresLift: false,
@@ -105,6 +106,13 @@ describe('assignment', () => {
     const later = trip({ ...wheelchair, pickupAt: at('10:00'), appointmentAt: null });
     expect(tripsFit([first, later], vehicle, 0)).toBe(true);
     expect(tripsFit([first, overlapping], vehicle, 0)).toBe(false);
+  });
+
+  it('keeps the place taken while the passenger is at a stop on the way', () => {
+    const noAppointment = { ...wheelchair, appointmentAt: null };
+    const later = trip({ ...noAppointment, pickupAt: at('10:10') });
+    expect(tripsFit([trip(noAppointment), later], vehicle, 0)).toBe(true);
+    expect(tripsFit([trip({ ...noAppointment, stopMinutes: 15 }), later], vehicle, 0)).toBe(false);
   });
 
   it('warns about a run without stopping it', () => {

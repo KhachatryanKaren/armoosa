@@ -16,6 +16,7 @@ export const TRIP_INCLUDE = {
   levelOfService: true,
   payer: true,
   run: true,
+  stops: { orderBy: { position: 'asc' } },
 } as const satisfies Prisma.TripInclude;
 export type TripRow = Prisma.TripGetPayload<{ include: typeof TRIP_INCLUDE }>;
 
@@ -31,14 +32,18 @@ export interface CompanyRules {
   readonly pickupWindowMinutes: number;
   readonly lateCancelHours: number;
   readonly onTimeToleranceMinutes: number;
+  readonly dwellMinutes: number;
 }
 
 const notesPlace = (companyId: string) => `${companyId}:trips:notes`;
 const dayOf = (date: Date) => date.toISOString().slice(0, 10);
 const optionalDayOf = (date: Date | null) => (date === null ? null : dayOf(date));
-const isoOf = (date: Date | null) => date?.toISOString() ?? null;
-const personName = (person: { firstName: string; lastName: string }) =>
+export const isoOf = (date: Date | null) => date?.toISOString() ?? null;
+export const personName = (person: { firstName: string; lastName: string }) =>
   `${person.firstName} ${person.lastName}`;
+
+export const vehicleName = (vehicle: { fleetNumber: string; plate: string }) =>
+  `${vehicle.fleetNumber} ${vehicle.plate}`;
 
 /** Planned times as moments. The end of the window follows the trip, or the company setting. */
 export function plannedTimes(
@@ -57,7 +62,7 @@ export function plannedTimes(
   };
 }
 
-/** The way back: the two places exchanged, with its own time or as a will-call. */
+/** The way back: the two places exchanged, without stops, with its own time or as a will-call. */
 export function toReturnInput(
   there: TripInput,
   returnTrip: Exclude<ReturnTrip, 'NONE'>,
@@ -74,19 +79,23 @@ export function toReturnInput(
     dropoffFacilityId: there.pickupFacilityId,
     dropoffLabel: there.pickupLabel,
     dropoffAddress: there.pickupAddress,
+    stops: [],
   };
 }
 
-/** Form values as database columns. */
+/** Form values as database columns, and the stops as rows of their own table. */
 export function toTripData(companyId: string, input: TripInput, rules: CompanyRules) {
-  const { willCall, pickupTime, appointmentTime, serviceDate, notes, ...rest } = input;
+  const { willCall, pickupTime, appointmentTime, serviceDate, notes, stops, ...rest } = input;
   return {
-    ...rest,
-    serviceDate: new Date(serviceDate),
-    ...plannedTimes(serviceDate, willCall ? null : pickupTime, input.windowMinutes, rules),
-    appointmentAt:
-      appointmentTime === null ? null : toMoment(serviceDate, appointmentTime, rules.timezone),
-    notes: notes === null ? null : encrypt(notes, notesPlace(companyId)),
+    columns: {
+      ...rest,
+      serviceDate: new Date(serviceDate),
+      ...plannedTimes(serviceDate, willCall ? null : pickupTime, input.windowMinutes, rules),
+      appointmentAt:
+        appointmentTime === null ? null : toMoment(serviceDate, appointmentTime, rules.timezone),
+      notes: notes === null ? null : encrypt(notes, notesPlace(companyId)),
+    },
+    stops: stops.map((stop, index) => ({ ...stop, position: index + 1 })),
   };
 }
 
@@ -106,6 +115,7 @@ export function toTripInput(row: TripRow, timezone: string): OpenedTrip['input']
     dropoffFacilityId: row.dropoffFacilityId,
     dropoffLabel: row.dropoffLabel,
     dropoffAddress: row.dropoffAddress,
+    stops: row.stops.map(({ facilityId, label, address }) => ({ facilityId, label, address })),
     levelOfServiceId: row.levelOfServiceId,
     payerId: row.payerId,
     authorizationId: row.authorizationId,
@@ -115,9 +125,19 @@ export function toTripInput(row: TripRow, timezone: string): OpenedTrip['input']
   };
 }
 
-export function toTripAudit({ notes, ...input }: OpenedTrip['input']): AuditValues {
-  return { ...input, notes: notes === null ? null : '[protected]' };
+/** Form values for the change history. The stops are one readable line. */
+export function toTripValues({ stops, ...input }: OpenedTrip['input']): AuditValues {
+  return {
+    ...input,
+    stops:
+      stops
+        .map(({ label, address }) => (label === null ? address : `${label}, ${address}`))
+        .join(' → ') || null,
+  };
 }
+
+export const hideNotes = (values: AuditValues): AuditValues =>
+  values.notes == null ? values : { ...values, notes: '[protected]' };
 
 export function toTrip(row: TripRow): Trip {
   const { member } = row;
@@ -137,6 +157,7 @@ export function toTrip(row: TripRow): Trip {
     pickupAddress: row.pickupAddress,
     dropoffLabel: row.dropoffLabel,
     dropoffAddress: row.dropoffAddress,
+    stops: row.stops.map(({ label, address }) => ({ label, address })),
     levelOfService: row.levelOfService.name,
     escorts: row.escorts,
     careAttendants: row.careAttendants,
@@ -144,11 +165,15 @@ export function toTrip(row: TripRow): Trip {
     runId: row.runId,
     runName: row.run?.name ?? null,
     standingOrderId: row.standingOrderId,
+    isOutside: row.isOutside,
   };
 }
 
 /** What the capacity check needs. A trip without a pickup time takes no place yet. */
-export function toPlannedTrip(row: TripRow): (PlannedTrip & { serviceDate: string }) | null {
+export function toPlannedTrip(
+  row: TripRow,
+  { dwellMinutes }: CompanyRules,
+): (PlannedTrip & { serviceDate: string }) | null {
   if (row.pickupAt === null) {
     return null;
   }
@@ -157,6 +182,7 @@ export function toPlannedTrip(row: TripRow): (PlannedTrip & { serviceDate: strin
     serviceDate: dayOf(row.serviceDate),
     pickupAt: row.pickupAt,
     appointmentAt: row.appointmentAt,
+    stopMinutes: row.stops.length * dwellMinutes,
     positionType: positionType as PositionType,
     capacityUnits,
     requiresLift,

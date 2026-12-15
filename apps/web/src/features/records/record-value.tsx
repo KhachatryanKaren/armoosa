@@ -9,6 +9,7 @@ import type { FieldSpec } from './forms';
 import { useRecordText } from './use-record-text';
 
 const WARNING_DAYS = 30;
+const WARNING_LEFT = 5;
 
 const STATUS_TONES: Partial<Record<string, Tone>> = {
   ACTIVE: 'good',
@@ -40,6 +41,9 @@ export function RecordValue({ spec: { name, type, deadline }, item, names }: Rec
   }
   if (value === null || value === undefined || value === '') {
     return <span className="text-muted">–</span>;
+  }
+  if (type === 'left' && typeof value === 'number' && value <= WARNING_LEFT) {
+    return <Badge tone={value > 0 ? 'warning' : 'danger'}>{format.number(value)}</Badge>;
   }
   if (typeof value === 'number') {
     return <span className="tabular-nums">{format.number(value)}</span>;
