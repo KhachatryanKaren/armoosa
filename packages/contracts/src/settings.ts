@@ -27,6 +27,9 @@ export const companySettingsSchema = z.object({
   lateCancelHours: z.int().min(0).max(168),
   onTimeToleranceMinutes: z.int().min(0).max(240),
   noShowWaitMinutes: z.int().min(0).max(120),
+  /** Zero turns the alert off. */
+  pickupSoonMinutes: z.int().min(0).max(240),
+  appointmentRiskMinutes: z.int().min(0).max(240),
   allowFinishedTripCorrection: z.boolean(),
   /** Printed on invoices. */
   billingAddress: optionalTextSchema(300),

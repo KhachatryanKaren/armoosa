@@ -10,6 +10,8 @@ import { Button } from '@/components/button';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { RouteMark } from '@/components/route-mark';
 import { Sheet } from '@/components/sheet';
+import { AlertCount } from '@/features/alerts/alert-count';
+import { AlertToast } from '@/features/alerts/alert-toast';
 import { CompanyContext, useSession, type CompanyContextValue } from '@/features/auth/session';
 import { DriverPage } from '@/features/driver/driver-page';
 import { ApiError } from '@/lib/api-client';
@@ -83,6 +85,7 @@ export function CompanyShell({ slug, children }: CompanyShellProps) {
           <Button variant="quiet" className="-mr-2" onClick={() => setMenuOpen(true)}>
             <Menu aria-hidden className="size-5" />
             {t('menu')}
+            <AlertCount />
           </Button>
         </div>
         <aside className="border-line bg-surface sticky top-0 hidden h-dvh flex-col border-r md:flex print:hidden">
@@ -115,6 +118,7 @@ export function CompanyShell({ slug, children }: CompanyShellProps) {
           </Sheet>
         )}
         <main className="min-w-0">{children}</main>
+        <AlertToast />
       </div>
     </CompanyContext>
   );

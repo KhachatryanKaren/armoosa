@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  BellRing,
   Building2,
   Bus,
   CalendarClock,
@@ -27,12 +28,14 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { classes } from '@/components/classes';
+import { AlertCount } from '@/features/alerts/alert-count';
 import { useCompany } from '@/features/auth/session';
 import { NAVIGATION, type PageName } from './navigation';
 
 const ICONS: Readonly<Record<PageName, LucideIcon>> = {
   dashboard: LayoutDashboard,
   dispatch: SquareKanban,
+  alerts: BellRing,
   charges: ReceiptText,
   invoices: FileText,
   reports: ChartColumn,
@@ -92,6 +95,7 @@ export function NavigationMenu({ onNavigate }: { onNavigate?: () => void }) {
                       className={classes('size-4.5 shrink-0', !active && 'text-muted')}
                     />
                     <span className="truncate">{t(`items.${item}`)}</span>
+                    {item === 'alerts' && <AlertCount />}
                   </Link>
                 </li>
               );

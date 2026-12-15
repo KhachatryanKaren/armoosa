@@ -16,7 +16,7 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 | 4. Driver app | Login, shift, trip steps, signature, work without internet and GPS recording are built. Not tried on a real phone yet |
 | 5. Billing | Payers, rates, authorizations, trip charges, invoices and proof of no-shows work. Miles from a map are missing |
 | 6. Claims | Not started |
-| 7. Insight | The overview, expiring documents and reports work. Alerts and maps are missing |
+| 7. Insight | The overview, expiring documents, reports and alerts work. Maps and alerts by email are missing |
 | 8. Extras | Not started |
 
 ## 1. Foundation
@@ -130,7 +130,9 @@ The items marked done were tested with an in-memory database. They start working
 - [x] Reports with Excel export: trips, trips not done, runs, drivers, revenue, vehicle and member lists
 - [x] Adjustments: miles and revenue of a trip and hours of a run, corrected by hand with a reason. The calculated figure stays next to it, and invoices do not change
 - [ ] Analytics maps
-- [ ] Alerts and notifications
+- [x] Alerts for dispatch: late pickup, pickup soon, appointment at risk, long wait for the way back, no location from a driver, reported problem. Counted in the menu, shown on every page, and somebody can take care of one
+- [ ] Alerts by email when nobody takes care of one (needs an email provider), and a sound
+- [ ] Alert when a driver is far from the address (needs a maps provider)
 
 ## 8. Extras
 

@@ -86,7 +86,8 @@
       "charges": "Trip charges",
       "invoices": "Invoices",
       "reports": "Reports",
-      "inspections": "Vehicle checks"
+      "inspections": "Vehicle checks",
+      "alerts": "Alerts"
     }
   },
   "account": {
@@ -204,7 +205,9 @@
     "adjustment_reversed": "Another person has just taken this adjustment back.",
     "nothing_to_adjust": "Only a finished trip has figures to adjust.",
     "driver_connected": "This driver already has a login.",
-    "driver_not_connected": "The office has not connected this login to a driver yet."
+    "driver_not_connected": "The office has not connected this login to a driver yet.",
+    "alert_over": "This alert is over.",
+    "alert_handled": "Another person already takes care of it."
   },
   "fieldErrors": {
     "invalid": "Check this value.",
@@ -636,7 +639,10 @@
     "phase": "When",
     "defects": "Defects",
     "isSafe": "Safe to drive",
-    "resolution": "What was done"
+    "resolution": "What was done",
+    "pickupSoonMinutes": "Warning before a pickup",
+    "appointmentRiskMinutes": "Warning before an appointment",
+    "kind": "Kind"
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
@@ -771,7 +777,9 @@
       "lateCancelHours": "Late cancel limit (hours)",
       "onTimeToleranceMinutes": "On-time tolerance (minutes)",
       "noShowWaitMinutes": "No-show wait (minutes)",
-      "allowFinishedTripCorrection": "Allow corrections of finished trips, with a reason"
+      "allowFinishedTripCorrection": "Allow corrections of finished trips, with a reason",
+      "pickupSoonMinutes": "Warning before a pickup (minutes)",
+      "appointmentRiskMinutes": "Warning before an appointment (minutes)"
     },
     "ruleHint": {
       "pickupWindowMinutes": "How long the pickup can last after its planned time.",
@@ -779,7 +787,9 @@
       "willCallExpiryHours": "Dispatch is warned when a return ride waits longer.",
       "lateCancelHours": "A cancellation closer to the pickup counts as late.",
       "onTimeToleranceMinutes": "After this a trip counts as late.",
-      "noShowWaitMinutes": "The driver must wait this long before a no-show."
+      "noShowWaitMinutes": "The driver must wait this long before a no-show.",
+      "pickupSoonMinutes": "When nobody has left for it. 0 turns the alert off.",
+      "appointmentRiskMinutes": "When the passenger is not on board. 0 turns the alert off."
     },
     "save": "Save settings",
     "saved": "Saved",
@@ -849,7 +859,8 @@
       "report": "Report",
       "report_adjustment": "Report adjustment",
       "driver_shift": "Driver shift",
-      "vehicle_inspection": "Vehicle check"
+      "vehicle_inspection": "Vehicle check",
+      "handled_alert": "Alert"
     },
     "reason": "Reason: {reason}"
   },
@@ -1704,5 +1715,44 @@
     "cancel": "Cancel",
     "save": "Save",
     "resolved": "{text} ({name}, {time})"
+  },
+  "alerts": {
+    "title": "Alerts",
+    "pageText": "What needs somebody now. An alert ends by itself when the trip goes on.",
+    "none": "Nothing needs you now",
+    "noneText": "This page looks for new alerts every 30 seconds.",
+    "handled": "Somebody takes care of it",
+    "handledBy": "{name} has taken care of it since {time}.",
+    "handle": "I take care of it",
+    "callDriver": "Call driver",
+    "callPassenger": "Call passenger",
+    "trip": "Trip {number}",
+    "open": "Open alerts",
+    "close": "Close",
+    "more": "and {count} more",
+    "waiting": "open alerts",
+    "kind": {
+      "PROBLEM": "Problem",
+      "LATE": "Late pickup",
+      "APPOINTMENT_RISK": "Appointment at risk",
+      "PICKUP_SOON": "Pickup soon",
+      "WILL_CALL": "Long wait for the way back",
+      "NO_LOCATION": "No location"
+    },
+    "text": {
+      "PROBLEM": "Reported at {time}.",
+      "LATE": "The passenger waits. The pickup window ended at {time}.",
+      "APPOINTMENT_RISK": "Not on board yet for the appointment at {time}.",
+      "PICKUP_SOON": "The pickup is planned at {time}.",
+      "WILL_CALL": "The passenger was brought there at {time} and has not called for the way back.",
+      "NO_LOCATION": "The driver app has sent no location since {time}, and there are unfinished trips."
+    },
+    "reason": {
+      "noRun": "The trip has no run.",
+      "noDriver": "The run has no driver.",
+      "notLeft": "The driver has not left yet.",
+      "onTheWay": "The driver is on the way.",
+      "atPickup": "The driver is at the pickup."
+    }
   }
 }

@@ -3,10 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCompany } from '@/features/auth/session';
 import { api } from '@/lib/api-client';
 
-export function useDispatchers() {
+export function useDispatchers(enabled = true) {
   const url = useCompany().path('dispatchers');
   return useQuery({
     queryKey: [url],
+    enabled,
     queryFn: () => api.get(url, dispatchersSchema),
     staleTime: 60_000,
   });

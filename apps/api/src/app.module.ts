@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
+import { AlertController } from './alerts/alert.controller.js';
+import { AlertService } from './alerts/alert.service.js';
 import { AuditController } from './audit/audit.controller.js';
 import { AuditService } from './audit/audit.service.js';
 import { AccessGuard } from './auth/access.guard.js';
@@ -60,6 +62,7 @@ import { TripService } from './trips/trip.service.js';
     ReportController,
     DriverController,
     InspectionController,
+    AlertController,
     ...recordControllers,
   ],
   providers: [
@@ -79,6 +82,7 @@ import { TripService } from './trips/trip.service.js';
     ReportService,
     AdjustmentService,
     DriverService,
+    AlertService,
   ],
 })
 export class AppModule {}

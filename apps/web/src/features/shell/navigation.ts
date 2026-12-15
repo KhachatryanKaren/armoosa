@@ -7,6 +7,7 @@ export type PageName =
   | Section
   | 'dashboard'
   | 'dispatch'
+  | 'alerts'
   | 'trips'
   | 'charges'
   | 'invoices'
@@ -34,6 +35,7 @@ export const NAVIGATION: readonly NavigationGroup[] = [
     items: [
       { name: 'dashboard' },
       { name: 'dispatch', permission: 'dispatch:view' },
+      { name: 'alerts', permission: 'dispatch:view' },
       { name: 'trips', permission: 'trips:view' },
       record('runs'),
       record('scheduling'),

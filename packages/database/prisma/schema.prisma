@@ -124,6 +124,7 @@ model Company {
   vehicleInspections VehicleInspection[]
   driverShifts       DriverShift[]
   driverPositions    DriverPosition[]
+  handledAlerts      HandledAlert[]
   tripSignatures     TripSignature[]
 
   @@map("company")
@@ -141,6 +142,10 @@ model CompanySettings {
   lateCancelHours             Int          @default(24) @map("late_cancel_hours")
   onTimeToleranceMinutes      Int          @default(15) @map("on_time_tolerance_minutes")
   noShowWaitMinutes           Int          @default(5) @map("no_show_wait_minutes")
+  /// Minutes before the pickup when dispatch is warned that nobody has left. Zero: never.
+  pickupSoonMinutes           Int          @default(30) @map("pickup_soon_minutes")
+  /// The same before the appointment, while the passenger is not on board.
+  appointmentRiskMinutes      Int          @default(30) @map("appointment_risk_minutes")
   allowFinishedTripCorrection Boolean      @default(true) @map("allow_finished_trip_correction")
   /// Printed on invoices, like the next four.
   billingAddress              String?      @map("billing_address")
@@ -1316,6 +1321,25 @@ model DriverShift {
   @@index([companyId, driverId])
   @@index([companyId, vehicleId])
   @@map("driver_shift")
+}
+
+/// Somebody takes care of an alert. The alerts themselves are calculated. Append-only.
+model HandledAlert {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  kind          String
+  /// The trip, the shift or the incident.
+  subjectId     String   @map("subject_id") @db.Uuid
+  /// What the alert was about, for example the planned pickup.
+  moment        DateTime @db.Timestamptz(3)
+  handledById   String   @map("handled_by_id") @db.Uuid
+  handledByName String   @map("handled_by_name")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, subjectId, kind, moment])
+  @@map("handled_alert")
 }
 
 /// Where a driver was during a shift. Append-only.

@@ -21,6 +21,8 @@ const RULES = [
   'lateCancelHours',
   'onTimeToleranceMinutes',
   'noShowWaitMinutes',
+  'pickupSoonMinutes',
+  'appointmentRiskMinutes',
 ] as const;
 
 export function SettingsPage() {
