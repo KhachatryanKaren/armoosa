@@ -1,4 +1,5 @@
 import type { DriverRun, DriverTrip } from '@armoosa/contracts';
+import type { InspectionPhase } from '@armoosa/domain';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Platform, ScrollView, View } from 'react-native';
@@ -11,6 +12,7 @@ import { Button, Label, Notice } from '../ui';
 import type { StepAction } from '../work/actions';
 import { useWork } from '../work/use-work';
 import type { WorkSnapshot, WorkStore } from '../work/work-store';
+import { InspectionForm } from './inspection-form';
 import { RunCard } from './run-card';
 import { TripScreen } from './trip-screen';
 
@@ -24,19 +26,25 @@ export function WorkScreen({ account, onEnded, onSignOut }: WorkScreenProps) {
   const colors = useColors();
   const [snapshot, store] = useWork(account, onEnded);
   const [openedId, setOpenedId] = useState<string | null>(null);
+  const [inspecting, setInspecting] = useState<{
+    readonly runId: string;
+    readonly phase: InspectionPhase;
+  } | null>(null);
   const { work } = snapshot;
+  const isInside = openedId !== null || inspecting !== null;
 
   // The back button of Android goes to the list and does not close the app.
   useEffect(() => {
-    if (openedId === null || Platform.OS !== 'android') {
+    if (!isInside || Platform.OS !== 'android') {
       return;
     }
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
       setOpenedId(null);
+      setInspecting(null);
       return true;
     });
     return () => listener.remove();
-  }, [openedId]);
+  }, [isInside]);
 
   const opened = work?.runs
     .flatMap((run) => run.trips.map((trip): [DriverRun, DriverTrip] => [run, trip]))
@@ -53,6 +61,28 @@ export function WorkScreen({ account, onEnded, onSignOut }: WorkScreenProps) {
         onStep={(step: Omit<StepAction, 'id' | 'kind' | 'runId' | 'tripId'>) =>
           store.add({ ...step, id: randomUUID(), kind: 'step', runId: run.id, tripId: trip.id })
         }
+      />
+    );
+  }
+
+  const inspected = work?.runs.find(({ id }) => id === inspecting?.runId);
+  if (inspecting !== null && inspected !== undefined) {
+    return (
+      <InspectionForm
+        phase={inspecting.phase}
+        hasLift={inspected.vehicleHasLift}
+        onBack={() => setInspecting(null)}
+        onSave={(result) => {
+          store.add({
+            ...result,
+            id: randomUUID(),
+            kind: 'inspect',
+            runId: inspecting.runId,
+            phase: inspecting.phase,
+            at: Date.now(),
+          });
+          setInspecting(null);
+        }}
       />
     );
   }
@@ -101,6 +131,7 @@ export function WorkScreen({ account, onEnded, onSignOut }: WorkScreenProps) {
                   canStart={day <= work.today}
                   hasOtherShift={openShift !== undefined && openShift.id !== run.id}
                   onOpen={setOpenedId}
+                  onInspect={(phase) => setInspecting({ runId: run.id, phase })}
                   onShift={(kind, odometer) => {
                     store.add({ id: randomUUID(), kind, runId: run.id, at: Date.now(), odometer });
                     if (kind === 'start') {
@@ -120,7 +151,8 @@ function nameOf(
   runs: readonly DriverRun[],
 ): string | null {
   if (action.kind !== 'step') {
-    const step = action.kind === 'start' ? texts.runs.start : texts.runs.finish;
+    const step =
+      action.kind === 'inspect' ? texts.inspection.title[action.phase] : texts.runs[action.kind];
     const run = runs.find(({ id }) => id === action.runId);
     return run === undefined ? step : `${run.name}: ${step}`;
   }

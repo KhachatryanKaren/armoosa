@@ -3,6 +3,7 @@ import type {
   DriverStepInput,
   DriverTrip,
   DriverWork,
+  InspectVehicleInput,
   ShiftStepInput,
 } from '@armoosa/contracts';
 import {
@@ -11,7 +12,13 @@ import {
   type Prisma,
   type Transaction,
 } from '@armoosa/database';
-import { driverSteps, OPEN_DRIVER_STATUSES, toLocal } from '@armoosa/domain';
+import {
+  driverSteps,
+  OPEN_DRIVER_STATUSES,
+  PROBLEM_SEVERITY,
+  toLocal,
+  type InspectionPhase,
+} from '@armoosa/domain';
 import { Injectable } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
@@ -37,7 +44,7 @@ const ago = (seconds: number) => new Date(Date.now() - seconds * 1000);
 const workInclude = (driverId: string) =>
   ({
     vehicle: true,
-    shifts: { where: { driverId } },
+    shifts: { where: { driverId }, include: { inspections: true } },
     trips: {
       include: {
         member: true,
@@ -193,6 +200,65 @@ export class DriverService {
     });
   }
 
+  /** An unsafe vehicle is a problem of the run, so the office sees it on the board at once. */
+  inspect(
+    member: Member,
+    driverId: string,
+    runId: string,
+    input: InspectVehicleInput,
+  ): Promise<void> {
+    const { companyId } = member;
+    const { phase, defects, note, isSafe } = input;
+    return member.run(async (tx) => {
+      const run = await this.lockRun(tx, companyId, driverId, runId);
+      const [shift] = run.shifts;
+      if (shift === undefined) {
+        throw conflict('shift_not_started', 'Start the shift first');
+      }
+      const where = { companyId, shiftId: shift.id, phase };
+      if ((await tx.vehicleInspection.count({ where })) > 0) {
+        return;
+      }
+      const values = { vehicleId: shift.vehicleId, phase, defects, note, isSafe };
+      const { id } = await tx.vehicleInspection.create({
+        data: {
+          companyId,
+          shiftId: shift.id,
+          ...values,
+          inspectedAt: this.stepTime(ago(input.secondsAgo), [shift.startedAt]),
+        },
+      });
+      await this.audit.record(tx, member, {
+        action: 'CREATE',
+        entityType: 'vehicle_inspection',
+        entityId: id,
+        after: { ...values, defects: defects.join(', ') },
+      });
+      if (!isSafe) {
+        const { timezone } = await this.settings(tx, companyId);
+        const problem = {
+          type: 'BREAKDOWN',
+          severity: PROBLEM_SEVERITY.BREAKDOWN,
+          description: note ?? '',
+          status: 'OPEN',
+          runId,
+          driverId,
+          vehicleId: shift.vehicleId,
+        };
+        const happenedOn = toLocal(ago(input.secondsAgo), timezone).day;
+        const incident = await tx.incident.create({
+          data: { companyId, happenedOn: new Date(happenedOn), ...problem },
+        });
+        await this.audit.record(tx, member, {
+          action: 'CREATE',
+          entityType: 'incident',
+          entityId: incident.id,
+          after: { happenedOn, ...problem },
+        });
+      }
+    });
+  }
+
   step(member: Member, driverId: string, tripId: string, input: DriverStepInput): Promise<void> {
     const { companyId } = member;
     const { requestId, from, to, location, signature } = input;
@@ -316,12 +382,14 @@ function toDriverRun(row: WorkRow): DriverRun {
     startTime: row.startTime,
     endTime: row.endTime,
     vehicleName: row.vehicle && vehicleName(row.vehicle),
+    vehicleHasLift: row.vehicle?.hasLift ?? false,
     notes: row.notes,
     shift: shift
       ? {
           startedAt: shift.startedAt.toISOString(),
           endedAt: isoOf(shift.endedAt),
           startOdometer: shift.startOdometer,
+          inspected: shift.inspections.map(({ phase }) => phase as InspectionPhase),
         }
       : null,
     trips: row.trips.map(toDriverTrip),

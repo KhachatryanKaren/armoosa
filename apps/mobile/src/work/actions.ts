@@ -4,7 +4,13 @@ import {
   type DriverTrip,
   type DriverWork,
 } from '@armoosa/contracts';
-import { DRIVER_STEP_NAMES, MOST_SECONDS_AGO, TRIP_STATUSES } from '@armoosa/domain';
+import {
+  DRIVER_STEP_NAMES,
+  INSPECTION_ITEMS,
+  INSPECTION_PHASES,
+  MOST_SECONDS_AGO,
+  TRIP_STATUSES,
+} from '@armoosa/domain';
 import { z } from 'zod';
 
 const base = {
@@ -19,6 +25,16 @@ const shiftActionSchema = z.object({
   kind: z.enum(['start', 'finish']),
   odometer: z.int().nullable(),
 });
+
+const inspectActionSchema = z.object({
+  ...base,
+  kind: z.literal('inspect'),
+  phase: z.enum(INSPECTION_PHASES),
+  defects: z.array(z.enum(INSPECTION_ITEMS)),
+  note: z.string().nullable(),
+  isSafe: z.boolean(),
+});
+export type InspectAction = z.infer<typeof inspectActionSchema>;
 
 const stepActionSchema = z.object({
   ...base,
@@ -36,7 +52,11 @@ const stepActionSchema = z.object({
 });
 
 /** Something the driver did that the server may not know yet. */
-export const actionSchema = z.discriminatedUnion('kind', [shiftActionSchema, stepActionSchema]);
+export const actionSchema = z.discriminatedUnion('kind', [
+  shiftActionSchema,
+  inspectActionSchema,
+  stepActionSchema,
+]);
 export type Action = z.infer<typeof actionSchema>;
 export type StepAction = z.infer<typeof stepActionSchema>;
 
@@ -49,6 +69,13 @@ export function toRequest(action: Action, now: number): { path: string; body: ob
   const ago = (moment: number) =>
     Math.min(Math.max(Math.round((now - moment) / 1000), 0), MOST_SECONDS_AGO);
   const secondsAgo = ago(action.at);
+  if (action.kind === 'inspect') {
+    const { runId, phase, defects, note, isSafe } = action;
+    return {
+      path: `driver/runs/${runId}/inspection`,
+      body: { phase, secondsAgo, defects, note, isSafe },
+    };
+  }
   if (action.kind !== 'step') {
     return {
       path: `driver/runs/${action.runId}/${action.kind}`,
@@ -80,8 +107,18 @@ function applyToRun(run: DriverRun, action: Action): DriverRun {
   }
   if (action.kind === 'start') {
     // The server may have it already, if only its answer was lost.
-    const shift = { startedAt: iso(action.at), endedAt: null, startOdometer: action.odometer };
+    const shift = {
+      startedAt: iso(action.at),
+      endedAt: null,
+      startOdometer: action.odometer,
+      inspected: [],
+    };
     return { ...run, shift: run.shift ?? shift };
+  }
+  if (action.kind === 'inspect') {
+    const { shift } = run;
+    const inspected = [...new Set([...(shift?.inspected ?? []), action.phase])];
+    return { ...run, shift: shift && { ...shift, inspected } };
   }
   if (action.kind !== 'step') {
     return { ...run, shift: run.shift && { ...run.shift, endedAt: iso(action.at) } };
@@ -109,9 +146,11 @@ export function refuse(
 ): { waiting: Action[]; refusals: Refusal[] } {
   const depends = (action: Action) =>
     action.id === refused.id ||
-    (refused.kind === 'step'
-      ? action.kind === 'step' && action.tripId === refused.tripId
-      : action.runId === refused.runId);
+    // Nothing depends on a check of the vehicle.
+    (refused.kind !== 'inspect' &&
+      (refused.kind === 'step'
+        ? action.kind === 'step' && action.tripId === refused.tripId
+        : action.runId === refused.runId));
   return {
     waiting: actions.filter((action) => !depends(action)),
     refusals: actions.filter(depends).map((action) => ({ action, code })),

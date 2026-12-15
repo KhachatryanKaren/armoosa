@@ -59,7 +59,7 @@
     },
     "driver": {
       "title": "This is the office app",
-      "text": "Drivers will use the driver app. Ask your dispatcher if you need office access."
+      "text": "Drivers use the driver app on their phone. Sign in there with the same email and password."
     }
   },
   "navigation": {
@@ -89,7 +89,8 @@
       "scheduling": "Repeating plans",
       "charges": "Trip charges",
       "invoices": "Invoices",
-      "reports": "Reports"
+      "reports": "Reports",
+      "inspections": "Vehicle checks"
     }
   },
   "account": {
@@ -635,7 +636,11 @@
     "revenue": "Revenue",
     "plannedHours": "Planned hours",
     "startOdometer": "Odometer at the start",
-    "endOdometer": "Odometer at the end"
+    "endOdometer": "Odometer at the end",
+    "phase": "When",
+    "defects": "Defects",
+    "isSafe": "Safe to drive",
+    "resolution": "What was done"
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
@@ -847,7 +852,8 @@
       "no_show_approval": "No-show approval",
       "report": "Report",
       "report_adjustment": "Report adjustment",
-      "driver_shift": "Driver shift"
+      "driver_shift": "Driver shift",
+      "vehicle_inspection": "Vehicle check"
     },
     "reason": "Reason: {reason}"
   },
@@ -1650,5 +1656,49 @@
       "reason": "Reason",
       "save": "Save adjustment"
     }
+  },
+  "inspections": {
+    "title": "Vehicle checks",
+    "text": "What drivers found before and after their shifts.",
+    "show": "Show",
+    "filters": {
+      "OPEN": "Defects to repair",
+      "DEFECTS": "All defects",
+      "ALL": "All checks"
+    },
+    "empty": {
+      "OPEN": "No defects to repair",
+      "DEFECTS": "No defects yet",
+      "ALL": "No checks yet"
+    },
+    "emptyText": "Drivers check the vehicle in the driver app.",
+    "unsafe": "Not safe to drive",
+    "allGood": "In order",
+    "defects": "Defect",
+    "phases": {
+      "BEFORE": "Before the shift",
+      "AFTER": "After the shift"
+    },
+    "items": {
+      "BRAKES": "Brakes",
+      "STEERING": "Steering",
+      "TIRES": "Tires and wheels",
+      "LIGHTS": "Lights and signals",
+      "WINDOWS_MIRRORS": "Windows, wipers, mirrors",
+      "HORN": "Horn",
+      "SEAT_BELTS": "Seat belts",
+      "DOORS_EXITS": "Doors and emergency exits",
+      "LEAKS": "Leaks",
+      "FIRE_EXTINGUISHER": "Fire extinguisher",
+      "FIRST_AID": "First-aid kit",
+      "CLEANLINESS": "Cleanliness",
+      "LIFT": "Lift or ramp",
+      "WHEELCHAIR_STRAPS": "Wheelchair straps"
+    },
+    "resolve": "Defect is repaired",
+    "done": "What was done?",
+    "cancel": "Cancel",
+    "save": "Save",
+    "resolved": "{text} ({name}, {time})"
   }
 }

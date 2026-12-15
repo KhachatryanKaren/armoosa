@@ -16,6 +16,7 @@ import { DispatcherService } from './dispatchers/dispatcher.service.js';
 import { DriverController } from './driver/driver.controller.js';
 import { DriverService } from './driver/driver.service.js';
 import { HealthController } from './health/health.controller.js';
+import { InspectionController } from './inspections/inspection.controller.js';
 import { InvoiceController } from './invoices/invoice.controller.js';
 import { InvoiceService } from './invoices/invoice.service.js';
 import { AdjustmentService } from './reports/adjustment.service.js';
@@ -58,6 +59,7 @@ import { TripService } from './trips/trip.service.js';
     InvoiceController,
     ReportController,
     DriverController,
+    InspectionController,
     ...recordControllers,
   ],
   providers: [

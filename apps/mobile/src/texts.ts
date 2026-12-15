@@ -1,4 +1,10 @@
-import type { DriverStep, Signer, TripStatus } from '@armoosa/domain';
+import type {
+  DriverStep,
+  InspectionItem,
+  InspectionPhase,
+  Signer,
+  TripStatus,
+} from '@armoosa/domain';
 
 /** Every text of the app in one place, ready for a translation. */
 export const texts = {
@@ -48,6 +54,38 @@ export const texts = {
     noVehicleStart: 'Ask the office to choose a vehicle for this run.',
     whyLocation:
       'The app asks for your location. It is saved only when you press a step, as proof that you were there.',
+  },
+  inspection: {
+    title: { BEFORE: 'Check before the shift', AFTER: 'Check after the shift' } satisfies Record<
+      InspectionPhase,
+      string
+    >,
+    done: 'Vehicle checked',
+    text: 'Walk around the vehicle. Press everything that is not in order.',
+    items: {
+      BRAKES: 'Brakes',
+      STEERING: 'Steering',
+      TIRES: 'Tires and wheels',
+      LIGHTS: 'Lights and signals',
+      WINDOWS_MIRRORS: 'Windows, wipers, mirrors',
+      HORN: 'Horn',
+      SEAT_BELTS: 'Seat belts',
+      DOORS_EXITS: 'Doors and emergency exits',
+      LEAKS: 'Leaks under the vehicle',
+      FIRE_EXTINGUISHER: 'Fire extinguisher',
+      FIRST_AID: 'First-aid kit',
+      CLEANLINESS: 'Cleanliness',
+      LIFT: 'Lift or ramp',
+      WHEELCHAIR_STRAPS: 'Wheelchair straps',
+    } satisfies Record<InspectionItem, string>,
+    notOk: 'Not in order',
+    note: 'What is wrong?',
+    safe: 'Can you drive safely with it?',
+    yes: 'Yes, it is safe',
+    no: 'No, do not drive',
+    unsafe: 'Do not drive. The office sees this at once, but call them now.',
+    allGood: 'Everything is in order',
+    save: 'Save check',
   },
   trip: {
     number: (number: number) => `Trip ${number}`,

@@ -17,3 +17,4 @@ export * from './trips.js';
 export * from './reports.js';
 export * from './driver.js';
 export * from './signatures.js';
+export * from './inspections.js';

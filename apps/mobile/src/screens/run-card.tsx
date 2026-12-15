@@ -1,5 +1,5 @@
 import type { DriverRun, DriverTrip } from '@armoosa/contracts';
-import { isOpenForDriver } from '@armoosa/domain';
+import { isOpenForDriver, type InspectionPhase } from '@armoosa/domain';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { formatClock, formatTime } from '../lib/format';
@@ -14,13 +14,17 @@ interface RunCardProps {
   readonly canStart: boolean;
   readonly hasOtherShift: boolean;
   readonly onOpen: (tripId: string) => void;
+  readonly onInspect: (phase: InspectionPhase) => void;
   readonly onShift: (kind: 'start' | 'finish', odometer: number | null) => void;
 }
 
 export function RunCard(props: RunCardProps) {
-  const { run, timezone, canStart, hasOtherShift, onOpen, onShift } = props;
+  const { run, timezone, canStart, hasOtherShift, onOpen, onInspect, onShift } = props;
   const { shift, trips, vehicleName } = run;
   const hasOpenTrips = trips.some(({ status }) => isOpenForDriver(status));
+  // After the last trip it is too late for the first check.
+  const phase: InspectionPhase = hasOpenTrips || trips.length === 0 ? 'BEFORE' : 'AFTER';
+  const isOnShift = shift !== null && shift.endedAt === null;
 
   return (
     <Card>
@@ -55,16 +59,19 @@ export function RunCard(props: RunCardProps) {
           <ShiftStep kind="start" least={0} onShift={onShift} />
         </>
       )}
+      {isOnShift && !shift.inspected.includes(phase) && (
+        <Button title={texts.inspection.title[phase]} onPress={() => onInspect(phase)} />
+      )}
       {trips.length === 0 && <Label tone="muted">{texts.runs.noTrips}</Label>}
       {trips.map((trip) => (
         <TripRow key={trip.id} trip={trip} timezone={timezone} onOpen={onOpen} />
       ))}
-      {shift !== null && shift.endedAt === null && hasOpenTrips && (
+      {isOnShift && hasOpenTrips && (
         <Label size="small" tone="muted">
           {texts.runs.tripsOpen}
         </Label>
       )}
-      {shift !== null && shift.endedAt === null && !hasOpenTrips && (
+      {isOnShift && !hasOpenTrips && (
         <ShiftStep kind="finish" least={shift.startOdometer ?? 0} onShift={onShift} />
       )}
     </Card>

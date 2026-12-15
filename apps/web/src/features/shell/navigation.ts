@@ -11,6 +11,7 @@ export type PageName =
   | 'charges'
   | 'invoices'
   | 'reports'
+  | 'inspections'
   | 'team'
   | 'settings'
   | 'audit';
@@ -40,7 +41,15 @@ export const NAVIGATION: readonly NavigationGroup[] = [
       record('facilities'),
     ],
   },
-  { name: 'fleet', items: [record('drivers'), record('vehicles'), record('costs')] },
+  {
+    name: 'fleet',
+    items: [
+      record('drivers'),
+      record('vehicles'),
+      { name: 'inspections', permission: 'vehicles:view' },
+      record('costs'),
+    ],
+  },
   {
     name: 'billing',
     items: [

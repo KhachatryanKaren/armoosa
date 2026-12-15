@@ -1,9 +1,11 @@
 import {
   driverStepSchema,
   idSchema,
+  inspectVehicleSchema,
   shiftStepSchema,
   type DriverStepInput,
   type DriverWork,
+  type InspectVehicleInput,
   type ShiftStepInput,
 } from '@armoosa/contracts';
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
@@ -41,6 +43,17 @@ export class DriverController {
     @Body({ schema: shiftStepSchema }) input: ShiftStepInput,
   ): Promise<void> {
     return this.driver.finishShift(member, driverId, runId, input);
+  }
+
+  @Post('runs/:id/inspection')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  inspect(
+    @CurrentMember() member: Member,
+    @CurrentDriver() driverId: string,
+    @Param('id', { schema: idSchema }) runId: string,
+    @Body({ schema: inspectVehicleSchema }) input: InspectVehicleInput,
+  ): Promise<void> {
+    return this.driver.inspect(member, driverId, runId, input);
   }
 
   @Post('trips/:id/step')

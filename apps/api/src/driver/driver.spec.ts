@@ -2,8 +2,10 @@ import {
   appTokensSchema,
   createdInvitationSchema,
   driverWorkSchema,
+  inspectionPageSchema,
   openedChargeSchema,
   openedTripSchema,
+  overviewSchema,
   recordSchema,
   teamSchema,
   tripSchema,
@@ -405,6 +407,62 @@ describe('driver app', () => {
     expect(await reasonFor({ location: HERE, calledSecondsAgo: null })).toBe('proof_needed');
     expect(await reasonFor({ location: null, calledSecondsAgo: 60 })).toBe('proof_needed');
     expect(await reasonFor({ location: HERE, calledSecondsAgo: 60 })).toBeNull();
+  });
+
+  it('saves the check of the vehicle, and an unsafe one is a problem on the board', async () => {
+    const inspect = (change: object = {}) =>
+      phone.post(`driver/runs/${ids.run}/inspection`, {
+        phase: 'BEFORE',
+        secondsAgo: 0,
+        defects: [],
+        note: null,
+        isSafe: true,
+        ...change,
+      });
+    expect(codeOf(await inspect().expect(409))).toBe('shift_not_started');
+    await phone.shift('start').expect(204);
+    await inspect({ isSafe: false }).expect(400);
+    await inspect({ defects: ['BRAKES'] }).expect(400);
+    await inspect({ defects: ['BRAKES', 'BRAKES'], note: 'x' }).expect(400);
+    await inspect().expect(204);
+    // Sent again: the first one counts.
+    await inspect({ defects: ['HORN'], note: 'Silent' }).expect(204);
+    await inspect({
+      phase: 'AFTER',
+      defects: ['BRAKES', 'LIFT'],
+      note: 'Brakes pull to the left',
+      isSafe: false,
+    }).expect(204);
+    expect((await phone.work()).runs[0]?.shift?.inspected.toSorted()).toEqual(['AFTER', 'BEFORE']);
+
+    const list = async (show: string) =>
+      inspectionPageSchema.parse(
+        (await owner.get(path(`inspections?show=${show}`)).expect(200)).body,
+      );
+    expect((await list('ALL')).total).toBe(2);
+    const [open] = (await list('OPEN')).items;
+    expect(open).toMatchObject({
+      vehicleName: 'V-1 ABC123',
+      driverName: 'Dan Driver',
+      phase: 'AFTER',
+      defects: ['BRAKES', 'LIFT'],
+      isSafe: false,
+    });
+    const overview = overviewSchema.parse((await owner.get(path('overview')).expect(200)).body);
+    expect(overview.problems).toMatchObject([
+      { type: 'BREAKDOWN', description: 'Brakes pull to the left' },
+    ]);
+
+    const resolve = () =>
+      owner.post(path(`inspections/${open?.id}/resolve`)).send({ resolution: 'New brake pads' });
+    await phone.post(`inspections/${open?.id}/resolve`, { resolution: 'x' }).expect(403);
+    await resolve().expect(204);
+    expect(codeOf(await resolve().expect(409))).toBe('already_resolved');
+    expect((await list('OPEN')).total).toBe(0);
+    expect((await list('DEFECTS')).items[0]).toMatchObject({
+      resolution: 'New brake pads',
+      resolvedBy: 'Test Person',
+    });
   });
 
   it('keeps drivers apart and allows one open shift', async () => {

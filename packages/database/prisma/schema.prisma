@@ -121,8 +121,9 @@ model Company {
   invoiceCounters InvoiceCounter[]
   payments        Payment[]
 
-  driverShifts   DriverShift[]
-  tripSignatures TripSignature[]
+  vehicleInspections VehicleInspection[]
+  driverShifts       DriverShift[]
+  tripSignatures     TripSignature[]
 
   @@map("company")
 }
@@ -393,7 +394,8 @@ model Vehicle {
   runs         Run[]
   trips        Trip[]
 
-  shifts DriverShift[]
+  shifts      DriverShift[]
+  inspections VehicleInspection[]
 
   @@unique([companyId, id])
   @@unique([companyId, fleetNumber])
@@ -1301,10 +1303,11 @@ model DriverShift {
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  driver  Driver  @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  run     Run     @relation(fields: [companyId, runId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  vehicle Vehicle @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  company     Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  driver      Driver              @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  run         Run                 @relation(fields: [companyId, runId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle     Vehicle             @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  inspections VehicleInspection[]
 
   @@unique([companyId, id])
   @@unique([companyId, runId, driverId])
@@ -1332,4 +1335,32 @@ model TripSignature {
   @@unique([companyId, id])
   @@index([companyId, tripId])
   @@map("trip_signature")
+}
+
+/// The check of a vehicle before or after a shift.
+model VehicleInspection {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  shiftId     String    @map("shift_id") @db.Uuid
+  vehicleId   String    @map("vehicle_id") @db.Uuid
+  phase       String
+  defects     String[]
+  note        String?
+  isSafe      Boolean   @map("is_safe")
+  inspectedAt DateTime  @map("inspected_at") @db.Timestamptz(3)
+  /// The repair, or why none is needed.
+  resolution  String?
+  resolvedBy  String?   @map("resolved_by")
+  resolvedAt  DateTime? @map("resolved_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  shift   DriverShift @relation(fields: [companyId, shiftId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle Vehicle     @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, shiftId, phase])
+  @@index([companyId, inspectedAt])
+  @@index([companyId, vehicleId])
+  @@map("vehicle_inspection")
 }

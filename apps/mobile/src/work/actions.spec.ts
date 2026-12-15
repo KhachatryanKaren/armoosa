@@ -1,4 +1,9 @@
-import { driverStepSchema, shiftStepSchema, type DriverWork } from '@armoosa/contracts';
+import {
+  driverStepSchema,
+  inspectVehicleSchema,
+  shiftStepSchema,
+  type DriverWork,
+} from '@armoosa/contracts';
 import { describe, expect, it } from 'vitest';
 import { refuse, toRequest, withActions, type Action, type StepAction } from './actions';
 
@@ -20,6 +25,7 @@ const work: DriverWork = {
       startTime: '08:00',
       endTime: '16:00',
       vehicleName: 'V-1',
+      vehicleHasLift: true,
       notes: null,
       shift: null,
       trips: [2, 3].map((number) => ({
@@ -98,6 +104,25 @@ describe('work without internet', () => {
     const start = toRequest(shift(10, 'start'), AT - 5000);
     // The clock of the phone was set back.
     expect(shiftStepSchema.parse(start.body)).toEqual({ secondsAgo: 0, odometer: 1000 });
+  });
+
+  it('remembers the check of the vehicle, and nothing depends on it', () => {
+    const inspect: Action = {
+      id: id(15),
+      runId: RUN,
+      kind: 'inspect',
+      at: AT,
+      phase: 'BEFORE',
+      defects: ['HORN'],
+      note: 'Silent',
+      isSafe: true,
+    };
+    const [run] = withActions(work, [shift(10, 'start'), inspect, inspect]).runs;
+    expect(run?.shift?.inspected).toEqual(['BEFORE']);
+    const { path, body } = toRequest(inspect, AT + 5000);
+    expect(path).toBe(`driver/runs/${RUN}/inspection`);
+    expect(inspectVehicleSchema.parse(body)).toMatchObject({ secondsAgo: 5, defects: ['HORN'] });
+    expect(refuse([inspect, step(11)], inspect, 'x').waiting).toEqual([step(11)]);
   });
 
   it('gives up the later steps of the same trip, and nothing else', () => {

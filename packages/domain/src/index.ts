@@ -9,3 +9,4 @@ export * from './states.js';
 export * from './time.js';
 export * from './trips.js';
 export * from './driver.js';
+export * from './inspections.js';

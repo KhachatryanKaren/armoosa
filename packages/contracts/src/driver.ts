@@ -1,4 +1,9 @@
-import { DRIVER_STEP_NAMES, MOST_SECONDS_AGO } from '@armoosa/domain';
+import {
+  DRIVER_STEP_NAMES,
+  INSPECTION_ITEMS,
+  INSPECTION_PHASES,
+  MOST_SECONDS_AGO,
+} from '@armoosa/domain';
 import { z } from 'zod';
 import { idSchema, optionalTextSchema } from './common.js';
 import { optionalReference, optionalWholeNumber } from './records/fields.js';
@@ -56,6 +61,24 @@ export const shiftStepSchema = z.object({
 });
 export type ShiftStepInput = z.infer<typeof shiftStepSchema>;
 
+export const inspectVehicleSchema = z
+  .object({
+    phase: z.enum(INSPECTION_PHASES),
+    secondsAgo,
+    defects: z.array(z.enum(INSPECTION_ITEMS)).max(INSPECTION_ITEMS.length),
+    note: optionalTextSchema(1000),
+    /** The driver decides. A small defect does not stop the vehicle. */
+    isSafe: z.boolean(),
+  })
+  .superRefine(({ defects, note, isSafe }, context) => {
+    const refuse = (path: string, message: string) =>
+      context.addIssue({ code: 'custom', path: [path], message });
+    if (new Set(defects).size !== defects.length) refuse('defects', 'invalid_value');
+    if (defects.length > 0 && note === null) refuse('note', 'missing');
+    if (defects.length === 0 && !isSafe) refuse('defects', 'missing');
+  });
+export type InspectVehicleInput = z.infer<typeof inspectVehicleSchema>;
+
 const moment = z.iso.datetime();
 const placeSchema = z.object({ label: z.string().nullable(), address: z.string() });
 
@@ -88,12 +111,14 @@ export const driverRunSchema = z.object({
   startTime: z.string(),
   endTime: z.string(),
   vehicleName: z.string().nullable(),
+  vehicleHasLift: z.boolean(),
   notes: z.string().nullable(),
   shift: z
     .object({
       startedAt: moment,
       endedAt: moment.nullable(),
       startOdometer: z.int().nullable(),
+      inspected: z.array(z.enum(INSPECTION_PHASES)),
     })
     .nullable(),
   trips: z.array(driverTripSchema),
