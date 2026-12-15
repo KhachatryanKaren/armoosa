@@ -19,7 +19,11 @@ describe('login, team, settings and audit', () => {
 
   const path = (rest: string, company = companyId) => `/api/v1/companies/${company}/${rest}`;
 
-  async function invite(by: Browser, email: string, access: AccessInput): Promise<string> {
+  async function invite(
+    by: Browser,
+    email: string,
+    access: Omit<AccessInput, 'driverId'>,
+  ): Promise<string> {
     const response = await by
       .post(path('team/invitations'))
       .send({ email, firstName: 'New', lastName: 'Person', ...access })
@@ -263,7 +267,7 @@ describe('login, team, settings and audit', () => {
 
     it('stops after it is revoked, replaced or expired', async () => {
       const email = `stop@${companyId}.com`;
-      const access: AccessInput = { role: 'EMPLOYEE', permissions: [] };
+      const access: Omit<AccessInput, 'driverId'> = { role: 'EMPLOYEE', permissions: [] };
       const isOpen = async (token: string) => {
         const { status } = await api
           .browser()

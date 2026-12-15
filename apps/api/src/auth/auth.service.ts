@@ -202,7 +202,7 @@ export class AuthService {
 
     try {
       return await this.database.run({ tokenHash }, async (tx) => {
-        const { companyId, email, role, permissions, id } = await this.openInvitation(
+        const { companyId, email, role, permissions, driverId, id } = await this.openInvitation(
           tx,
           tokenHash,
         );
@@ -238,8 +238,14 @@ export class AuthService {
           throw invalidInvitation();
         }
 
+        if (
+          driverId !== null &&
+          (await tx.membership.count({ where: { companyId, driverId } })) > 0
+        ) {
+          throw conflict('driver_connected', 'This driver already has a login');
+        }
         const membership = await tx.membership.create({
-          data: { companyId, userId: user.id, role, permissions },
+          data: { companyId, userId: user.id, role, permissions, driverId },
         });
         await this.audit.record(
           tx,
@@ -248,7 +254,7 @@ export class AuthService {
             action: 'CREATE',
             entityType: 'team_member',
             entityId: membership.id,
-            after: { email, role, permissions },
+            after: { email, role, permissions, driverId },
           },
         );
 

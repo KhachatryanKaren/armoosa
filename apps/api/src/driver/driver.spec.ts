@@ -1,0 +1,440 @@
+import {
+  appTokensSchema,
+  createdInvitationSchema,
+  driverWorkSchema,
+  openedChargeSchema,
+  openedTripSchema,
+  recordSchema,
+  teamSchema,
+  tripSchema,
+  type AppTokens,
+  type DriverWork,
+  type RecordKind,
+} from '@armoosa/contracts';
+import { toLocal } from '@armoosa/domain';
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { PASSWORD, startTestApi, type Browser, type TestApi } from '../testing.js';
+
+const TODAY = toLocal(new Date(), 'America/Los_Angeles').day;
+const HERE = { latitude: 34.1425, longitude: -118.2551, accuracy: 12 };
+const DRAWING = 'M10 20L30 40L50 10M100 100L120 130';
+
+interface Person {
+  readonly firstName: string;
+  readonly email: string;
+  readonly driverId: string;
+}
+
+describe('driver app', () => {
+  let api: TestApi;
+  let owner: Browser;
+  let companyId: string;
+  let companyNumber = 0;
+  let ids: Record<'member' | 'level' | 'payer' | 'vehicle' | 'reason' | 'run', string>;
+  let dan: Person;
+  let phone: Phone;
+
+  const path = (rest: string, company = companyId) => `/api/v1/companies/${company}/${rest}`;
+
+  /** The driver app: no cookies, only a token in the header. */
+  class Phone {
+    private constructor(readonly tokens: AppTokens) {}
+
+    static async login(email: string): Promise<Phone> {
+      const response = await api
+        .browser()
+        .post('/api/v1/auth/app/login')
+        .send({ email, password: PASSWORD })
+        .expect(200);
+      expect(response.headers['set-cookie']).toBeUndefined();
+      return new Phone(appTokensSchema.parse(response.body));
+    }
+
+    get(rest: string) {
+      return api.browser().get(path(rest)).auth(this.tokens.accessToken, { type: 'bearer' });
+    }
+
+    post(rest: string, body: object) {
+      return api
+        .browser()
+        .post(path(rest))
+        .auth(this.tokens.accessToken, { type: 'bearer' })
+        .send(body);
+    }
+
+    async work(): Promise<DriverWork> {
+      return driverWorkSchema.parse((await this.get('driver/work').expect(200)).body);
+    }
+
+    shift(step: 'start' | 'finish', body: object = {}, runId = ids.run) {
+      return this.post(`driver/runs/${runId}/${step}`, { secondsAgo: 0, odometer: null, ...body });
+    }
+
+    step(tripId: string, from: string, to: string, change: object = {}) {
+      return this.post(`driver/trips/${tripId}/step`, {
+        requestId: randomUUID(),
+        from,
+        to,
+        secondsAgo: 0,
+        calledSecondsAgo: null,
+        location: null,
+        signature: null,
+        ...change,
+      });
+    }
+  }
+
+  async function add(kind: RecordKind, fields: object): Promise<string> {
+    const response = await owner.post(path(`records/${kind}`)).send(fields);
+    expect(response.status, `${kind}: ${JSON.stringify(response.body)}`).toBe(201);
+    return recordSchema.parse(response.body).id;
+  }
+
+  const invitation = (driverId: string | null, change: object = {}) => ({
+    email: `${randomUUID()}@example.com`,
+    firstName: 'New',
+    lastName: 'Person',
+    role: 'DRIVER',
+    permissions: [],
+    driverId,
+    ...change,
+  });
+
+  async function driver(firstName: string): Promise<Person> {
+    const driverId = await add('drivers', {
+      firstName,
+      lastName: 'Driver',
+      urgentButton: false,
+      status: 'ACTIVE',
+    });
+    const body = invitation(driverId);
+    const response = await owner.post(path('team/invitations')).send(body).expect(201);
+    await api.join(createdInvitationSchema.parse(response.body).token);
+    return { firstName, email: body.email, driverId };
+  }
+
+  const addRun = (change: object = {}) =>
+    add('runs', {
+      name: `Run ${randomUUID()}`,
+      serviceDate: TODAY,
+      startTime: '00:00',
+      endTime: '23:59',
+      driverId: dan.driverId,
+      vehicleId: ids.vehicle,
+      attendants: 0,
+      status: 'PLANNED',
+      ...change,
+    });
+
+  async function addTrip(runId = ids.run): Promise<string> {
+    const response = await owner.post(path('trips')).send({
+      memberId: ids.member,
+      serviceDate: TODAY,
+      willCall: false,
+      pickupTime: '09:00',
+      appointmentTime: '10:00',
+      pickupLabel: 'Home',
+      pickupAddress: '1 Main St, Glendale',
+      dropoffLabel: 'Clinic',
+      dropoffAddress: '2 Oak Ave, Burbank',
+      stops: [],
+      levelOfServiceId: ids.level,
+      payerId: ids.payer,
+      escorts: 0,
+      careAttendants: 0,
+      notes: 'Gate code 1234',
+      returnTrip: 'NONE',
+    });
+    const id = z.array(tripSchema).parse(response.body)[0]?.id ?? expect.fail('no trip');
+    await owner
+      .put(path(`trips/${id}/run`))
+      .send({ runId })
+      .expect(200);
+    return id;
+  }
+
+  const opened = async (id: string) =>
+    openedTripSchema.parse((await owner.get(path(`trips/${id}`)).expect(200)).body);
+  const codeOf = (response: { body: unknown }) =>
+    (response.body as { error: { code: string } }).error.code;
+
+  beforeAll(async () => {
+    api = await startTestApi();
+  });
+
+  afterAll(async () => {
+    await api.close();
+  });
+
+  beforeEach(async () => {
+    companyNumber += 1;
+    const company = await api.createCompany(`driver-${companyNumber}`);
+    companyId = company.companyId;
+    owner = await api.join(company.token);
+    ids = { member: '', level: '', payer: '', vehicle: '', reason: '', run: '' };
+    ids.level = await add('levelsOfService', {
+      name: 'Ambulatory',
+      positionType: 'AMBULATORY',
+      capacityUnits: 1,
+      requiresLift: false,
+      requiresAttendant: false,
+      sortOrder: 0,
+      status: 'ACTIVE',
+    });
+    const rateScheduleId = await add('rateSchedules', {
+      name: 'Standard',
+      baseFare: '50.00',
+      perLoadedMile: '2.00',
+      perDeadheadMile: '0',
+      minimumFare: '0',
+      freeWaitMinutes: 0,
+      perWaitMinute: '0',
+      noShowFee: '25.00',
+      lateCancelFee: '15.00',
+      escortFee: '0',
+      status: 'ACTIVE',
+    });
+    ids.payer = await add('payers', {
+      name: 'Golden Plan',
+      type: 'MEDICAID',
+      requiresAuthorization: false,
+      rateScheduleId,
+      paysNoShow: true,
+      noShowWaitFrom: 'ARRIVAL',
+      noShowLateGraceMinutes: 0,
+      noShowEvidence: 'BOTH',
+      noShowWithoutArrival: 'NEVER',
+      status: 'ACTIVE',
+    });
+    ids.reason = await add('noShowReasons', {
+      code: 'NOT_HOME',
+      label: 'Nobody at home',
+      billable: true,
+      sortOrder: 0,
+      status: 'ACTIVE',
+    });
+    ids.vehicle = await add('vehicles', {
+      fleetNumber: 'V-1',
+      plate: 'ABC123',
+      ambulatorySeats: 4,
+      wheelchairPositions: 1,
+      stretcherPositions: 0,
+      hasLift: true,
+      fuelType: 'GASOLINE',
+      status: 'ACTIVE',
+    });
+    ids.member = await add('members', {
+      firstName: 'Rose',
+      lastName: 'Stone',
+      sex: 'UNKNOWN',
+      requiresAttendant: false,
+      escorts: 0,
+      careAttendants: 0,
+      status: 'ACTIVE',
+    });
+    dan = await driver('Dan');
+    ids.run = await addRun();
+    phone = await Phone.login(dan.email);
+  });
+
+  it('signs in without cookies, renews the login and signs out', async () => {
+    const send = (step: string, refreshToken: string) =>
+      api.browser().post(`/api/v1/auth/app/${step}`).send({ refreshToken });
+    const { refreshToken } = phone.tokens;
+    const next = appTokensSchema.parse(
+      (await send('refresh', refreshToken ?? '').expect(200)).body,
+    );
+    expect(next.refreshToken).not.toBe(refreshToken);
+    await send('logout', next.refreshToken ?? '').expect(204);
+    await send('refresh', next.refreshToken ?? '').expect(401);
+    // The short access token stops at once too.
+    await phone.get('driver/work').expect(401);
+  });
+
+  it('is only for drivers who are connected to a driver record', async () => {
+    await owner.get(path('driver/work')).expect(403);
+    const body = invitation(null);
+    const response = await owner.post(path('team/invitations')).send(body).expect(201);
+    await api.join(createdInvitationSchema.parse(response.body).token);
+    const other = await Phone.login(body.email);
+    expect(codeOf(await other.get('driver/work').expect(403))).toBe('driver_not_connected');
+    // A driver still sees nothing of the office.
+    await phone.get('trips').expect(403);
+    await phone.get('team').expect(403);
+
+    const team = teamSchema.parse((await owner.get(path('team')).expect(200)).body);
+    const member = team.members.find(({ email }) => email === body.email);
+    const connect = (driverId: string, role = 'DRIVER') =>
+      owner.put(path(`team/${member?.id}`)).send({ role, permissions: [], driverId });
+    expect(codeOf(await connect(dan.driverId).expect(409))).toBe('driver_connected');
+    await connect(randomUUID()).expect(400);
+    const eve = await add('drivers', {
+      firstName: 'Eve',
+      lastName: 'Driver',
+      urgentButton: false,
+      status: 'ACTIVE',
+    });
+    await connect(eve).expect(204);
+    expect((await other.work()).runs).toEqual([]);
+    // Another role loses the connection.
+    await connect(eve, 'EMPLOYEE').expect(204);
+    await other.get('driver/work').expect(403);
+  });
+
+  it('refuses a driver with a login when inviting, and a driver of another company', async () => {
+    const send = (driverId: string) =>
+      owner.post(path('team/invitations')).send(invitation(driverId));
+    expect(codeOf(await send(dan.driverId).expect(409))).toBe('driver_connected');
+    const foreign = await api.createCompany(`foreign-driver-${companyNumber}`);
+    const stranger = await api.join(foreign.token);
+    await stranger
+      .post(path('team/invitations', foreign.companyId))
+      .send(invitation(dan.driverId))
+      .expect(400);
+  });
+
+  it('does a trip from the start of the shift to the signature', async () => {
+    const tripId = await addTrip();
+    const work = await phone.work();
+    expect(work.today).toBe(TODAY);
+    expect(work.noShowReasons).toEqual([{ id: ids.reason, label: 'Nobody at home' }]);
+    expect(work.runs).toMatchObject([
+      {
+        id: ids.run,
+        shift: null,
+        trips: [{ id: tripId, passengerName: 'Rose Stone', notes: 'Gate code 1234' }],
+      },
+    ]);
+    expect(JSON.stringify(work)).not.toContain('Golden Plan');
+
+    expect(codeOf(await phone.step(tripId, 'ASSIGNED', 'EN_ROUTE').expect(409))).toBe(
+      'shift_not_started',
+    );
+    await phone.shift('start', { odometer: 1000, secondsAgo: 3600 }).expect(204);
+    await phone.shift('start', { odometer: 2000 }).expect(204);
+
+    await phone.step(tripId, 'ASSIGNED', 'EN_ROUTE', { secondsAgo: 3000 }).expect(204);
+    await phone
+      .step(tripId, 'EN_ROUTE', 'ARRIVED', { secondsAgo: 2400, location: HERE })
+      .expect(204);
+    await phone.step(tripId, 'ARRIVED', 'COMPLETED').expect(409);
+    await phone.step(tripId, 'ARRIVED', 'ON_BOARD', { secondsAgo: 1800 }).expect(204);
+    expect(codeOf(await phone.shift('finish').expect(409))).toBe('trips_open');
+
+    const signature = { signer: 'PASSENGER', name: 'Rose Stone', drawing: DRAWING };
+    const wrong = { ...signature, drawing: 'M0 0"/><script>' };
+    await phone.step(tripId, 'ON_BOARD', 'COMPLETED', { signature: wrong }).expect(400);
+    await phone.step(tripId, 'ON_BOARD', 'COMPLETED', { secondsAgo: 600, signature }).expect(204);
+
+    const { trip, done, events, signatures } = await opened(tripId);
+    expect(trip.status).toBe('COMPLETED');
+    expect(done).toMatchObject({ driverId: dan.driverId, vehicleId: ids.vehicle });
+    const minutes =
+      (Date.parse(done.droppedOffAt ?? '') - Date.parse(done.pickedUpAt ?? '')) / 60_000;
+    expect(minutes).toBeCloseTo(20, 1);
+    expect(events.find(({ toStatus }) => toStatus === 'ARRIVED')?.location).toEqual({
+      latitude: HERE.latitude,
+      longitude: HERE.longitude,
+    });
+    expect(signatures).toMatchObject([signature]);
+    const [saved] = await api.client.tripSignature.findMany({ where: { tripId } });
+    expect(saved?.drawing).not.toContain('M10');
+
+    await phone.shift('finish', { odometer: 999 }).expect(400);
+    await phone.shift('finish', { odometer: 1040 }).expect(204);
+    await phone.shift('finish', { odometer: 1050 }).expect(204);
+    const [shift] = await api.client.driverShift.findMany({ where: { runId: ids.run } });
+    expect(shift).toMatchObject({ startOdometer: 1000, endOdometer: 1040 });
+    const run = await api.client.run.findUniqueOrThrow({ where: { id: ids.run } });
+    expect(run.status).toBe('FINISHED');
+  });
+
+  it('saves a step that is sent twice only once, and keeps the order of late steps', async () => {
+    const tripId = await addTrip();
+    await phone.shift('start', { secondsAgo: 600 }).expect(204);
+    const requestId = randomUUID();
+    await phone.step(tripId, 'ASSIGNED', 'EN_ROUTE', { requestId, secondsAgo: 300 }).expect(204);
+    await phone.step(tripId, 'ASSIGNED', 'EN_ROUTE', { requestId, secondsAgo: 310 }).expect(204);
+    // Measured as earlier than the step before it.
+    await phone.step(tripId, 'EN_ROUTE', 'ARRIVED', { secondsAgo: 400 }).expect(204);
+    const times = (await opened(tripId)).events
+      .filter(({ toStatus }) => toStatus === 'EN_ROUTE' || toStatus === 'ARRIVED')
+      .map(({ at }) => at);
+    expect(times).toHaveLength(2);
+    expect(times[1]).toBe(times[0]);
+
+    // The office was faster.
+    await owner
+      .post(path(`trips/${tripId}/step`))
+      .send({ from: 'ARRIVED', to: 'CANCELLED', note: 'Called' })
+      .expect(200);
+    expect(codeOf(await phone.step(tripId, 'ARRIVED', 'ON_BOARD').expect(409))).toBe(
+      'changed_meanwhile',
+    );
+  });
+
+  it('gives the proof that the payer wants for a no-show', async () => {
+    const reasonFor = async (proof: {
+      location: object | null;
+      calledSecondsAgo: number | null;
+    }) => {
+      const tripId = await addTrip();
+      // Planned now, so the driver is not late.
+      const now = new Date();
+      await api.client.trip.update({
+        where: { id: tripId },
+        data: { pickupAt: now, pickupUntil: now },
+      });
+      await phone.step(tripId, 'ASSIGNED', 'EN_ROUTE', { secondsAgo: 1200 }).expect(204);
+      await phone
+        .step(tripId, 'EN_ROUTE', 'ARRIVED', { secondsAgo: 900, location: proof.location })
+        .expect(204);
+      await phone.step(tripId, 'ARRIVED', 'NO_SHOW').expect(400);
+      await phone
+        .step(tripId, 'ARRIVED', 'NO_SHOW', {
+          noShowReasonId: ids.reason,
+          calledSecondsAgo: proof.calledSecondsAgo,
+        })
+        .expect(204);
+      const charge = await owner.get(path(`charges/${tripId}`)).expect(200);
+      return openedChargeSchema.parse(charge.body).notBilledReason;
+    };
+    await phone.shift('start', { secondsAgo: 3000 }).expect(204);
+    expect(await reasonFor({ location: HERE, calledSecondsAgo: null })).toBe('proof_needed');
+    expect(await reasonFor({ location: null, calledSecondsAgo: 60 })).toBe('proof_needed');
+    expect(await reasonFor({ location: HERE, calledSecondsAgo: 60 })).toBeNull();
+  });
+
+  it('keeps drivers apart and allows one open shift', async () => {
+    const tripId = await addTrip();
+    const eve = await driver('Eve');
+    const evePhone = await Phone.login(eve.email);
+    expect((await evePhone.work()).runs).toEqual([]);
+    await evePhone.shift('start').expect(404);
+    await evePhone.step(tripId, 'ASSIGNED', 'EN_ROUTE').expect(404);
+
+    const second = await addRun();
+    const tomorrow = new Date(Date.parse(TODAY) + 86_400_000).toISOString().slice(0, 10);
+    const later = await addRun({ serviceDate: tomorrow });
+    const noVehicle = await addRun({ vehicleId: null });
+    expect((await phone.work()).runs).toHaveLength(4);
+    expect(codeOf(await phone.shift('start', {}, later).expect(409))).toBe('run_other_day');
+    expect(codeOf(await phone.shift('start', {}, noVehicle).expect(409))).toBe(
+      'run_without_vehicle',
+    );
+    await phone.shift('start').expect(204);
+    expect(codeOf(await phone.shift('start', {}, second).expect(409))).toBe('shift_open');
+
+    // The office gives the run to Eve: Dan is free for the next one, and Eve goes on.
+    await owner
+      .put(path(`runs/${ids.run}/crew`))
+      .send({ driverId: eve.driverId, vehicleId: ids.vehicle, reason: 'Dan is ill' })
+      .expect(204);
+    await phone.step(tripId, 'ASSIGNED', 'EN_ROUTE').expect(404);
+    await phone.shift('start', {}, second).expect(204);
+    await evePhone.shift('start').expect(204);
+    await evePhone.step(tripId, 'ASSIGNED', 'EN_ROUTE').expect(204);
+  });
+});

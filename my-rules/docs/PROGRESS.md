@@ -1,6 +1,6 @@
 # Progress
 
-**Phase:** 3. Operations
+**Phase:** 4. Driver app
 **Updated:** 2026-12-16
 
 The full list of done and open tasks is in [TASKS.md](TASKS.md).
@@ -8,7 +8,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 ## Now
 
 - Trips, runs and the dispatch board work
-- Units, standing orders and run schedules work. The migrations up to `20261216080000_no_show_approvals` are applied to the development database
+- Units, standing orders and run schedules work. The migrations up to `20261216080000_no_show_approvals` are applied to the development database. Later ones wait for approval
 - During the day: change of driver or vehicle, correction of how a finished trip ended, moving trips by dragging, cancelling the trips of a standing order together
 - New sidebar, and today's trip counters on the overview
 - The layout was checked at phone width on every page
@@ -23,7 +23,9 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - Invoices for a payer and a period: draft, number, payments, void, and PDF through the browser
 - Approval of a no-show without a recorded arrival by a second person
 - Reports with Excel export. The Excel file is made in the browser, without a library
-- Next: adjustments of reports, or the first decision below
+- Adjustments of reports: a figure corrected by hand stays next to the calculated one
+- Driver app: login, shift, trip steps, signature, work without internet. Checked in a browser preview and bundled for Android and iPhone, but not tried on a real phone
+- Next: vehicle inspections, then GPS recording
 
 ## Waiting for
 

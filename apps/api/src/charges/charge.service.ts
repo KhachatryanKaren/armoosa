@@ -26,7 +26,7 @@ import { AuditService, changedValues, type AuditValues } from '../audit/audit.se
 import type { Member } from '../auth/access.js';
 import { conflict, invalid, notFound } from '../common/app-error.js';
 import { refuseInvoiced } from '../invoices/locked-trips.js';
-import { isoOf, searchFilter, toTrip, TRIP_INCLUDE } from '../trips/trip-data.js';
+import { isoOf, momentOf, searchFilter, toTrip, TRIP_INCLUDE } from '../trips/trip-data.js';
 
 const PAGE_SIZE = 50;
 
@@ -453,7 +453,7 @@ export class ChargeService {
       tx.tripEvent.findFirst({ where: { companyId, tripId, ...where }, orderBy: { id: 'desc' } });
     // The same status twice is a change of the driver and not an arrival.
     const arrival = await lastStep({ toStatus: 'ARRIVED', fromStatus: { not: 'ARRIVED' } });
-    const arrivedAt = arrival?.createdAt ?? null;
+    const arrivedAt = arrival && momentOf(arrival);
     if (row.status !== 'NO_SHOW' || payer === null) {
       return {
         waited: waitedMinutes(arrivedAt, pickupAt, row.pickedUpAt),
@@ -475,7 +475,8 @@ export class ChargeService {
           withoutArrival: payer.noShowWithoutArrival,
           isApproved: row.approvals[0]?.status === 'APPROVED',
         },
-        { arrivedAt, leftAt: left?.createdAt ?? null, pickupAt, pickupUntil },
+        { arrivedAt, leftAt: left && momentOf(left), pickupAt, pickupUntil },
+        { hasLocation: arrival?.latitude != null, hasCall: left?.calledAt != null },
       ),
     };
   }

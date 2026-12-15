@@ -117,6 +117,23 @@ describe('a no-show', () => {
     [{}, { leftAt: null }, 'waited_too_short'],
     [{ evidence: 'LOCATION' }, {}, 'proof_needed'],
   ])('with %o and %o: %s', (change, moments, expected) => {
-    expect(noShowProblem({ ...rules, ...change }, { ...times, ...moments })).toBe(expected);
+    expect(
+      noShowProblem(
+        { ...rules, ...change },
+        { ...times, ...moments },
+        { hasLocation: false, hasCall: false },
+      ),
+    ).toBe(expected);
+  });
+
+  it.each([
+    ['LOCATION', true, false, null],
+    ['LOCATION', false, true, 'proof_needed'],
+    ['CONTACT_ATTEMPT', false, true, null],
+    ['CONTACT_ATTEMPT', true, false, 'proof_needed'],
+    ['BOTH', true, true, null],
+    ['BOTH', true, false, 'proof_needed'],
+  ])('with proof %s, location %s and call %s: %s', (evidence, hasLocation, hasCall, expected) => {
+    expect(noShowProblem({ ...rules, evidence }, times, { hasLocation, hasCall })).toBe(expected);
   });
 });

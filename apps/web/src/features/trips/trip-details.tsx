@@ -1,7 +1,14 @@
 'use client';
 
 import type { OpenedTrip } from '@armoosa/contracts';
-import { canEditTrip, isCharged, isFinished, nextSteps, type TripStatus } from '@armoosa/domain';
+import {
+  canEditTrip,
+  isCharged,
+  isFinished,
+  nextSteps,
+  SIGNATURE_SIZE,
+  type TripStatus,
+} from '@armoosa/domain';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -29,7 +36,7 @@ interface TripDetailsProps {
 const ASKS = new Set<TripStatus>(['NO_SHOW', 'CANCELLED', 'SCHEDULED']);
 
 export function TripDetails({
-  opened: { trip, input, events, done, driverDispatcherIds, canCorrect },
+  opened: { trip, input, events, signatures, done, driverDispatcherIds, canCorrect },
   onEdit,
 }: TripDetailsProps) {
   const t = useTranslations('trips');
@@ -131,10 +138,28 @@ export function TripDetails({
             {t('charge')}
           </Link>
         )}
+        {signatures.map(({ signer, name, drawing, signedAt }) => (
+          <figure key={signedAt} className="border-line rounded-lg border p-3">
+            <svg
+              viewBox={`0 0 ${SIGNATURE_SIZE.width} ${SIGNATURE_SIZE.height}`}
+              role="img"
+              aria-label={t('signatureOf', { name })}
+              className="h-28 w-full fill-none stroke-current"
+              strokeWidth={6}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d={drawing} />
+            </svg>
+            <figcaption className="text-muted text-xs">
+              {`${name} (${t(`signers.${signer}`)}), ${format.moment(signedAt)}`}
+            </figcaption>
+          </figure>
+        ))}
         <section>
           <h3 className="mb-2 font-semibold">{t('history')}</h3>
           <ol className="border-line flex flex-col gap-3 border-l-2 pl-4">
-            {events.map(({ id, fromStatus, toStatus, note, actorName, createdAt }) => (
+            {events.map(({ id, fromStatus, toStatus, note, actorName, at, location }) => (
               <li key={id}>
                 <p>
                   {fromStatus === null && t('created')}
@@ -143,7 +168,11 @@ export function TripDetails({
                   {fromStatus !== null && fromStatus !== toStatus && t(`status.${toStatus}`)}
                   {note !== null && <span className="text-muted">{`: ${note}`}</span>}
                 </p>
-                <p className="text-muted text-xs">{`${format.moment(createdAt)}, ${actorName}`}</p>
+                <p className="text-muted text-xs">
+                  {`${format.moment(at)}, ${actorName}`}
+                  {location !== null &&
+                    `, ${location.latitude.toFixed(5)} ${location.longitude.toFixed(5)}`}
+                </p>
               </li>
             ))}
           </ol>

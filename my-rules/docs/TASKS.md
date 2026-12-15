@@ -13,8 +13,8 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 | 1. Foundation | Works. Two-step login, email and password reset are missing |
 | 2. Master data | Works. File uploads and nested member data are missing |
 | 3. Operations | Trips with stops, runs, dispatch board, units and repeating plans work. The route map is missing |
-| 4. Driver app | Not started |
-| 5. Billing | Payers, rates, authorizations, trip charges and invoices work. Proof of no-shows and miles from a map are missing |
+| 4. Driver app | Login, shift, trip steps, signature and work without internet are built. Not tried on a real phone yet. GPS recording and inspections are missing |
+| 5. Billing | Payers, rates, authorizations, trip charges, invoices and proof of no-shows work. Miles from a map are missing |
 | 6. Claims | Not started |
 | 7. Insight | The overview, expiring documents and reports work. Alerts and maps are missing |
 | 8. Extras | Not started |
@@ -95,12 +95,13 @@ The items marked done were tested with an in-memory database. They start working
 
 ## 4. Driver app
 
-- [ ] App start, login, driver connected to a user
-- [ ] Shift, trip steps, signature
+- [x] App start, login, driver connected to a user (chosen on the Team page)
+- [x] Shift, trip steps, signature
+- [ ] Try the app on a real Android phone and a real iPhone
 - [ ] GPS recording
-- [ ] No-show evidence
+- [~] No-show evidence: waiting time, location and call attempt are saved and used for the price. A photo needs file storage
 - [ ] Inspection forms and reports
-- [ ] Work without internet
+- [x] Work without internet: the plan and the steps are saved encrypted on the phone and sent later with their real time
 
 ## 5. Billing
 
@@ -108,7 +109,7 @@ The items marked done were tested with an in-memory database. They start working
 - [x] Trip charges: miles by hand, the rest from the rate of the payer. The prices are saved with the trip, and a correction asks for a new check
 - [x] No-shows are charged by the rules of the payer
 - [x] Approval of a no-show without a recorded arrival by a second person, when the payer allows it
-- [ ] Proof of a no-show (needs the driver app)
+- [x] Proof of a no-show: location and call attempt from the driver app
 - [ ] Miles from a map (needs a maps provider)
 - [x] Trips of an authorization are counted when assigning, and the list shows how many are left
 - [x] Invoices: a draft for a payer and a period, a number when it is issued, payments, void. The browser prints it or saves it as a PDF. The trips of an issued invoice cannot be changed
@@ -152,5 +153,4 @@ The items marked done were tested with an in-memory database. They start working
 | Maps provider | Addresses, route map, miles |
 | Email provider | Invitations, password reset |
 | Cloudflare R2 keys, and a signed BAA for patient files | Uploads |
-| Driver app with React Native: yes or no | Phase 4 |
 | Product name, logo and domain | Final design, front page, launch |

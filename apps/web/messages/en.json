@@ -205,7 +205,9 @@
     "report_too_long": "This file would have more than 20,000 rows. Choose a shorter period.",
     "adjustment_exists": "This figure is already adjusted. Take back that adjustment first.",
     "adjustment_reversed": "Another person has just taken this adjustment back.",
-    "nothing_to_adjust": "Only a finished trip has figures to adjust."
+    "nothing_to_adjust": "Only a finished trip has figures to adjust.",
+    "driver_connected": "This driver already has a login.",
+    "driver_not_connected": "The office has not connected this login to a driver yet."
   },
   "fieldErrors": {
     "invalid": "Check this value.",
@@ -245,7 +247,8 @@
     "unlikely_miles": "This distance looks wrong. Check it.",
     "more_than_balance": "This is more than the balance due.",
     "period_too_long": "Choose at most 92 days.",
-    "same_value": "This is the calculated value already."
+    "same_value": "This is the calculated value already.",
+    "driver_connected": "This driver already has a login."
   },
   "recordSections": {
     "identity": "Identity",
@@ -630,7 +633,9 @@
     "report": "Report",
     "exported": "Saved as an Excel file",
     "revenue": "Revenue",
-    "plannedHours": "Planned hours"
+    "plannedHours": "Planned hours",
+    "startOdometer": "Odometer at the start",
+    "endOdometer": "Odometer at the end"
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
@@ -841,7 +846,8 @@
       "payment": "Payment",
       "no_show_approval": "No-show approval",
       "report": "Report",
-      "report_adjustment": "Report adjustment"
+      "report_adjustment": "Report adjustment",
+      "driver_shift": "Driver shift"
     },
     "reason": "Reason: {reason}"
   },
@@ -857,7 +863,7 @@
     "access": "Access",
     "actions": "Actions",
     "everything": "Everything",
-    "driverApp": "Driver app only",
+    "driverApp": "Driver app only: {name}",
     "rights": "{count, plural, =0 {No rights} one {# right} other {# rights}}",
     "change": "Change access",
     "waiting": "Waiting invitations",
@@ -901,7 +907,7 @@
       "team": "Team",
       "settings": "Settings"
     },
-    "driverText": "Drivers use only the driver app, so they have no office rights.",
+    "driverText": "Drivers use only the driver app, so they have no office rights. They sign in there with the same email and password.",
     "createLink": "Create invitation link",
     "save": "Save",
     "cancel": "Cancel",
@@ -912,7 +918,10 @@
     "link": "Invitation link",
     "linkHint": "It works once, for 24 hours. You will not see it again.",
     "copy": "Copy link",
-    "copied": "Copied"
+    "copied": "Copied",
+    "noDriver": "Driver app only, but no driver chosen",
+    "driver": "Driver record",
+    "driverHint": "The driver app shows the runs of this driver."
   },
   "trips": {
     "title": "Trips",
@@ -1036,7 +1045,13 @@
     },
     "corrected": "Corrected",
     "detailsCorrected": "Details corrected",
-    "charge": "Price of this trip"
+    "charge": "Price of this trip",
+    "signatureOf": "Signature of {name}",
+    "signers": {
+      "PASSENGER": "passenger",
+      "ESCORT": "companion",
+      "FACILITY": "facility"
+    }
   },
   "dispatch": {
     "title": "Dispatch board",

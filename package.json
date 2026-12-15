@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "turbo run dev",
+    "dev:mobile": "turbo run build --filter=./packages/domain --filter=./packages/contracts && pnpm --filter @armoosa/mobile start",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck && tsc --noEmit",
     "test": "turbo run test",

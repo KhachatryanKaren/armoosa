@@ -58,9 +58,15 @@ export interface CompanyRules {
 }
 
 const notesPlace = (companyId: string) => `${companyId}:trips:notes`;
+export const notesOf = (row: { companyId: string; notes: string | null }) =>
+  row.notes === null ? null : decrypt(row.notes, notesPlace(row.companyId));
 const dayOf = (date: Date) => date.toISOString().slice(0, 10);
 const optionalDayOf = (date: Date | null) => (date === null ? null : dayOf(date));
 export const isoOf = (date: Date | null) => date?.toISOString() ?? null;
+/** When a step happened. The driver app can send it later. */
+export const momentOf = (event: { happenedAt: Date | null; createdAt: Date }) =>
+  event.happenedAt ?? event.createdAt;
+export const signaturePlace = (companyId: string) => `${companyId}:trip_signature:drawing`;
 export const personName = (person: { firstName: string; lastName: string }) =>
   `${person.firstName} ${person.lastName}`;
 
@@ -215,7 +221,7 @@ export function toTripInput(row: TripRow, timezone: string): OpenedTrip['input']
     authorizationId: row.authorizationId,
     escorts: row.escorts,
     careAttendants: row.careAttendants,
-    notes: row.notes === null ? null : decrypt(row.notes, notesPlace(row.companyId)),
+    notes: notesOf(row),
   };
 }
 

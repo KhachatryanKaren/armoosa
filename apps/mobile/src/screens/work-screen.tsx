@@ -1,0 +1,189 @@
+import type { DriverRun, DriverTrip } from '@armoosa/contracts';
+import { randomUUID } from 'expo-crypto';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, BackHandler, Platform, ScrollView, View } from 'react-native';
+import type { Account } from '../lib/account';
+import { formatDay, formatTime } from '../lib/format';
+import { askForLocation } from '../lib/location';
+import { useColors } from '../theme';
+import { errorText, texts } from '../texts';
+import { Button, Label, Notice } from '../ui';
+import type { StepAction } from '../work/actions';
+import { useWork } from '../work/use-work';
+import type { WorkSnapshot, WorkStore } from '../work/work-store';
+import { RunCard } from './run-card';
+import { TripScreen } from './trip-screen';
+
+interface WorkScreenProps {
+  readonly account: Account;
+  readonly onEnded: () => void;
+  readonly onSignOut: (keeps: boolean) => Promise<void>;
+}
+
+export function WorkScreen({ account, onEnded, onSignOut }: WorkScreenProps) {
+  const colors = useColors();
+  const [snapshot, store] = useWork(account, onEnded);
+  const [openedId, setOpenedId] = useState<string | null>(null);
+  const { work } = snapshot;
+
+  // The back button of Android goes to the list and does not close the app.
+  useEffect(() => {
+    if (openedId === null || Platform.OS !== 'android') {
+      return;
+    }
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      setOpenedId(null);
+      return true;
+    });
+    return () => listener.remove();
+  }, [openedId]);
+
+  const opened = work?.runs
+    .flatMap((run) => run.trips.map((trip): [DriverRun, DriverTrip] => [run, trip]))
+    .find(([, trip]) => trip.id === openedId);
+  if (work !== null && opened !== undefined) {
+    const [run, trip] = opened;
+    return (
+      <TripScreen
+        key={trip.id}
+        trip={trip}
+        isOnShift={run.shift !== null && run.shift.endedAt === null}
+        work={work}
+        onBack={() => setOpenedId(null)}
+        onStep={(step: Omit<StepAction, 'id' | 'kind' | 'runId' | 'tripId'>) =>
+          store.add({ ...step, id: randomUUID(), kind: 'step', runId: run.id, tripId: trip.id })
+        }
+      />
+    );
+  }
+
+  const openShift = work?.runs.find(({ shift }) => shift !== null && shift.endedAt === null);
+  const days = [...new Set(work?.runs.map(({ serviceDate }) => serviceDate))];
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 40 }}>
+      <Header account={account} snapshot={snapshot} store={store} onSignOut={onSignOut} />
+      {snapshot.problem !== null && <Notice tone="danger">{errorText(snapshot.problem)}</Notice>}
+      {snapshot.refusals.map(({ action, code }) => (
+        <Notice key={action.id} tone="danger">
+          <Label tone="danger" strong>
+            {texts.sync.refused}
+          </Label>
+          <Label tone="danger">
+            {[
+              nameOf(action, work?.runs ?? []),
+              work && formatTime(new Date(action.at).toISOString(), work.timezone),
+            ]
+              .filter((part) => part !== null)
+              .join(', ')}
+          </Label>
+          <Label tone="danger">{errorText(code)}</Label>
+          <Button title={texts.sync.read} onPress={() => store.dismiss(action.id)} />
+        </Notice>
+      ))}
+      {work === null && snapshot.problem === null && !snapshot.isOffline && (
+        <ActivityIndicator color={colors.accent} accessibilityLabel={texts.loading} />
+      )}
+      {work?.runs.length === 0 && <Label tone="muted">{texts.runs.none}</Label>}
+      {work !== null &&
+        days.map((day) => (
+          <View key={day} style={{ gap: 12 }}>
+            <Label size="large" strong accessibilityRole="header">
+              {day === work.today ? `${texts.runs.today}, ${formatDay(day)}` : formatDay(day)}
+            </Label>
+            {work.runs
+              .filter(({ serviceDate }) => serviceDate === day)
+              .map((run) => (
+                <RunCard
+                  key={run.id}
+                  run={run}
+                  timezone={work.timezone}
+                  canStart={day <= work.today}
+                  hasOtherShift={openShift !== undefined && openShift.id !== run.id}
+                  onOpen={setOpenedId}
+                  onShift={(kind, odometer) => {
+                    store.add({ id: randomUUID(), kind, runId: run.id, at: Date.now(), odometer });
+                    if (kind === 'start') {
+                      void askForLocation();
+                    }
+                  }}
+                />
+              ))}
+          </View>
+        ))}
+    </ScrollView>
+  );
+}
+
+function nameOf(
+  action: WorkSnapshot['refusals'][number]['action'],
+  runs: readonly DriverRun[],
+): string | null {
+  if (action.kind !== 'step') {
+    const step = action.kind === 'start' ? texts.runs.start : texts.runs.finish;
+    const run = runs.find(({ id }) => id === action.runId);
+    return run === undefined ? step : `${run.name}: ${step}`;
+  }
+  const trip = runs.flatMap(({ trips }) => trips).find(({ id }) => id === action.tripId);
+  const step = texts.steps[action.to];
+  return trip === undefined ? step : `${texts.trip.number(trip.number)}: ${step}`;
+}
+
+interface HeaderProps {
+  readonly account: Account;
+  readonly snapshot: WorkSnapshot;
+  readonly store: WorkStore;
+  readonly onSignOut: (keeps: boolean) => Promise<void>;
+}
+
+function Header({ account, snapshot, store, onSignOut }: HeaderProps) {
+  const { waiting, isOffline, refusals } = snapshot;
+  const [asks, setAsks] = useState(false);
+  const isLeaving = useRef(false);
+  const keeps = waiting > 0 || refusals.length > 0;
+
+  const leave = async () => {
+    if (!isLeaving.current) {
+      isLeaving.current = true;
+      await store.saved();
+      await onSignOut(keeps);
+    }
+  };
+  const status = isOffline
+    ? waiting === 0
+      ? texts.sync.offline
+      : texts.sync.waiting(waiting)
+    : waiting === 0
+      ? texts.sync.done
+      : texts.sync.sending(waiting);
+
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Label size="large" strong style={{ flex: 1 }}>
+          {account.companyName}
+        </Label>
+        <Button
+          kind="quiet"
+          title={texts.signOut.open}
+          onPress={() => (waiting > 0 ? setAsks(true) : void leave())}
+        />
+      </View>
+      {asks && waiting > 0 && (
+        <Notice tone="warning">
+          <Label tone="warning">{texts.signOut.waits(waiting)}</Label>
+          <Button title={texts.signOut.anyway} onPress={() => void leave()} />
+          <Button kind="quiet" title={texts.close} onPress={() => setAsks(false)} />
+        </Notice>
+      )}
+      <Notice tone={isOffline ? 'warning' : 'accent'}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Label size="small" tone={isOffline ? 'warning' : 'accent'} style={{ flex: 1 }}>
+            {status}
+          </Label>
+          <Button kind="quiet" title={texts.sync.again} onPress={() => void store.sync()} />
+        </View>
+      </Notice>
+    </View>
+  );
+}

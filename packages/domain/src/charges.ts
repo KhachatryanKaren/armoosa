@@ -157,6 +157,8 @@ export function noShowProblem(
     readonly pickupAt: Date | null;
     readonly pickupUntil: Date | null;
   },
+  /** Saved by the driver app at the arrival and before leaving. */
+  proof: { readonly hasLocation: boolean; readonly hasCall: boolean },
 ): NoShowProblem | null {
   const { arrivedAt, leftAt, pickupAt, pickupUntil } = times;
   if (!rules.paysNoShow) return 'payer_does_not_pay';
@@ -173,6 +175,10 @@ export function noShowProblem(
   if ((waitedMinutes(arrivedAt, from, leftAt) ?? 0) < rules.minWaitMinutes) {
     return 'waited_too_short';
   }
-  // Location and calls will come from the driver app.
-  return rules.evidence === 'NONE' ? null : 'proof_needed';
+  const { evidence } = rules;
+  const needsLocation = evidence === 'LOCATION' || evidence === 'BOTH';
+  const needsCall = evidence === 'CONTACT_ATTEMPT' || evidence === 'BOTH';
+  return (needsLocation && !proof.hasLocation) || (needsCall && !proof.hasCall)
+    ? 'proof_needed'
+    : null;
 }

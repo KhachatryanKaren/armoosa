@@ -11,6 +11,7 @@ import {
   pastDate,
 } from './records/fields.js';
 import { checkAppointment, checkReturn, RETURN_TRIPS, rideFields } from './records/ride.js';
+import { signatureSchema } from './signatures.js';
 
 export const tripStatusSchema = z.enum(TRIP_STATUSES);
 
@@ -121,7 +122,10 @@ export const tripEventSchema = z.object({
   toStatus: tripStatusSchema,
   actorName: z.string(),
   note: z.string().nullable(),
-  createdAt: moment,
+  /** When it happened. The driver app can send a step later. */
+  at: moment,
+  /** Where the phone of the driver was. */
+  location: z.object({ latitude: z.number(), longitude: z.number() }).nullable(),
 });
 export type TripEvent = z.infer<typeof tripEventSchema>;
 
@@ -170,6 +174,7 @@ export const openedTripSchema = z.object({
     noShowReason: z.string().nullable(),
   }),
   /** Responsible for the driver of its run. */
+  signatures: z.array(signatureSchema.extend({ signedAt: moment })),
   driverDispatcherIds: z.array(idSchema),
   /** The person has the right, and the company allows it. */
   canCorrect: z.boolean(),

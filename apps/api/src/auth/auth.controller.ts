@@ -2,8 +2,10 @@ import {
   acceptInvitationSchema,
   invitationTokenSchema,
   loginSchema,
+  refreshTokenSchema,
   registerSchema,
   type AcceptInvitationInput,
+  type AppTokens,
   type InvitationPreview,
   type LoginInput,
   type RegisterInput,
@@ -15,12 +17,52 @@ import type { Request, Response } from 'express';
 import { unauthenticated } from '../common/app-error.js';
 import { deviceOf } from '../common/device.js';
 import { CurrentClaims, Public } from './access.js';
-import { AuthService } from './auth.service.js';
+import { AuthService, type IssuedTokens } from './auth.service.js';
 import { clearTokenCookies, readCookie, REFRESH_COOKIE, setTokenCookies } from './cookies.js';
 import type { AccessClaims } from './tokens.js';
 
+const toAppTokens = ({ accessToken, refreshToken }: IssuedTokens): AppTokens => ({
+  accessToken,
+  refreshToken: refreshToken ?? null,
+});
+
 /** Passwords and invitation links can be guessed only a few times per minute. */
 const GuessLimit = () => Throttle({ default: { limit: 10, ttl: 60_000 } });
+
+/** Login of the driver app. It gets the tokens in the answer and sends them in a header. */
+@Controller('auth/app')
+export class AppAuthController {
+  constructor(private readonly auth: AuthService) {}
+
+  @Public()
+  @GuessLimit()
+  @Post('login')
+  @HttpCode(HttpStatus.OK)
+  async login(
+    @Body({ schema: loginSchema }) input: LoginInput,
+    @Req() request: Request,
+  ): Promise<AppTokens> {
+    return toAppTokens(await this.auth.login(input, deviceOf(request)));
+  }
+
+  @Public()
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  async refresh(
+    @Body({ schema: refreshTokenSchema }) { refreshToken }: { refreshToken: string },
+  ): Promise<AppTokens> {
+    return toAppTokens(await this.auth.refresh(refreshToken));
+  }
+
+  @Public()
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  logout(
+    @Body({ schema: refreshTokenSchema }) { refreshToken }: { refreshToken: string },
+  ): Promise<void> {
+    return this.auth.logout(refreshToken);
+  }
+}
 
 @Controller('auth')
 export class AuthController {

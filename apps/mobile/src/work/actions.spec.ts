@@ -1,0 +1,118 @@
+import { driverStepSchema, shiftStepSchema, type DriverWork } from '@armoosa/contracts';
+import { describe, expect, it } from 'vitest';
+import { refuse, toRequest, withActions, type Action, type StepAction } from './actions';
+
+const id = (number: number) => `01980000-0000-7000-8000-${String(number).padStart(12, '0')}`;
+const RUN = id(1);
+const TRIP = id(2);
+const AT = Date.parse('2027-01-20T17:00:00Z');
+
+const work: DriverWork = {
+  today: '2027-01-20',
+  timezone: 'America/Los_Angeles',
+  noShowWaitMinutes: 5,
+  noShowReasons: [],
+  runs: [
+    {
+      id: RUN,
+      name: 'Morning',
+      serviceDate: '2027-01-20',
+      startTime: '08:00',
+      endTime: '16:00',
+      vehicleName: 'V-1',
+      notes: null,
+      shift: null,
+      trips: [2, 3].map((number) => ({
+        id: id(number),
+        number,
+        status: 'ASSIGNED',
+        passengerName: 'Rose Stone',
+        passengerPhone: null,
+        passengerAlert: null,
+        pickupAt: null,
+        pickupUntil: null,
+        appointmentAt: null,
+        pickup: { label: null, address: '1 Main St' },
+        stops: [],
+        dropoff: { label: null, address: '2 Oak Ave' },
+        levelOfService: 'Ambulatory',
+        escorts: 0,
+        careAttendants: 0,
+        notes: null,
+        arrivedAt: null,
+      })),
+    },
+  ],
+};
+
+const shift = (number: number, kind: 'start' | 'finish', at = AT): Action => ({
+  id: id(number),
+  runId: RUN,
+  kind,
+  at,
+  odometer: 1000,
+});
+const step = (number: number, change: Partial<StepAction> = {}): StepAction => ({
+  id: id(number),
+  runId: RUN,
+  tripId: TRIP,
+  kind: 'step',
+  at: AT,
+  from: 'ASSIGNED',
+  to: 'EN_ROUTE',
+  noShowReasonId: null,
+  note: null,
+  calledAt: null,
+  location: null,
+  signature: null,
+  ...change,
+});
+
+describe('work without internet', () => {
+  it('shows the steps that wait to be sent', () => {
+    const [run] = withActions(work, [
+      shift(10, 'start'),
+      step(11),
+      step(12, { from: 'EN_ROUTE', to: 'ARRIVED', at: AT + 60_000 }),
+    ]).runs;
+    expect(run?.shift).toMatchObject({ endedAt: null, startOdometer: 1000 });
+    expect(run?.trips.map(({ status }) => status)).toEqual(['ARRIVED', 'ASSIGNED']);
+    expect(run?.trips[0]?.arrivedAt).toBe('2027-01-20T17:01:00.000Z');
+    expect(work.runs[0]?.shift).toBeNull();
+  });
+
+  it('does not repeat a step that the server has already', () => {
+    const known = withActions(work, [step(11)]);
+    expect(withActions(known, [step(11)])).toEqual(known);
+  });
+
+  it('measures the age when the request is sent, and the API accepts it', () => {
+    const late = step(11, { to: 'NO_SHOW', noShowReasonId: id(9), calledAt: AT + 30_000 });
+    const { path, body } = toRequest(late, AT + 90_000);
+    expect(path).toBe(`driver/trips/${TRIP}/step`);
+    expect(driverStepSchema.parse(body)).toMatchObject({
+      requestId: late.id,
+      secondsAgo: 90,
+      calledSecondsAgo: 60,
+    });
+    const start = toRequest(shift(10, 'start'), AT - 5000);
+    // The clock of the phone was set back.
+    expect(shiftStepSchema.parse(start.body)).toEqual({ secondsAgo: 0, odometer: 1000 });
+  });
+
+  it('gives up the later steps of the same trip, and nothing else', () => {
+    const actions = [
+      step(11),
+      step(12, { from: 'EN_ROUTE', to: 'ARRIVED' }),
+      step(13, { tripId: id(3) }),
+      shift(14, 'finish'),
+    ];
+    const result = refuse(actions, step(11), 'changed_meanwhile');
+    expect(result.waiting.map((action) => action.id)).toEqual([id(13), id(14)]);
+    expect(result.refusals.map(({ action, code }) => [action.id, code])).toEqual([
+      [id(11), 'changed_meanwhile'],
+      [id(12), 'changed_meanwhile'],
+    ]);
+    expect(refuse(actions, shift(10, 'start'), 'not_found').waiting).toEqual([]);
+  });
+});

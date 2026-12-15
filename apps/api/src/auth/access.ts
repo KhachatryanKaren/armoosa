@@ -18,10 +18,15 @@ export const ANY_OFFICE_ROLE = 'office';
 /** Open to everybody in the company except drivers. The route checks each part itself. */
 export const RequiresOffice = () => SetMetadata(REQUIRED, ANY_OFFICE_ROLE);
 
+export const DRIVER_APP = 'driver-app';
+/** Only for people with the role DRIVER who are connected to a driver record. */
+export const RequiresDriver = () => SetMetadata(REQUIRED, DRIVER_APP);
+
 /** The signed-in person inside one company, already checked by the access guard. */
 export interface Member extends AccessHolder, AuditActor {
   readonly membershipId: string;
   readonly userId: string;
+  readonly driverId: string | null;
   /** One transaction limited to this company. */
   readonly run: <T>(work: (tx: Transaction) => Promise<T>) => Promise<T>;
 }
@@ -40,6 +45,14 @@ function required<T>(value: T | undefined, name: string): T {
 
 export const CurrentClaims = createParamDecorator((_: unknown, context: ExecutionContext) =>
   required(context.switchToHttp().getRequest<CheckedRequest>().claims, 'CurrentClaims'),
+);
+
+/** The driver record of the signed-in person. Use with `RequiresDriver`. */
+export const CurrentDriver = createParamDecorator((_: unknown, context: ExecutionContext) =>
+  required(
+    context.switchToHttp().getRequest<CheckedRequest>().member?.driverId ?? undefined,
+    'CurrentDriver',
+  ),
 );
 
 export const CurrentMember = createParamDecorator((_: unknown, context: ExecutionContext) =>

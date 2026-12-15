@@ -18,3 +18,7 @@ next-env.d.ts
 # Logs and system files
 *.log
 .DS_Store
+
+# Expo
+.expo/
+expo-env.d.ts

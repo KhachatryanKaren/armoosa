@@ -37,12 +37,14 @@ import {
   type AuthorizationProblem,
   type RealTimes,
   type RunWarning,
+  type Signer,
   type TripStatus,
 } from '@armoosa/domain';
 import { Injectable } from '@nestjs/common';
 import { AuditService, changedValues } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
 import { conflict, forbidden, invalid, notFound } from '../common/app-error.js';
+import { decrypt } from '../common/encryption.js';
 import { refuseInvoiced } from '../invoices/locked-trips.js';
 import { toProblem } from '../problems/problem.service.js';
 import {
@@ -51,10 +53,12 @@ import {
   doneChange,
   hideNotes,
   isoOf,
+  momentOf,
   personName,
   plannedTimes,
   RUN_INCLUDE,
   searchFilter,
+  signaturePlace,
   toDetailsData,
   toDoneValues,
   toPlannedTrip,
@@ -79,7 +83,7 @@ const changedMeanwhile = () =>
   conflict('changed_meanwhile', 'Another person has just changed this trip');
 
 /** The people and the vehicle that a finished trip keeps. */
-const crewOfRun = ({ run }: TripRow) =>
+export const crewOfRun = ({ run }: TripRow) =>
   run === null ? {} : { driverId: run.driverId, vehicleId: run.vehicleId };
 
 @Injectable()
@@ -127,6 +131,7 @@ export class TripService {
           run: { include: { driver: { include: { dispatchers: true } } } },
           stops: { orderBy: { position: 'asc' }, include: { facility: true } },
           events: { orderBy: { id: 'asc' } },
+          signatures: { orderBy: { id: 'asc' } },
         },
       });
       if (row === null) {
@@ -165,13 +170,20 @@ export class TripService {
         },
         driverDispatcherIds: row.run?.driver?.dispatchers.map(({ userId }) => userId) ?? [],
         canCorrect: allowFinishedTripCorrection && can(member, 'tripCorrections:edit'),
-        events: row.events.map(({ id: eventId, createdAt, ...event }) => ({
+        signatures: row.signatures.map(({ signer, name, drawing, signedAt }) => ({
+          signer: signer as Signer,
+          name,
+          drawing: decrypt(drawing, signaturePlace(companyId)),
+          signedAt: signedAt.toISOString(),
+        })),
+        events: row.events.map(({ id: eventId, latitude, longitude, ...event }) => ({
           id: eventId,
           fromStatus: event.fromStatus,
           toStatus: event.toStatus,
           actorName: event.actorName,
           note: event.note,
-          createdAt: createdAt.toISOString(),
+          at: momentOf(event).toISOString(),
+          location: latitude === null || longitude === null ? null : { latitude, longitude },
         })),
       };
     });

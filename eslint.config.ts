@@ -10,6 +10,7 @@ export default defineConfig([
     '**/dist/**',
     '**/.next/**',
     '**/.turbo/**',
+    '**/.expo/**',
     '**/coverage/**',
     'packages/database/src/generated/**',
     '**/next-env.d.ts',

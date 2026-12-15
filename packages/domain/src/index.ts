@@ -8,3 +8,4 @@ export * from './schedules.js';
 export * from './states.js';
 export * from './time.js';
 export * from './trips.js';
+export * from './driver.js';

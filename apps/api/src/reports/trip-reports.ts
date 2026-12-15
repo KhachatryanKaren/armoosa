@@ -1,7 +1,7 @@
 import type { Report } from '@armoosa/contracts';
 import type { Prisma } from '@armoosa/database';
 import { FINISHED_STATUSES, waitedMinutes } from '@armoosa/domain';
-import { isoOf, personName, vehicleName } from '../trips/trip-data.js';
+import { isoOf, momentOf, personName, vehicleName } from '../trips/trip-data.js';
 import { figuresOf, readAdjustments } from './adjustments.js';
 import {
   countedCharge,
@@ -145,6 +145,8 @@ export async function notPerformedReport(context: ReportContext): Promise<Report
   // The same status twice is a change of the driver and not an arrival.
   const arrivalOf = ({ events }: Row) =>
     events.find(({ fromStatus, toStatus }) => toStatus === 'ARRIVED' && fromStatus !== 'ARRIVED');
+  const timeOf = (event: Row['events'][number] | undefined) =>
+    event === undefined ? null : momentOf(event);
   const endOf = ({ events, status }: Row) => events.find(({ toStatus }) => toStatus === status);
 
   const columns: Column<Row>[] = [
@@ -163,7 +165,7 @@ export async function notPerformedReport(context: ReportContext): Promise<Report
     {
       name: 'arrivedAt',
       type: 'moment',
-      value: (row) => isoOf(arrivalOf(row)?.createdAt ?? null),
+      value: (row) => isoOf(timeOf(arrivalOf(row))),
     },
     { name: 'arrivalBy', type: 'text', value: (row) => arrivalOf(row)?.actorName ?? null },
     {
@@ -173,7 +175,7 @@ export async function notPerformedReport(context: ReportContext): Promise<Report
         const left = row.events.find(
           ({ fromStatus, toStatus }) => fromStatus === 'ARRIVED' && toStatus === 'NO_SHOW',
         );
-        return waitedMinutes(arrivalOf(row)?.createdAt ?? null, null, left?.createdAt ?? null);
+        return waitedMinutes(timeOf(arrivalOf(row)), null, timeOf(left));
       },
     },
     { name: 'markedBy', type: 'text', value: (row) => endOf(row)?.actorName ?? null },

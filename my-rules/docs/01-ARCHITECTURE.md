@@ -8,7 +8,7 @@
 ```text
 Office web (Next.js) ----\
                           >--- API (NestJS) --- PostgreSQL (Neon)
-Driver app (Expo, later) -/         |
+Driver app (Expo) -------/         |
                                     +--- Worker + Redis (later)
                                     +--- File storage (later)
 ```
@@ -26,7 +26,7 @@ Style: modular monolith. One API with a separate module per business area. This 
 | `packages/database` | Ready | Prisma schema, migrations, client, in-memory database for tests |
 | `packages/domain` | Ready | Pure rules without a database: permissions, trip steps, assignment checks, timezones |
 | `apps/worker` | When the first background job is needed | Alerts, recurring trips, PDFs |
-| `apps/mobile` | Phase 4 | Driver app |
+| `apps/mobile` | Built, not tried on a phone | Driver app (Expo). Three screens, no routing library |
 
 Apps depend on packages, never the other way round.
 
@@ -36,6 +36,16 @@ Apps depend on packages, never the other way round.
 - The browser calls `/api/v1/...` on the web app's own address, and Next.js forwards it to the API. Login cookies therefore stay on one site.
 - `apps/web/src/lib/api-client.ts` checks every answer against a schema from `packages/contracts`, and renews an expired login once before it gives up.
 - Forms and the API use the same schemas. Every error has the shape `{ error: { code, message, fields? } }`, and the web app translates the codes.
+
+## How the driver app works
+
+- It uses the same login. `POST /v1/auth/app/login` gives the tokens in the answer, and the app sends them in the `Authorization` header. The refresh token is in the Keychain or Keystore.
+- All its routes are under `/v1/companies/:id/driver` and need the role Driver with a connected driver record. A driver sees only their own runs.
+- Every action is first saved on the phone and then sent in order. An action is removed only after the server has answered. `requestId` makes a repeated step harmless.
+- The phone sends how many seconds ago a step happened, so a wrong clock does not matter. The API saves it as `happenedAt` of the trip event.
+- A step that the server refuses stays visible for the driver until they confirm it.
+- The plan and the waiting steps are encrypted with a key from the Keychain or Keystore, because they contain patient data.
+- `pnpm run dev:mobile` starts it. In development it finds the API on the same computer. A build for phones needs `DRIVER_API_URL` from the build service.
 
 ## Database connection
 

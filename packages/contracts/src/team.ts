@@ -2,6 +2,7 @@ import { ROLES } from '@armoosa/domain';
 import { z } from 'zod';
 import { emailSchema, idSchema, textSchema } from './common.js';
 import { permissionSchema } from './permissions.js';
+import { optionalReference } from './records/fields.js';
 
 /** Owners are added only by the platform, never from the team page. */
 const grantableRoleSchema = z.enum(['ADMIN', 'EMPLOYEE', 'DRIVER']);
@@ -9,6 +10,8 @@ const grantableRoleSchema = z.enum(['ADMIN', 'EMPLOYEE', 'DRIVER']);
 export const accessSchema = z.object({
   role: grantableRoleSchema,
   permissions: z.array(permissionSchema),
+  /** The driver record of this person. Ignored for other roles. */
+  driverId: optionalReference,
 });
 export type AccessInput = z.infer<typeof accessSchema>;
 
@@ -26,6 +29,8 @@ const personSchema = z.object({
   lastName: z.string(),
   role: z.enum(ROLES),
   permissions: z.array(permissionSchema),
+  driverId: idSchema.nullable(),
+  driverName: z.string().nullable(),
 });
 
 export const teamMemberSchema = personSchema.extend({ userId: idSchema });

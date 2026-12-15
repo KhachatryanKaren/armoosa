@@ -121,6 +121,9 @@ model Company {
   invoiceCounters InvoiceCounter[]
   payments        Payment[]
 
+  driverShifts   DriverShift[]
+  tripSignatures TripSignature[]
+
   @@map("company")
 }
 
@@ -156,16 +159,20 @@ model Membership {
   userId      String   @map("user_id") @db.Uuid
   role        Role
   permissions String[] @default([])
+  /// The driver record of this person. Only for the role DRIVER.
+  driverId    String?  @map("driver_id") @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  driver  Driver? @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
 
   driverDispatchers DriverDispatcher[]
   tripDispatchers   TripDispatcher[]
 
   @@unique([companyId, userId])
+  @@unique([companyId, driverId])
   @@index([userId])
   @@map("membership")
 }
@@ -178,6 +185,7 @@ model Invitation {
   lastName    String    @map("last_name")
   role        Role
   permissions String[]  @default([])
+  driverId    String?   @map("driver_id") @db.Uuid
   tokenHash   String    @unique @map("token_hash")
   invitedById String?   @map("invited_by_id") @db.Uuid
   expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
@@ -186,8 +194,10 @@ model Invitation {
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  driver  Driver? @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([companyId, createdAt(sort: Desc)])
+  @@index([companyId, driverId])
   @@map("invitation")
 }
 
@@ -383,6 +393,8 @@ model Vehicle {
   runs         Run[]
   trips        Trip[]
 
+  shifts DriverShift[]
+
   @@unique([companyId, id])
   @@unique([companyId, fleetNumber])
   @@unique([companyId, plate])
@@ -445,6 +457,10 @@ model Driver {
   trips        Trip[]
 
   dispatchers DriverDispatcher[]
+
+  membership  Membership?
+  invitations Invitation[]
+  shifts      DriverShift[]
 
   @@unique([companyId, id])
   @@unique([companyId, employeeNumber])
@@ -763,6 +779,7 @@ model Run {
   trips       Trip[]
   incidents   Incident[]
   adjustments ReportAdjustment[]
+  shifts      DriverShift[]
 
   @@unique([companyId, id])
   @@unique([companyId, id, serviceDate])
@@ -848,6 +865,7 @@ model Trip {
   charge          TripCharge?
   approvals       NoShowApproval[]
   adjustments     ReportAdjustment[]
+  signatures      TripSignature[]
 
   @@unique([companyId, id])
   @@unique([companyId, number])
@@ -919,11 +937,22 @@ model TripEvent {
   actorId    String?     @map("actor_id") @db.Uuid
   actorName  String      @map("actor_name")
   note       String?
+  /// When it really happened. Empty if it was saved at that moment.
+  happenedAt DateTime?   @map("happened_at") @db.Timestamptz(3)
+  /// Chosen by the driver app, so a step that is sent twice is saved once.
+  requestId  String?     @map("request_id") @db.Uuid
+  latitude   Float?
+  longitude  Float?
+  /// When the driver tried to call the passenger before a no-show.
+  calledAt   DateTime?   @map("called_at") @db.Timestamptz(3)
+  /// In meters.
+  accuracy   Float?
   createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
   trip    Trip    @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
 
+  @@unique([companyId, requestId])
   @@index([companyId, tripId])
   @@map("trip_event")
 }
@@ -1256,4 +1285,51 @@ model StandingOrderDay {
 
   @@id([companyId, standingOrderId, day])
   @@map("standing_order_day")
+}
+
+/// The working time of a driver on one run.
+model DriverShift {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  companyId     String    @map("company_id") @db.Uuid
+  driverId      String    @map("driver_id") @db.Uuid
+  runId         String    @map("run_id") @db.Uuid
+  vehicleId     String    @map("vehicle_id") @db.Uuid
+  startedAt     DateTime  @map("started_at") @db.Timestamptz(3)
+  endedAt       DateTime? @map("ended_at") @db.Timestamptz(3)
+  startOdometer Int?      @map("start_odometer")
+  endOdometer   Int?      @map("end_odometer")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  driver  Driver  @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  run     Run     @relation(fields: [companyId, runId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle Vehicle @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, runId, driverId])
+  @@index([companyId, driverId])
+  @@index([companyId, vehicleId])
+  @@map("driver_shift")
+}
+
+/// Who confirmed the end of a trip. Append-only.
+model TripSignature {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  tripId    String   @map("trip_id") @db.Uuid
+  signer    String
+  name      String
+  /// The drawn lines as an SVG path, encrypted.
+  drawing   String
+  signedAt  DateTime @map("signed_at") @db.Timestamptz(3)
+  actorId   String   @map("actor_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  trip    Trip    @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, tripId])
+  @@map("trip_signature")
 }

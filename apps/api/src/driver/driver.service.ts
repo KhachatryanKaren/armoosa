@@ -1,0 +1,354 @@
+import type {
+  DriverRun,
+  DriverStepInput,
+  DriverTrip,
+  DriverWork,
+  ShiftStepInput,
+} from '@armoosa/contracts';
+import {
+  isReferenceViolation,
+  isUniqueViolation,
+  type Prisma,
+  type Transaction,
+} from '@armoosa/database';
+import { driverSteps, OPEN_DRIVER_STATUSES, toLocal } from '@armoosa/domain';
+import { Injectable } from '@nestjs/common';
+import { AuditService } from '../audit/audit.service.js';
+import type { Member } from '../auth/access.js';
+import { conflict, invalid, notFound } from '../common/app-error.js';
+import { encrypt } from '../common/encryption.js';
+import {
+  isoOf,
+  momentOf,
+  notesOf,
+  personName,
+  signaturePlace,
+  vehicleName,
+} from '../trips/trip-data.js';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Today and the next days, so a driver can see the plan before the shift. */
+const DAYS_AHEAD = 6;
+
+const placeOf = (label: string | null, address: string) => ({ label, address });
+const dayOf = (date: Date) => date.toISOString().slice(0, 10);
+const ago = (seconds: number) => new Date(Date.now() - seconds * 1000);
+
+const workInclude = (driverId: string) =>
+  ({
+    vehicle: true,
+    shifts: { where: { driverId } },
+    trips: {
+      include: {
+        member: true,
+        levelOfService: true,
+        stops: { orderBy: { position: 'asc' } },
+        events: { where: { toStatus: 'ARRIVED' }, orderBy: { id: 'desc' } },
+      },
+      orderBy: [{ pickupAt: 'asc' }, { number: 'asc' }],
+    },
+  }) as const satisfies Prisma.RunInclude;
+type WorkRow = Prisma.RunGetPayload<{ include: ReturnType<typeof workInclude> }>;
+
+@Injectable()
+export class DriverService {
+  constructor(private readonly audit: AuditService) {}
+
+  /** The runs of the driver: an open shift, today and the next days. */
+  work({ companyId, run }: Member, driverId: string): Promise<DriverWork> {
+    return run(async (tx) => {
+      const { timezone, noShowWaitMinutes } = await this.settings(tx, companyId);
+      const today = toLocal(new Date(), timezone).day;
+      const noShowReasons = await tx.noShowReason.findMany({
+        where: { companyId, status: 'ACTIVE' },
+        select: { id: true, label: true },
+        orderBy: { sortOrder: 'asc' },
+      });
+      const runs = await tx.run.findMany({
+        where: {
+          companyId,
+          driverId,
+          OR: [
+            {
+              status: { not: 'CANCELLED' },
+              serviceDate: {
+                gte: new Date(today),
+                lte: new Date(Date.parse(today) + DAYS_AHEAD * DAY_MS),
+              },
+            },
+            // A night shift that started yesterday.
+            { shifts: { some: { driverId, endedAt: null } } },
+          ],
+        },
+        include: workInclude(driverId),
+        orderBy: [{ serviceDate: 'asc' }, { startTime: 'asc' }],
+      });
+      return { today, timezone, noShowWaitMinutes, noShowReasons, runs: runs.map(toDriverRun) };
+    });
+  }
+
+  /** Doing it again changes nothing, because the app repeats what got no answer. */
+  startShift(
+    member: Member,
+    driverId: string,
+    runId: string,
+    input: ShiftStepInput,
+  ): Promise<void> {
+    const { companyId } = member;
+    const startedAt = ago(input.secondsAgo);
+    return this.saving(() =>
+      member.run(async (tx) => {
+        const run = await this.lockRun(tx, companyId, driverId, runId);
+        if (run.shifts.length > 0) {
+          return;
+        }
+        if (run.status !== 'PLANNED' && run.status !== 'ACTIVE') {
+          throw conflict('run_closed', 'The run is finished or cancelled');
+        }
+        const { timezone } = await this.settings(tx, companyId);
+        // Until the end of the next day, for night runs and drivers who start late.
+        const day = Date.parse(toLocal(startedAt, timezone).day);
+        if (![0, DAY_MS].includes(day - run.serviceDate.getTime())) {
+          throw conflict('run_other_day', 'The run is not today');
+        }
+        if (run.vehicleId === null) {
+          throw conflict('run_without_vehicle', 'The run has no vehicle');
+        }
+        // Shifts of runs that the office finished, cancelled or gave to another driver.
+        await tx.driverShift.updateMany({
+          where: {
+            companyId,
+            driverId,
+            endedAt: null,
+            run: {
+              OR: [
+                { driverId: null },
+                { driverId: { not: driverId } },
+                { status: { in: ['FINISHED', 'CANCELLED'] } },
+              ],
+            },
+          },
+          data: { endedAt: new Date() },
+        });
+        const shift = await tx.driverShift.create({
+          data: {
+            companyId,
+            driverId,
+            runId,
+            vehicleId: run.vehicleId,
+            startedAt,
+            startOdometer: input.odometer,
+          },
+        });
+        await tx.run.update({ where: { id: runId, companyId }, data: { status: 'ACTIVE' } });
+        await this.audit.record(tx, member, {
+          action: 'CREATE',
+          entityType: 'driver_shift',
+          entityId: shift.id,
+          after: { runId, vehicleId: run.vehicleId, startOdometer: input.odometer },
+        });
+      }),
+    );
+  }
+
+  finishShift(
+    member: Member,
+    driverId: string,
+    runId: string,
+    input: ShiftStepInput,
+  ): Promise<void> {
+    const { companyId } = member;
+    const { odometer } = input;
+    return member.run(async (tx) => {
+      const run = await this.lockRun(tx, companyId, driverId, runId);
+      const [shift] = run.shifts;
+      if (shift === undefined) {
+        throw conflict('shift_not_started', 'Start the shift first');
+      }
+      if (shift.endedAt !== null) {
+        return;
+      }
+      const open = await tx.trip.count({
+        where: { companyId, runId, status: { in: [...OPEN_DRIVER_STATUSES] } },
+      });
+      if (open > 0) {
+        throw conflict('trips_open', 'Some trips of the run are not finished');
+      }
+      if (odometer !== null && shift.startOdometer !== null && odometer < shift.startOdometer) {
+        throw invalid({ odometer: 'odometer_too_low' });
+      }
+      const asked = ago(input.secondsAgo);
+      const endedAt = asked < shift.startedAt ? shift.startedAt : asked;
+      await tx.driverShift.update({
+        where: { id: shift.id, companyId },
+        data: { endedAt, endOdometer: odometer },
+      });
+      await tx.run.update({ where: { id: runId, companyId }, data: { status: 'FINISHED' } });
+      await this.audit.record(tx, member, {
+        action: 'UPDATE',
+        entityType: 'driver_shift',
+        entityId: shift.id,
+        after: { runId, endOdometer: odometer },
+      });
+    });
+  }
+
+  step(member: Member, driverId: string, tripId: string, input: DriverStepInput): Promise<void> {
+    const { companyId } = member;
+    const { requestId, from, to, location, signature } = input;
+    return this.saving(() =>
+      member.run(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "trip" WHERE id = ${tripId}::uuid FOR UPDATE`;
+        const trip = await tx.trip.findFirst({
+          where: { id: tripId, companyId, run: { driverId } },
+          include: {
+            run: { include: { shifts: { where: { driverId } } } },
+            events: { orderBy: { id: 'desc' } },
+          },
+        });
+        if (trip?.run == null) {
+          throw notFound();
+        }
+        if (trip.events.some((event) => event.requestId === requestId)) {
+          return;
+        }
+        const [shift] = trip.run.shifts;
+        if (shift === undefined || shift.endedAt !== null) {
+          throw conflict('shift_not_started', 'Start the shift first');
+        }
+        if (trip.status !== from) {
+          throw conflict('changed_meanwhile', 'Another person has just changed this trip');
+        }
+        if (!driverSteps(from).includes(to)) {
+          throw conflict('step_not_allowed', `A driver cannot change ${from} to ${to}`);
+        }
+
+        const happenedAt = this.stepTime(ago(input.secondsAgo), [
+          shift.startedAt,
+          ...trip.events.filter((event) => event.happenedAt).map(momentOf),
+        ]);
+        const ends = to === 'COMPLETED' || to === 'NO_SHOW';
+        await tx.trip.update({
+          where: { id: tripId, companyId },
+          data: {
+            status: to,
+            ...(to === 'NO_SHOW' && { noShowReasonId: input.noShowReasonId }),
+            ...(to === 'ON_BOARD' && { pickedUpAt: happenedAt }),
+            ...(to === 'COMPLETED' && { droppedOffAt: happenedAt }),
+            ...(ends && { driverId, vehicleId: trip.run.vehicleId }),
+          },
+        });
+        await tx.tripEvent.create({
+          data: {
+            companyId,
+            tripId,
+            fromStatus: from,
+            toStatus: to,
+            actorId: member.userId,
+            actorName: member.actorName,
+            note: input.note,
+            happenedAt,
+            calledAt: input.calledSecondsAgo === null ? null : ago(input.calledSecondsAgo),
+            requestId,
+            ...location,
+          },
+        });
+        if (signature !== null) {
+          await tx.tripSignature.create({
+            data: {
+              companyId,
+              tripId,
+              signer: signature.signer,
+              name: signature.name,
+              drawing: encrypt(signature.drawing, signaturePlace(companyId)),
+              signedAt: happenedAt,
+              actorId: member.userId,
+            },
+          });
+        }
+      }),
+    );
+  }
+
+  /** Steps that were measured by a phone always stay in their order. */
+  private stepTime(asked: Date, earlier: readonly Date[]): Date {
+    return new Date(Math.max(asked.getTime(), ...earlier.map((moment) => moment.getTime())));
+  }
+
+  private async lockRun(tx: Transaction, companyId: string, driverId: string, runId: string) {
+    await tx.$queryRaw`SELECT id FROM "run" WHERE id = ${runId}::uuid FOR UPDATE`;
+    const run = await tx.run.findFirst({
+      where: { id: runId, companyId, driverId },
+      include: { shifts: { where: { driverId } } },
+    });
+    if (run === null) {
+      throw notFound();
+    }
+    return run;
+  }
+
+  private settings(tx: Transaction, companyId: string) {
+    return tx.companySettings.findUniqueOrThrow({ where: { companyId } });
+  }
+
+  private async saving(save: () => Promise<void>): Promise<void> {
+    try {
+      await save();
+    } catch (error) {
+      // The database allows one open shift for each driver.
+      if (isUniqueViolation(error)) {
+        throw conflict('shift_open', 'Finish the other shift first');
+      }
+      if (isReferenceViolation(error)) {
+        throw invalid({ noShowReasonId: 'invalid_value' });
+      }
+      throw error;
+    }
+  }
+}
+
+function toDriverRun(row: WorkRow): DriverRun {
+  const [shift] = row.shifts;
+  return {
+    id: row.id,
+    name: row.name,
+    serviceDate: dayOf(row.serviceDate),
+    startTime: row.startTime,
+    endTime: row.endTime,
+    vehicleName: row.vehicle && vehicleName(row.vehicle),
+    notes: row.notes,
+    shift: shift
+      ? {
+          startedAt: shift.startedAt.toISOString(),
+          endedAt: isoOf(shift.endedAt),
+          startOdometer: shift.startOdometer,
+        }
+      : null,
+    trips: row.trips.map(toDriverTrip),
+  };
+}
+
+function toDriverTrip(row: WorkRow['trips'][number]): DriverTrip {
+  const { member } = row;
+  // The same status twice is a change of the driver and not an arrival.
+  const arrival = row.events.find(({ fromStatus }) => fromStatus !== 'ARRIVED');
+  return {
+    id: row.id,
+    number: row.number,
+    status: row.status,
+    passengerName: personName(member),
+    passengerPhone: member.mobile ?? member.phone,
+    passengerAlert: member.alert,
+    pickupAt: isoOf(row.pickupAt),
+    pickupUntil: isoOf(row.pickupUntil),
+    appointmentAt: isoOf(row.appointmentAt),
+    pickup: placeOf(row.pickupLabel, row.pickupAddress),
+    stops: row.stops.map(({ label, address }) => placeOf(label, address)),
+    dropoff: placeOf(row.dropoffLabel, row.dropoffAddress),
+    levelOfService: row.levelOfService.name,
+    escorts: row.escorts,
+    careAttendants: row.careAttendants,
+    notes: notesOf(row),
+    arrivedAt: arrival === undefined ? null : momentOf(arrival).toISOString(),
+  };
+}

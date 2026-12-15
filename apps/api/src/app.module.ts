@@ -5,7 +5,7 @@ import { LoggerModule } from 'nestjs-pino';
 import { AuditController } from './audit/audit.controller.js';
 import { AuditService } from './audit/audit.service.js';
 import { AccessGuard } from './auth/access.guard.js';
-import { AuthController } from './auth/auth.controller.js';
+import { AppAuthController, AuthController } from './auth/auth.controller.js';
 import { AuthService } from './auth/auth.service.js';
 import { ChargeController } from './charges/charge.controller.js';
 import { ChargeService } from './charges/charge.service.js';
@@ -13,6 +13,8 @@ import { loggerOptions } from './config/logger.js';
 import { DatabaseModule } from './database/database.module.js';
 import { DispatcherController } from './dispatchers/dispatcher.controller.js';
 import { DispatcherService } from './dispatchers/dispatcher.service.js';
+import { DriverController } from './driver/driver.controller.js';
+import { DriverService } from './driver/driver.service.js';
 import { HealthController } from './health/health.controller.js';
 import { InvoiceController } from './invoices/invoice.controller.js';
 import { InvoiceService } from './invoices/invoice.service.js';
@@ -43,6 +45,7 @@ import { TripService } from './trips/trip.service.js';
   controllers: [
     HealthController,
     AuthController,
+    AppAuthController,
     TeamController,
     SettingsController,
     AuditController,
@@ -54,6 +57,7 @@ import { TripService } from './trips/trip.service.js';
     ChargeController,
     InvoiceController,
     ReportController,
+    DriverController,
     ...recordControllers,
   ],
   providers: [
@@ -72,6 +76,7 @@ import { TripService } from './trips/trip.service.js';
     InvoiceService,
     ReportService,
     AdjustmentService,
+    DriverService,
   ],
 })
 export class AppModule {}

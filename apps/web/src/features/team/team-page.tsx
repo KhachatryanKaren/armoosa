@@ -19,6 +19,7 @@ import { Field, fieldAria, Input, Select } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
 import { Sheet } from '@/components/sheet';
 import { useCompany } from '@/features/auth/session';
+import { ReferencePicker } from '@/features/records/reference-picker';
 import { api } from '@/lib/api-client';
 import { useFormat } from '@/lib/format';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
@@ -95,7 +96,10 @@ export function TeamPage() {
                   <td data-label={t('role')}>{roles(member.role)}</td>
                   <td data-label={t('access')} className="text-muted">
                     {member.role === 'OWNER' && t('everything')}
-                    {member.role === 'DRIVER' && t('driverApp')}
+                    {member.role === 'DRIVER' &&
+                      (member.driverName === null
+                        ? t('noDriver')
+                        : t('driverApp', { name: member.driverName }))}
                     {(member.role === 'ADMIN' || member.role === 'EMPLOYEE') &&
                       t('rights', { count: member.permissions.length })}
                   </td>
@@ -174,6 +178,7 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
       firstName: member?.firstName ?? '',
       lastName: member?.lastName ?? '',
       role: member === null || member.role === 'OWNER' ? 'EMPLOYEE' : member.role,
+      driverId: member?.driverId ?? null,
       permissions: member?.permissions ?? PRESETS.dispatcher.filter(can),
     },
   });
@@ -183,8 +188,8 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
   const save = useMutation({
     mutationFn: async (input: InviteInput): Promise<string | null> => {
       if (member !== null) {
-        const { role: newRole, permissions } = input;
-        await api.send('PUT', `${url}/${member.id}`, { role: newRole, permissions });
+        const { role: newRole, permissions, driverId } = input;
+        await api.send('PUT', `${url}/${member.id}`, { role: newRole, permissions, driverId });
         return null;
       }
       const { token } = await api.submit(
@@ -256,7 +261,30 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
             </Field>
           </div>
           {role === 'DRIVER' ? (
-            <Notice>{t('driverText')}</Notice>
+            <>
+              <Notice>{t('driverText')}</Notice>
+              <Controller
+                name="driverId"
+                control={form.control}
+                render={({ field }) => (
+                  <Field
+                    id="driverId"
+                    label={t('driver')}
+                    hint={t('driverHint')}
+                    error={fieldError(errors.driverId?.message)}
+                  >
+                    <ReferencePicker
+                      kind="drivers"
+                      value={field.value ?? ''}
+                      savedName={member?.driverName ?? ''}
+                      required={false}
+                      onChange={(id) => field.onChange(id === '' ? null : id)}
+                      {...fieldAria('driverId', errors.driverId?.message, t('driverHint'))}
+                    />
+                  </Field>
+                )}
+              />
+            </>
           ) : (
             <Controller
               name="permissions"

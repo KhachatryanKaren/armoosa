@@ -142,7 +142,7 @@ Both use the S3 API, so the code has one storage module and only the settings di
 
 | # | Item | Decision | Status |
 |---|---|---|---|
-| 10.1 | Framework | React Native with Expo, TypeScript | ❓ |
+| 10.1 | Framework | React Native with Expo, TypeScript | ✅ |
 | 10.2 | Must have | Background GPS, offline trip steps, camera, signature, push | ✅ |
 
 ## 11. Services and hosting
