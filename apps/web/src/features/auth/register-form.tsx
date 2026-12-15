@@ -43,7 +43,7 @@ export function RegisterForm() {
     mutationFn: (input: RegisterInput) => api.send('POST', '/auth/register', input),
     onSuccess: () => {
       client.clear();
-      router.replace('/');
+      router.replace('/companies');
     },
     onError: showApiProblems,
   });

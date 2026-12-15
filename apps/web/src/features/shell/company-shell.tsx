@@ -65,7 +65,7 @@ export function CompanyShell({ slug, children }: CompanyShellProps) {
     const reason = context === null ? 'noCompany' : 'driver';
     return (
       <EmptyState title={t(`${reason}.title`)} text={t(`${reason}.text`)}>
-        <Link href="/" className="text-accent font-medium underline">
+        <Link href="/companies" className="text-accent font-medium underline">
           {t('toCompanies')}
         </Link>
       </EmptyState>

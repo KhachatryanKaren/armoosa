@@ -83,7 +83,7 @@ function InvitationForm({ token, preview }: InvitationFormProps) {
       api.send('POST', '/auth/invitations/accept', input),
     onSuccess: () => {
       client.clear();
-      router.replace('/');
+      router.replace('/companies');
     },
   });
 

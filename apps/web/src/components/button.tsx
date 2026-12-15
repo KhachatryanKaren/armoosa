@@ -15,6 +15,14 @@ interface ButtonProps extends ComponentProps<'button'> {
   readonly iconOnly?: boolean;
 }
 
+/** The look of a button, also for a link that leads to the next step. */
+export const buttonClasses = (variant: keyof typeof VARIANTS, size: string): string =>
+  classes(
+    'inline-flex items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap transition-colors disabled:opacity-55',
+    size,
+    VARIANTS[variant],
+  );
+
 export function Button({
   variant = 'secondary',
   busy = false,
@@ -30,9 +38,7 @@ export function Button({
       disabled={busy || disabled}
       aria-busy={busy || undefined}
       className={classes(
-        'inline-flex min-h-9 items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap transition-colors disabled:opacity-55',
-        iconOnly ? 'w-9 shrink-0' : 'px-3.5',
-        VARIANTS[variant],
+        buttonClasses(variant, iconOnly ? 'min-h-9 w-9 shrink-0' : 'min-h-9 px-3.5'),
         className,
       )}
       {...props}

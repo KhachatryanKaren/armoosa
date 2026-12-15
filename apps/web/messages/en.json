@@ -1112,5 +1112,106 @@
     "actionTaken": "What was done?",
     "cancel": "Cancel",
     "close": "Close"
+  },
+  "landing": {
+    "metaTitle": "{name}: dispatch software for medical transportation",
+    "metaText": "Plan trips, assign drivers and follow the whole day on one board. For non-emergency medical transportation companies.",
+    "text": "Plan trips, assign drivers and follow the whole day on one board. For companies that take passengers to dialysis, therapy and the doctor.",
+    "signIn": "Sign in",
+    "register": "Register your company",
+    "registerShort": "Register",
+    "menu": "Sections of this page",
+    "nav": {
+      "ride": "How it works",
+      "features": "What it does",
+      "privacy": "Privacy"
+    },
+    "boardAlt": "The dispatch board with trips that wait for a driver and three runs with their trips of the day",
+    "boardNote": "The dispatch board. The people and addresses are made up.",
+    "ride": {
+      "title": "One ride, from the booking to the way home",
+      "text": "An example with one passenger.",
+      "steps": {
+        "booked": {
+          "time": "Monday, 2:10 PM",
+          "title": "The trip is booked",
+          "text": "Maria needs a ride to dialysis in her wheelchair. Her address, service and payer are filled in from her record."
+        },
+        "assigned": {
+          "time": "Monday, 2:15 PM",
+          "title": "It gets a driver",
+          "text": "Van 1 has a lift and a free place, so the trip can go there. A van without a lift is refused."
+        },
+        "pickup": {
+          "time": "Tuesday, 7:30 AM",
+          "title": "Maria is picked up",
+          "text": "The dispatcher saves each step with one press. A trip that runs late is marked on the board."
+        },
+        "dropoff": {
+          "time": "Tuesday, 8:05 AM",
+          "title": "She is at the clinic",
+          "text": "The driver, the van and the real times stay with the trip, also when the plan changes later."
+        },
+        "back": {
+          "time": "Tuesday, 12:20 PM",
+          "title": "The clinic calls",
+          "text": "The way back was waiting on the board without a time. Now it gets one, and a driver."
+        }
+      }
+    },
+    "features": {
+      "title": "What you can do with it",
+      "groups": {
+        "plan": {
+          "title": "Plan ahead",
+          "items": {
+            "repeat": "Create trips for passengers who travel every week from one repeating plan.",
+            "back": "Add the way back together with the trip, at a fixed time or when the clinic calls.",
+            "stops": "Add up to five stops on the way."
+          }
+        },
+        "day": {
+          "title": "Run the day",
+          "items": {
+            "assign": "Drag a trip onto a run. Missing places, a missing lift or an inactive driver stop it.",
+            "change": "Change the driver or the vehicle during the day, with a reason.",
+            "problem": "Report a breakdown or a delay. It stays on the board until somebody writes what was done."
+          }
+        },
+        "records": {
+          "title": "Keep the records",
+          "items": {
+            "documents": "See which licenses, insurance and inspections end within 30 days.",
+            "authorizations": "See how many trips are left on an authorization.",
+            "correct": "Correct a finished trip with a reason. The old values stay in the history."
+          }
+        }
+      }
+    },
+    "privacy": {
+      "title": "Passenger details stay with your company",
+      "items": {
+        "apart": {
+          "title": "Separate companies",
+          "text": "Every company sees only its own records. The database checks this too, not only the pages."
+        },
+        "notes": {
+          "title": "Encrypted notes",
+          "text": "Trip and medical notes are encrypted before they are saved."
+        },
+        "rights": {
+          "title": "Rights for each person",
+          "text": "You choose what every employee can see and change."
+        },
+        "history": {
+          "title": "History of changes",
+          "text": "You see who changed what, and who opened a passenger record."
+        }
+      }
+    },
+    "start": {
+      "title": "Start with your own company",
+      "text": "One form creates it. You can invite your team afterwards."
+    }
   }
 }

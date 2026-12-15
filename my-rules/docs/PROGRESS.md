@@ -18,6 +18,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - Created runs can follow their changed schedule
 - Problem reports on runs
 - Correcting the real times, crew and other details of finished trips, marked as corrected
+- Public front page at `/` with links to sign in and register. The choice between companies moved to `/companies`
 - Next: trip charges with the saved rate. The miles are entered by hand until a maps provider is chosen
 
 ## Waiting for

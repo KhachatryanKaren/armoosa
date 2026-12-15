@@ -15,6 +15,7 @@ describe('company address', () => {
     expect(slugForAttempt('City Transport', 0)).toBe('city-transport');
     expect(slugForAttempt('City Transport', 1)).toMatch(/^city-transport-[0-9a-f]{6}$/);
     expect(slugForAttempt('Register', 0)).toMatch(/^register-[0-9a-f]{6}$/);
+    expect(slugForAttempt('Companies', 0)).toMatch(/^companies-[0-9a-f]{6}$/);
     expect(slugForAttempt('Արմուսա', 0)).toMatch(/^company-[0-9a-f]{6}$/);
   });
 });

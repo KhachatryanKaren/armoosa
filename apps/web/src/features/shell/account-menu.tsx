@@ -37,7 +37,7 @@ export function AccountMenu() {
         </Button>
         {severalCompanies && (
           <Link
-            href="/"
+            href="/companies"
             title={t('switch')}
             aria-label={t('switch')}
             className="border-line bg-surface hover:bg-canvas grid size-9 shrink-0 place-items-center rounded-md border transition-colors"

@@ -1,4 +1,5 @@
 import { getTranslations } from 'next-intl/server';
+import Link from 'next/link';
 import { RouteMark } from '@/components/route-mark';
 
 export default async function AuthLayout({ children }: LayoutProps<'/'>) {
@@ -6,10 +7,10 @@ export default async function AuthLayout({ children }: LayoutProps<'/'>) {
   return (
     <div className="grid min-h-dvh md:grid-cols-[minmax(16rem,2fr)_3fr]">
       <aside className="bg-accent-soft text-ink flex flex-col justify-between gap-10 p-6 md:p-10">
-        <p className="flex items-center gap-2.5 font-semibold">
+        <Link href="/" className="flex items-center gap-2.5 self-start font-semibold">
           <RouteMark className="text-accent size-6" />
           {t('title')}
-        </p>
+        </Link>
         <p className="hidden max-w-xs text-2xl leading-snug font-medium text-balance md:block">
           {t('promise')}
         </p>

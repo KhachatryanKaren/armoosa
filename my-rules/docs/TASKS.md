@@ -130,6 +130,13 @@ The items marked done were tested with an in-memory database. They start working
 - [ ] News
 - [ ] Speed monitoring
 
+## 9. Public site
+
+- [x] Front page with real pictures of the dispatch board, links to sign in and register
+- [ ] Name, logo, contact details and prices
+- [ ] Terms and privacy policy (needs a lawyer)
+- [ ] Before launch: the front page on the main domain and the product on `app.` of the same domain
+
 ## Decisions needed
 
 | Question | Blocks |
@@ -140,4 +147,4 @@ The items marked done were tested with an in-memory database. They start working
 | Email provider | Invitations, password reset |
 | Cloudflare R2 keys, and a signed BAA for patient files | Uploads |
 | Driver app with React Native: yes or no | Phase 4 |
-| Product name and logo | Final design |
+| Product name, logo and domain | Final design, front page, launch |

@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useEffect } from 'react';
 import { Button } from '@/components/button';
 import { Notice } from '@/components/feedback';
 import { Field, fieldAria, Input } from '@/components/field';
@@ -12,6 +13,7 @@ import { api } from '@/lib/api-client';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { useZodForm } from '@/lib/use-zod-form';
 import { AuthCard } from './auth-card';
+import { useSession } from './session';
 
 export function LoginForm() {
   const t = useTranslations('login');
@@ -23,11 +25,19 @@ export function LoginForm() {
     schema: loginSchema,
     defaultValues: { email: '', password: '' },
   });
+  // The front page leads everybody here, also people who are signed in already.
+  const signedIn = useSession().data !== undefined;
+  useEffect(() => {
+    if (signedIn) {
+      router.replace('/companies');
+    }
+  }, [signedIn, router]);
+
   const login = useMutation({
     mutationFn: (input: LoginInput) => api.send('POST', '/auth/login', input),
     onSuccess: () => {
       client.clear();
-      router.replace('/');
+      router.replace('/companies');
     },
   });
 
