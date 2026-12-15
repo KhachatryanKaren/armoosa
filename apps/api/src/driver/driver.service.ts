@@ -4,6 +4,7 @@ import type {
   DriverTrip,
   DriverWork,
   InspectVehicleInput,
+  SavePositionsInput,
   ShiftStepInput,
 } from '@armoosa/contracts';
 import {
@@ -14,6 +15,7 @@ import {
 } from '@armoosa/database';
 import {
   driverSteps,
+  isDuringShift,
   OPEN_DRIVER_STATUSES,
   PROBLEM_SEVERITY,
   toLocal,
@@ -256,6 +258,35 @@ export class DriverService {
           after: { happenedOn, ...problem },
         });
       }
+    });
+  }
+
+  /**
+   * Looks only for the shift and not for the run, because the office can give the run to
+   * another driver while the phone has no internet.
+   */
+  savePositions(
+    { companyId, run }: Member,
+    driverId: string,
+    runId: string,
+    { positions }: SavePositionsInput,
+  ): Promise<void> {
+    return run(async (tx) => {
+      const shift = await tx.driverShift.findFirst({ where: { companyId, driverId, runId } });
+      if (shift === null) {
+        throw conflict('shift_not_started', 'Start the shift first');
+      }
+      await tx.driverPosition.createMany({
+        data: positions
+          .map(({ secondsAgo, ...position }) => ({
+            ...position,
+            companyId,
+            shiftId: shift.id,
+            recordedAt: ago(secondsAgo),
+          }))
+          .filter(({ recordedAt }) => isDuringShift(recordedAt, shift)),
+        skipDuplicates: true,
+      });
     });
   }
 

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AESEncryptionKey, aesDecryptAsync, aesEncryptAsync, AESSealedData } from 'expo-crypto';
 import type { z } from 'zod';
+import { storageName, type Account } from './account';
 import { deleteSecret, readSecret, saveSecret } from './secrets';
 
 const KEY = 'data-key';
@@ -41,9 +42,16 @@ export async function load<T>(name: string, schema: z.ZodType<T>): Promise<T | n
 
 export const forget = (name: string): Promise<void> => AsyncStorage.removeItem(name);
 
-/** Without the key, whatever is left on the phone cannot be read any more. */
-export async function forgetEverything(): Promise<void> {
-  loadedKey = null;
-  await AsyncStorage.clear();
-  await deleteSecret(KEY);
+/**
+ * Deletes what is saved for this driver. The key goes too, so nothing can be read any more,
+ * unless steps of another driver still wait on this phone.
+ */
+export async function forgetAccount(account: Account): Promise<void> {
+  const own = storageName(account, '');
+  const names = await AsyncStorage.getAllKeys();
+  await AsyncStorage.multiRemove(names.filter((name) => name.startsWith(own)));
+  if (names.every((name) => name.startsWith(own))) {
+    loadedKey = null;
+    await deleteSecret(KEY);
+  }
 }

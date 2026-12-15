@@ -47,6 +47,7 @@ import { conflict, forbidden, invalid, notFound } from '../common/app-error.js';
 import { decrypt } from '../common/encryption.js';
 import { refuseInvoiced } from '../invoices/locked-trips.js';
 import { toProblem } from '../problems/problem.service.js';
+import { lastPositions, minutesSince, toPosition } from './last-positions.js';
 import {
   crewOf,
   DONE_INCLUDE,
@@ -633,6 +634,7 @@ export class TripService {
           ...RUN_INCLUDE,
           driver: { include: { dispatchers: true } },
           incidents: { where: { status: 'OPEN' }, orderBy: { id: 'asc' } },
+          shifts: { where: { endedAt: null } },
         },
         orderBy: [{ startTime: 'asc' }, { name: 'asc' }],
         take: BOARD_LIMIT,
@@ -643,6 +645,14 @@ export class TripService {
         orderBy: BY_TIME,
         take: BOARD_LIMIT,
       });
+      const shiftOf = (run: (typeof runs)[number]) =>
+        run.shifts.find(({ driverId }) => driverId === run.driverId);
+      const positions = await lastPositions(
+        tx,
+        companyId,
+        runs.map((run) => shiftOf(run)?.id).filter((id) => id !== undefined),
+      );
+      const now = Date.now();
 
       return {
         onTimeToleranceMinutes: rules.onTimeToleranceMinutes,
@@ -650,6 +660,7 @@ export class TripService {
         willCalls: trips.filter(({ status }) => status === 'WILL_CALL').map(toTrip),
         runs: runs.map((run) => {
           const own = trips.filter(({ runId, status }) => runId === run.id && !isCancelled(status));
+          const shift = shiftOf(run);
           return {
             id: run.id,
             name: run.name,
@@ -666,6 +677,12 @@ export class TripService {
             warnings: this.warnings(run, own, rules),
             problems: run.incidents.map(toProblem).sort(bySeverity),
             trips: own.map(toTrip),
+            shift: shift
+              ? {
+                  startedMinutesAgo: minutesSince(shift.startedAt, now),
+                  position: toPosition(positions.get(shift.id), now),
+                }
+              : null,
           };
         }),
       };

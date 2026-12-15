@@ -53,7 +53,16 @@ export const texts = {
     otherShift: 'Finish your other shift first.',
     noVehicleStart: 'Ask the office to choose a vehicle for this run.',
     whyLocation:
-      'The app asks for your location. It is saved only when you press a step, as proof that you were there.',
+      'From the start to the end of your shift the app saves where you are, also when the phone is locked. The office sees it. Nothing is saved after you finish the shift.',
+  },
+  recording: {
+    notification: 'You are on shift',
+    notificationText: 'Your location is saved until you finish the shift.',
+    on: 'Your location is saved during this shift.',
+    openOnly: 'Your location is saved only while this app is open on the screen.',
+    refused:
+      'The app may not use your location. The office cannot see where you are, and a no-show may have no proof.',
+    settings: 'Open settings',
   },
   inspection: {
     title: { BEFORE: 'Check before the shift', AFTER: 'Check after the shift' } satisfies Record<

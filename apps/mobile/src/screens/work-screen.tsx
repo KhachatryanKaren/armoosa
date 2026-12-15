@@ -2,14 +2,15 @@ import type { DriverRun, DriverTrip } from '@armoosa/contracts';
 import type { InspectionPhase } from '@armoosa/domain';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Platform, ScrollView, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Linking, Platform, ScrollView, View } from 'react-native';
 import type { Account } from '../lib/account';
 import { formatDay, formatTime } from '../lib/format';
-import { askForLocation } from '../lib/location';
 import { useColors } from '../theme';
 import { errorText, texts } from '../texts';
 import { Button, Label, Notice } from '../ui';
 import type { StepAction } from '../work/actions';
+import type { RecordingStatus } from '../work/recorder';
+import { openShiftOf, useRecording } from '../work/use-recording';
 import { useWork } from '../work/use-work';
 import type { WorkSnapshot, WorkStore } from '../work/work-store';
 import { InspectionForm } from './inspection-form';
@@ -25,6 +26,7 @@ interface WorkScreenProps {
 export function WorkScreen({ account, onEnded, onSignOut }: WorkScreenProps) {
   const colors = useColors();
   const [snapshot, store] = useWork(account, onEnded);
+  const recording = useRecording(account, snapshot, store);
   const [openedId, setOpenedId] = useState<string | null>(null);
   const [inspecting, setInspecting] = useState<{
     readonly runId: string;
@@ -87,12 +89,13 @@ export function WorkScreen({ account, onEnded, onSignOut }: WorkScreenProps) {
     );
   }
 
-  const openShift = work?.runs.find(({ shift }) => shift !== null && shift.endedAt === null);
+  const openShift = openShiftOf(work);
   const days = [...new Set(work?.runs.map(({ serviceDate }) => serviceDate))];
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 40 }}>
       <Header account={account} snapshot={snapshot} store={store} onSignOut={onSignOut} />
+      {recording !== null && <RecordingNotice status={recording} />}
       {snapshot.problem !== null && <Notice tone="danger">{errorText(snapshot.problem)}</Notice>}
       {snapshot.refusals.map(({ action, code }) => (
         <Notice key={action.id} tone="danger">
@@ -134,15 +137,31 @@ export function WorkScreen({ account, onEnded, onSignOut }: WorkScreenProps) {
                   onInspect={(phase) => setInspecting({ runId: run.id, phase })}
                   onShift={(kind, odometer) => {
                     store.add({ id: randomUUID(), kind, runId: run.id, at: Date.now(), odometer });
-                    if (kind === 'start') {
-                      void askForLocation();
-                    }
                   }}
                 />
               ))}
           </View>
         ))}
     </ScrollView>
+  );
+}
+
+/** The driver always sees whether the phone records the way. */
+function RecordingNotice({ status }: { readonly status: RecordingStatus }) {
+  if (status === 'refused') {
+    return (
+      <Notice tone="warning">
+        <Label tone="warning">{texts.recording.refused}</Label>
+        {Platform.OS !== 'web' && (
+          <Button title={texts.recording.settings} onPress={() => void Linking.openSettings()} />
+        )}
+      </Notice>
+    );
+  }
+  return (
+    <Label size="small" tone="muted">
+      {status === 'on' ? texts.recording.on : texts.recording.openOnly}
+    </Label>
   );
 }
 

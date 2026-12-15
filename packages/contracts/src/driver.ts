@@ -2,6 +2,7 @@ import {
   DRIVER_STEP_NAMES,
   INSPECTION_ITEMS,
   INSPECTION_PHASES,
+  MOST_POSITIONS,
   MOST_SECONDS_AGO,
 } from '@armoosa/domain';
 import { z } from 'zod';
@@ -26,7 +27,7 @@ export const refreshTokenSchema = z.object({ refreshToken: z.string().min(20).ma
  */
 const secondsAgo = z.int().min(0).max(MOST_SECONDS_AGO);
 
-const locationSchema = z.object({
+export const locationSchema = z.object({
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
   accuracy: z.number().min(0).max(100_000),
@@ -78,6 +79,17 @@ export const inspectVehicleSchema = z
     if (defects.length === 0 && !isSafe) refuse('defects', 'missing');
   });
 export type InspectVehicleInput = z.infer<typeof inspectVehicleSchema>;
+
+export const savePositionsSchema = z.object({
+  positions: z
+    .array(
+      /** Sending the same position again does nothing. */
+      locationSchema.extend({ id: idSchema, secondsAgo }),
+    )
+    .min(1)
+    .max(MOST_POSITIONS),
+});
+export type SavePositionsInput = z.infer<typeof savePositionsSchema>;
 
 const moment = z.iso.datetime();
 const placeSchema = z.object({ label: z.string().nullable(), address: z.string() });

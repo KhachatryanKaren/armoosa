@@ -4,10 +4,11 @@ import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { accountSchema, storageName, type Account } from './lib/account';
 import { hasLogin, signOut } from './lib/api';
-import { forget, forgetEverything, load, save } from './lib/storage';
+import { forget, forgetAccount, load, save } from './lib/storage';
 import { LoginScreen } from './screens/login-screen';
 import { WorkScreen } from './screens/work-screen';
 import { useColors } from './theme';
+import { leaveRecording } from './work/recorder';
 
 type Login =
   | { readonly step: 'loading' }
@@ -38,14 +39,15 @@ export function App() {
     await save('account', account);
     setLogin({ step: 'signed-in', account });
   };
-  /** `keeps`: steps that are not sent yet stay on the phone for the next login. */
-  const leave = async (account: Account, keeps: boolean) => {
+  /** Steps and positions that are not sent yet stay on the phone for the next login. */
+  const leave = async (account: Account, hasSteps: boolean) => {
+    const hasPositions = await leaveRecording(account);
     await signOut();
-    if (keeps) {
+    await forget('account');
+    if (hasSteps || hasPositions) {
       await forget(storageName(account, 'work'));
-      await forget('account');
     } else {
-      await forgetEverything();
+      await forgetAccount(account);
     }
     setLogin({ step: 'signed-out', hasEnded: false });
   };

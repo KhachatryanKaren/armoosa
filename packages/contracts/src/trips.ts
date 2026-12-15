@@ -292,6 +292,21 @@ export const boardRunSchema = z.object({
   /** Still open, the most serious first. */
   problems: z.array(problemSchema),
   trips: z.array(tripSchema),
+  /** Set while the driver is on shift. */
+  shift: z
+    .object({
+      startedMinutesAgo: z.int(),
+      /** The last one from the phone, if there is any. */
+      position: z
+        .object({
+          latitude: z.number(),
+          longitude: z.number(),
+          accuracy: z.number(),
+          minutesAgo: z.int(),
+        })
+        .nullable(),
+    })
+    .nullable(),
 });
 export type BoardRun = z.infer<typeof boardRunSchema>;
 

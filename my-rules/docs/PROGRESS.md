@@ -8,7 +8,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 ## Now
 
 - Trips, runs and the dispatch board work
-- Units, standing orders and run schedules work. The migrations up to `20261216110000_vehicle_inspections` are applied to the development database
+- Units, standing orders and run schedules work. The migrations up to `20261216120000_driver_positions` are applied to the development database
 - During the day: change of driver or vehicle, correction of how a finished trip ended, moving trips by dragging, cancelling the trips of a standing order together
 - New sidebar, and today's trip counters on the overview
 - The layout was checked at phone width on every page
@@ -26,7 +26,8 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - Adjustments of reports: a figure corrected by hand stays next to the calculated one
 - Driver app: login, shift, trip steps, signature, work without internet. Checked in a browser preview and bundled for Android and iPhone, but not tried on a real phone
 - Vehicle checks before and after the shift, with a page for the office
-- Next: GPS recording
+- GPS recording during the shift, with the last position on the board. The background part is not proven yet, because it needs a real phone
+- Next: alerts
 
 ## Waiting for
 

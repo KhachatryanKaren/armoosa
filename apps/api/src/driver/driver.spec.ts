@@ -1,5 +1,6 @@
 import {
   appTokensSchema,
+  boardSchema,
   createdInvitationSchema,
   driverWorkSchema,
   inspectionPageSchema,
@@ -494,5 +495,52 @@ describe('driver app', () => {
     await phone.shift('start', {}, second).expect(204);
     await evePhone.shift('start').expect(204);
     await evePhone.step(tripId, 'ASSIGNED', 'EN_ROUTE').expect(204);
+  });
+
+  it('records where the driver is, only during the shift, and shows it on the board', async () => {
+    const at = (secondsAgo: number, change: object = {}) => ({
+      ...HERE,
+      id: randomUUID(),
+      secondsAgo,
+      ...change,
+    });
+    const send = (positions: object[], from = phone, runId = ids.run) =>
+      from.post(`driver/runs/${runId}/positions`, { positions });
+    const shiftOnBoard = async () =>
+      boardSchema
+        .parse((await owner.get(path(`board?date=${TODAY}`)).expect(200)).body)
+        .runs.find(({ id }) => id === ids.run)?.shift;
+    const saved = () => api.client.driverPosition.findMany({ where: { companyId } });
+
+    expect(codeOf(await send([at(0)]).expect(409))).toBe('shift_not_started');
+    expect(await shiftOnBoard()).toBeNull();
+    await phone.shift('start', { secondsAgo: 3600 }).expect(204);
+    expect(await shiftOnBoard()).toEqual({ startedMinutesAgo: 60, position: null });
+
+    const newest = at(130, { latitude: 34.2 });
+    await send([newest, at(600), at(7200)]).expect(204);
+    // The answer was lost, so the phone sends it again together with the next one.
+    await send([newest, at(300)]).expect(204);
+    expect(await saved()).toHaveLength(3);
+    expect(await shiftOnBoard()).toEqual({
+      startedMinutesAgo: 60,
+      position: { latitude: 34.2, longitude: HERE.longitude, accuracy: 12, minutesAgo: 2 },
+    });
+
+    await send([]).expect(400);
+    await send([at(0, { latitude: 91 })]).expect(400);
+    await send(Array.from({ length: 201 }, () => at(0))).expect(400);
+    const other = await Phone.login((await driver('Eve')).email);
+    expect(codeOf(await send([at(0)], other).expect(409))).toBe('shift_not_started');
+    await owner
+      .post(path(`driver/runs/${ids.run}/positions`))
+      .send({ positions: [] })
+      .expect(403);
+
+    // What waited on the phone still arrives after the shift. Later positions are private.
+    await phone.shift('finish', { secondsAgo: 60 }).expect(204);
+    await send([at(90), at(10)]).expect(204);
+    expect(await saved()).toHaveLength(4);
+    expect(await shiftOnBoard()).toBeNull();
   });
 });

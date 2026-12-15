@@ -13,7 +13,7 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 | 1. Foundation | Works. Two-step login, email and password reset are missing |
 | 2. Master data | Works. File uploads and nested member data are missing |
 | 3. Operations | Trips with stops, runs, dispatch board, units and repeating plans work. The route map is missing |
-| 4. Driver app | Login, shift, trip steps, signature and work without internet are built. Not tried on a real phone yet. GPS recording is missing |
+| 4. Driver app | Login, shift, trip steps, signature, work without internet and GPS recording are built. Not tried on a real phone yet |
 | 5. Billing | Payers, rates, authorizations, trip charges, invoices and proof of no-shows work. Miles from a map are missing |
 | 6. Claims | Not started |
 | 7. Insight | The overview, expiring documents and reports work. Alerts and maps are missing |
@@ -97,9 +97,9 @@ The items marked done were tested with an in-memory database. They start working
 
 - [x] App start, login, driver connected to a user (chosen on the Team page)
 - [x] Shift, trip steps, signature
-- [ ] Try the app on a real Android phone and a real iPhone
+- [ ] Try the app on a real Android phone and a real iPhone, most of all GPS with a locked screen. This needs a development build, because Expo Go gives no location in the background
 - [ ] If the connection breaks exactly while the login is renewed, the driver has to sign in again. Nothing is lost, but it should not happen
-- [ ] GPS recording
+- [x] GPS recording from the start to the end of the shift, at most 16 hours. Works without internet. The board shows the last position as numbers and warns after 10 minutes without one
 - [~] No-show evidence: waiting time, location and call attempt are saved and used for the price. A photo needs file storage
 - [~] Vehicle checks before and after the shift: 14 points, an unsafe vehicle is a problem on the board, and the office records the repair. Photos need file storage
 - [x] Work without internet: the plan and the steps are saved encrypted on the phone and sent later with their real time
@@ -155,4 +155,5 @@ The items marked done were tested with an in-memory database. They start working
 | Email provider | Invitations, password reset |
 | Cloudflare R2 keys, and a signed BAA for patient files | Uploads |
 | Apple and Google developer accounts. Decided: only after the business is registered, as a company account, so the stores show its name | The driver app in the stores. Not needed for development |
+| How long to keep the positions of drivers. Now nothing is deleted | Privacy rules, size of the database |
 | Product name, logo and domain | Final design, front page, launch |

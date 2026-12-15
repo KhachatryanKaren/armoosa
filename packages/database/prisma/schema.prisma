@@ -123,6 +123,7 @@ model Company {
 
   vehicleInspections VehicleInspection[]
   driverShifts       DriverShift[]
+  driverPositions    DriverPosition[]
   tripSignatures     TripSignature[]
 
   @@map("company")
@@ -1308,12 +1309,34 @@ model DriverShift {
   run         Run                 @relation(fields: [companyId, runId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   vehicle     Vehicle             @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   inspections VehicleInspection[]
+  positions   DriverPosition[]
 
   @@unique([companyId, id])
   @@unique([companyId, runId, driverId])
   @@index([companyId, driverId])
   @@index([companyId, vehicleId])
   @@map("driver_shift")
+}
+
+/// Where a driver was during a shift. Append-only.
+model DriverPosition {
+  companyId  String   @map("company_id") @db.Uuid
+  /// Chosen by the driver app, so a position that is sent twice is saved once.
+  id         String   @db.Uuid
+  shiftId    String   @map("shift_id") @db.Uuid
+  recordedAt DateTime @map("recorded_at") @db.Timestamptz(3)
+  latitude   Float
+  longitude  Float
+  /// In meters.
+  accuracy   Float
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  shift   DriverShift @relation(fields: [companyId, shiftId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([companyId, id])
+  @@index([companyId, shiftId, recordedAt])
+  @@map("driver_position")
 }
 
 /// Who confirmed the end of a trip. Append-only.

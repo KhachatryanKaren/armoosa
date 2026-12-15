@@ -10,3 +10,4 @@ export * from './time.js';
 export * from './trips.js';
 export * from './driver.js';
 export * from './inspections.js';
+export * from './positions.js';

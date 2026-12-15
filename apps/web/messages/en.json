@@ -1110,7 +1110,15 @@
     "responsible": "Dispatcher: {names}",
     "noRunsOfMine": "No runs of yours on this day",
     "noRunsOfMineText": "Turn off \"Only my work\" to see the runs of other dispatchers.",
-    "problems": "Open problems:"
+    "problems": "Open problems:",
+    "position": {
+      "waiting": "On shift. No location from the phone yet.",
+      "now": "{count, plural, =0 {Location now:} other {Location # min ago:}}",
+      "last": "Last location:",
+      "accuracy": "(within {meters, number} m)",
+      "lost": "No location for {count} min",
+      "lostHours": "{count, plural, one {No location for # hour} other {No location for # hours}}"
+    }
   },
   "schedules": {
     "weekdayGroups": {

@@ -31,6 +31,7 @@ import { addDays, useFormat } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
 import { ChangeRun } from './change-run';
 import { ReportProblem } from './report-problem';
+import { RunPosition } from './run-position';
 import { RunProblems } from './run-problems';
 import { DropPanel, TripDragArea, useTripDrag } from './trip-drag';
 
@@ -299,6 +300,7 @@ function RunCard({ run, board, hrefOf }: RunCardProps) {
         {responsible !== '' && (
           <p className="text-muted">{t('responsible', { names: responsible })}</p>
         )}
+        {run.shift !== null && <RunPosition shift={run.shift} />}
         {run.warnings.length > 0 && (
           <ul className="flex flex-wrap gap-1.5">
             {run.warnings.map((warning) => (
