@@ -12,7 +12,7 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 |---|---|
 | 1. Foundation | Works. Two-step login, email and password reset are missing |
 | 2. Master data | Works. File uploads and nested member data are missing |
-| 3. Operations | Trips with stops, runs, dispatch board, units and repeating plans work. Responsible dispatchers and the route map are missing |
+| 3. Operations | Trips with stops, runs, dispatch board, units and repeating plans work. The route map is missing |
 | 4. Driver app | Not started |
 | 5. Billing | Only payers, rates and authorizations |
 | 6. Claims | Not started |
@@ -89,7 +89,7 @@ The items marked done were tested with an in-memory database. They start working
 - [x] Vehicle or driver change during the day, with a reason
 - [x] Every finished trip keeps its driver, vehicle and real times
 - [ ] Problem report during the day
-- [ ] Responsible dispatchers
+- [x] Responsible dispatchers of drivers and trips, and "Only my work" on the board
 - [ ] Route map
 
 ## 4. Driver app

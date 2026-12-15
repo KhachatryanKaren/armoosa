@@ -1,6 +1,7 @@
 export * from './audit.js';
 export * from './auth.js';
 export * from './common.js';
+export * from './dispatchers.js';
 export * from './health.js';
 export * from './overview.js';
 export * from './permissions.js';

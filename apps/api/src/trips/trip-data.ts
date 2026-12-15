@@ -17,6 +17,7 @@ export const TRIP_INCLUDE = {
   payer: true,
   run: true,
   stops: { orderBy: { position: 'asc' } },
+  dispatchers: true,
 } as const satisfies Prisma.TripInclude;
 export type TripRow = Prisma.TripGetPayload<{ include: typeof TRIP_INCLUDE }>;
 
@@ -166,6 +167,7 @@ export function toTrip(row: TripRow): Trip {
     runName: row.run?.name ?? null,
     standingOrderId: row.standingOrderId,
     isOutside: row.isOutside,
+    dispatcherIds: row.dispatchers.map(({ userId }) => userId),
   };
 }
 

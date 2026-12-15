@@ -9,6 +9,8 @@ import { AuthController } from './auth/auth.controller.js';
 import { AuthService } from './auth/auth.service.js';
 import { loggerOptions } from './config/logger.js';
 import { DatabaseModule } from './database/database.module.js';
+import { DispatcherController } from './dispatchers/dispatcher.controller.js';
+import { DispatcherService } from './dispatchers/dispatcher.service.js';
 import { HealthController } from './health/health.controller.js';
 import { OverviewController } from './overview/overview.controller.js';
 import { recordControllers } from './records/record.controller.js';
@@ -37,6 +39,7 @@ import { TripService } from './trips/trip.service.js';
     OverviewController,
     TripController,
     ScheduleController,
+    DispatcherController,
     ...recordControllers,
   ],
   providers: [
@@ -48,6 +51,7 @@ import { TripService } from './trips/trip.service.js';
     RecordService,
     TripService,
     ScheduleService,
+    DispatcherService,
   ],
 })
 export class AppModule {}

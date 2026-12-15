@@ -9,6 +9,8 @@ import { Button } from '@/components/button';
 import { Notice } from '@/components/feedback';
 import { Field, fieldAria, Input } from '@/components/field';
 import { useCompany } from '@/features/auth/session';
+import { DispatcherForm } from '@/features/dispatchers/dispatcher-form';
+import { useDispatcherNames } from '@/features/dispatchers/queries';
 import { ReferencePicker } from '@/features/records/reference-picker';
 import { useRecordText } from '@/features/records/use-record-text';
 import { ApiError } from '@/lib/api-client';
@@ -27,17 +29,21 @@ interface TripDetailsProps {
 const ASKS = new Set<TripStatus>(['NO_SHOW', 'CANCELLED', 'SCHEDULED']);
 
 export function TripDetails({
-  opened: { trip, input, events, done, canCorrect },
+  opened: { trip, input, events, done, driverDispatcherIds, canCorrect },
   onEdit,
 }: TripDetailsProps) {
   const t = useTranslations('trips');
+  const dispatchers = useTranslations('dispatchers');
   const text = useRecordText();
   const format = useFormat();
   const errorText = useErrorText();
   const { can, company } = useCompany();
   const step = useTripStep(trip.id);
   const [asking, setAsking] = useState<TripStatus | null>(null);
-  const [correcting, setCorrecting] = useState(false);
+  const [task, setTask] = useState<'correct' | 'dispatchers' | null>(null);
+  const namesOf = useDispatcherNames();
+  const ownDispatchers = namesOf(trip.dispatcherIds);
+  const driverDispatchers = namesOf(driverDispatcherIds);
 
   const steps = can('dispatch:edit') ? nextSteps(trip.status) : [];
   const companions = companionsOf(trip);
@@ -65,6 +71,11 @@ export function TripDetails({
     [t('payer'), trip.payerName],
     [t('phone'), trip.memberPhone],
     [t('run'), trip.runName ?? (trip.isOutside ? t('outside.short') : t('noRun'))],
+    [
+      dispatchers('title'),
+      ownDispatchers ||
+        (driverDispatchers === '' ? null : dispatchers('ofDriver', { names: driverDispatchers })),
+    ],
     [text.field('driverId'), done.driverName],
     [text.field('vehicleId'), done.vehicleName],
     [t('pickedUp'), done.pickedUpAt && format.time(done.pickedUpAt)],
@@ -118,16 +129,27 @@ export function TripDetails({
         </section>
       </div>
       <footer className="border-line border-t px-5 py-3.5">
-        {correcting && <CorrectTrip trip={trip} onDone={() => setCorrecting(false)} />}
-        {!correcting && asking === null && (
+        {task === 'correct' && <CorrectTrip trip={trip} onDone={() => setTask(null)} />}
+        {task === 'dispatchers' && (
+          <DispatcherForm
+            kind="trips"
+            id={trip.id}
+            saved={trip.dispatcherIds}
+            onDone={() => setTask(null)}
+          />
+        )}
+        {task === null && asking === null && (
           <div className="flex flex-wrap justify-end gap-2">
             {can('trips:edit') && canEditTrip(trip.status) && (
               <Button className="mr-auto" onClick={onEdit}>
                 {t('edit')}
               </Button>
             )}
+            {can('dispatcherAssignment:edit') && !isFinished(trip.status) && (
+              <Button onClick={() => setTask('dispatchers')}>{dispatchers('open')}</Button>
+            )}
             {canCorrect && isFinished(trip.status) && (
-              <Button onClick={() => setCorrecting(true)}>{t('correct.open')}</Button>
+              <Button onClick={() => setTask('correct')}>{t('correct.open')}</Button>
             )}
             {[...steps].reverse().map((to) => (
               <Button

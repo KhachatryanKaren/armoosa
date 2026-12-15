@@ -1,7 +1,7 @@
 'use client';
 
 import { boardSchema, type Board, type BoardRun, type Trip } from '@armoosa/contracts';
-import { isFinished, isLate, nextSteps, type TripStatus } from '@armoosa/domain';
+import { isFinished, isLate, isMyWork, nextSteps, type TripStatus } from '@armoosa/domain';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   ArrowLeftRight,
@@ -18,9 +18,10 @@ import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { Button } from '@/components/button';
 import { Badge, EmptyState, Notice, Skeleton } from '@/components/feedback';
-import { Input, Select } from '@/components/field';
+import { Checkbox, Input, Select } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
 import { useCompany } from '@/features/auth/session';
+import { useDispatcherNames, useDispatchers } from '@/features/dispatchers/queries';
 import { useAssignTrip, useTripStep } from '@/features/trips/queries';
 import { NEW_TRIP, TripSheet } from '@/features/trips/trip-sheet';
 import { routeOf, TripStatusBadge } from '@/features/trips/trip-status';
@@ -39,13 +40,15 @@ export function DispatchBoard() {
   const records = useTranslations('records');
   const errorText = useErrorText();
   const format = useFormat();
-  const { can, path, company } = useCompany();
+  const { can, path, company, user } = useCompany();
+  const dispatchers = useDispatchers();
   const pathname = usePathname();
   const router = useRouter();
   const params = useSearchParams();
   const asked = z.iso.date().safeParse(params.get('date'));
   const day = asked.success ? asked.data : format.today;
   const opened = params.get('open');
+  const onlyMine = params.get('mine') === '1';
   const url = path('board');
   const mayView = can('dispatch:view');
 
@@ -61,8 +64,19 @@ export function DispatchBoard() {
     return <EmptyState title={records('noAccessTitle')} text={records('noAccessText')} />;
   }
 
-  const address = (next: { date?: string; open?: string }) =>
-    `${pathname}?${new URLSearchParams({ date: day, ...next }).toString()}`;
+  const address = (next: { date?: string; open?: string; mine?: string }) =>
+    `${pathname}?${new URLSearchParams({ date: day, ...(onlyMine && { mine: '1' }), ...next }).toString()}`;
+
+  // Somebody who lost access to dispatch cannot look after anything, so their work is nobody's.
+  const working = (ids: readonly string[]) =>
+    ids.filter((id) => dispatchers.data?.find(({ userId }) => userId === id)?.canDispatch);
+  const isMine = (trip: Trip) => !onlyMine || isMyWork(working(trip.dispatcherIds), [], user.id);
+  const runs = (board.data?.runs ?? []).filter(
+    ({ dispatcherIds, trips: own }) =>
+      !onlyMine ||
+      isMyWork([], working(dispatcherIds), user.id) ||
+      own.some((trip) => trip.dispatcherIds.includes(user.id)),
+  );
   const addRun = `/${company.slug}/runs?open=new`;
   const hrefOf = (id: string) => address({ open: id });
 
@@ -113,6 +127,19 @@ export function DispatchBoard() {
         </div>
       }
     >
+      <Checkbox
+        className="self-start"
+        label={
+          <>
+            {t('onlyMine')}
+            <span className="text-muted">{` · ${t('onlyMineText')}`}</span>
+          </>
+        }
+        checked={onlyMine}
+        onChange={({ target }) =>
+          router.replace(address({ mine: target.checked ? '1' : '0' }), { scroll: false })
+        }
+      />
       {board.isError && <Notice tone="danger">{errorText(board.error)}</Notice>}
       {board.isPending && <Skeleton />}
       {board.data !== undefined && (
@@ -122,13 +149,17 @@ export function DispatchBoard() {
               title={t('unassigned')}
               takesTrips={can('dispatch:edit')}
               empty={t('noUnassigned')}
-              trips={board.data.unassigned}
+              trips={board.data.unassigned.filter((trip) => isMine(trip))}
             >
               {(trip) => (
                 <TripRow key={trip.id} trip={trip} board={board.data} href={hrefOf(trip.id)} />
               )}
             </Queue>
-            <Queue title={t('willCalls')} empty={t('noWillCalls')} trips={board.data.willCalls}>
+            <Queue
+              title={t('willCalls')}
+              empty={t('noWillCalls')}
+              trips={board.data.willCalls.filter((trip) => isMine(trip))}
+            >
               {(trip) => (
                 <TripRow key={trip.id} trip={trip} board={board.data} href={hrefOf(trip.id)} />
               )}
@@ -143,13 +174,16 @@ export function DispatchBoard() {
                 </Link>
               )}
             </div>
-            {board.data.runs.length === 0 ? (
+            {runs.length === 0 ? (
               <Panel>
-                <EmptyState title={t('noRuns')} text={t('noRunsText')} />
+                <EmptyState
+                  title={t(board.data.runs.length > 0 ? 'noRunsOfMine' : 'noRuns')}
+                  text={t(board.data.runs.length > 0 ? 'noRunsOfMineText' : 'noRunsText')}
+                />
               </Panel>
             ) : (
               <div className="grid items-start gap-5 xl:grid-cols-2">
-                {board.data.runs.map((run) => (
+                {runs.map((run) => (
                   <RunCard key={run.id} run={run} board={board.data} hrefOf={hrefOf} />
                 ))}
               </div>
@@ -204,6 +238,8 @@ function RunCard({ run, board, hrefOf }: RunCardProps) {
   const t = useTranslations('dispatch');
   const format = useFormat();
   const { company, can } = useCompany();
+  const namesOf = useDispatcherNames();
+  const responsible = namesOf(run.dispatcherIds);
   const [changing, setChanging] = useState(false);
   const onBoard = run.trips.filter(({ status }) => status === 'ON_BOARD').length;
   const isOpen = run.status === 'PLANNED' || run.status === 'ACTIVE';
@@ -238,6 +274,9 @@ function RunCard({ run, board, hrefOf }: RunCardProps) {
             ...(onBoard > 0 ? [t('onBoard', { count: onBoard })] : []),
           ].join(' · ')}
         </p>
+        {responsible !== '' && (
+          <p className="text-muted">{t('responsible', { names: responsible })}</p>
+        )}
         {run.warnings.length > 0 && (
           <ul className="flex flex-wrap gap-1.5">
             {run.warnings.map((warning) => (
@@ -285,6 +324,7 @@ function TripRow({ trip, board, href }: TripRowProps) {
   const { can } = useCompany();
   const assign = useAssignTrip();
   const step = useTripStep(trip.id);
+  const ownDispatchers = useDispatcherNames()(trip.dispatcherIds);
 
   const mayDispatch = can('dispatch:edit');
   const next = nextSteps(trip.status)[0];
@@ -322,6 +362,9 @@ function TripRow({ trip, board, href }: TripRowProps) {
           </Link>
           <span className="text-muted">{` · ${trip.levelOfService}`}</span>
           <p className="text-muted">{routeOf(trip).join(' → ')}</p>
+          {ownDispatchers !== '' && (
+            <p className="text-muted">{t('responsible', { names: ownDispatchers })}</p>
+          )}
           {trip.memberAlert !== null && <p className="text-warning">{trip.memberAlert}</p>}
         </div>
         <span className="flex gap-1.5">

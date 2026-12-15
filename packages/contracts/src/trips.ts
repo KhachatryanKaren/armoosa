@@ -100,6 +100,8 @@ export const tripSchema = z.object({
   standingOrderId: idSchema.nullable(),
   /** Done outside the system and written down afterwards. */
   isOutside: z.boolean(),
+  /** Responsible for this trip. Empty: those of its driver. */
+  dispatcherIds: z.array(idSchema),
 });
 export type Trip = z.infer<typeof tripSchema>;
 
@@ -151,6 +153,8 @@ export const openedTripSchema = z.object({
     pickedUpAt: moment.nullable(),
     droppedOffAt: moment.nullable(),
   }),
+  /** Responsible for the driver of its run. */
+  driverDispatcherIds: z.array(idSchema),
   /** The person has the right, and the company allows it. */
   canCorrect: z.boolean(),
   events: z.array(tripEventSchema),
@@ -231,6 +235,8 @@ export const boardRunSchema = z.object({
   driverId: idSchema.nullable(),
   driverName: z.string().nullable(),
   driverPhone: z.string().nullable(),
+  /** Responsible for the driver. */
+  dispatcherIds: z.array(idSchema),
   vehicleId: idSchema.nullable(),
   vehicleName: z.string().nullable(),
   warnings: z.array(z.string()),

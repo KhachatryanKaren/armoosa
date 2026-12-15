@@ -1,7 +1,7 @@
 'use client';
 
 import { recordDefinition, type RecordKind } from '@armoosa/contracts';
-import { CalendarX2, Plus } from 'lucide-react';
+import { CalendarX2, Plus, UserRoundCog } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -14,6 +14,7 @@ import { Input, Select } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
 import { Sheet } from '@/components/sheet';
 import { useCompany } from '@/features/auth/session';
+import { DriverDispatchers } from '@/features/dispatchers/dispatcher-form';
 import { CancelPlanned } from '@/features/schedules/cancel-planned';
 import { CreatePlanned, isPlanKind } from '@/features/schedules/create-planned';
 import { useDebounced } from '@/lib/use-debounced';
@@ -246,14 +247,18 @@ function RecordSheet({ kind, id, onClose }: RecordSheetProps) {
   const t = useTranslations('records');
   const kinds = useTranslations('recordKinds');
   const schedules = useTranslations('schedules');
+  const dispatchers = useTranslations('dispatchers');
   const errorText = useErrorText();
   const record = useRecord(kind, id);
   const [dirty, setDirty] = useState(false);
   const [asksToDiscard, setAsksToDiscard] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
+  /** Something else than the form is open. */
+  const [task, setTask] = useState<'cancelTrips' | 'dispatchers' | null>(null);
+  const endTask = () => setTask(null);
   const { can } = useCompany();
   const ready = id === null || record.data !== undefined;
-  const isOrder = kind === 'standingOrders' && id !== null && can('schedules:edit');
+  const offersCancel = kind === 'standingOrders' && can('schedules:edit');
+  const offersDispatchers = kind === 'drivers' && can('dispatcherAssignment:edit');
 
   return (
     <Sheet
@@ -267,19 +272,28 @@ function RecordSheet({ kind, id, onClose }: RecordSheetProps) {
         </div>
       )}
       {!ready && !record.isError && <Skeleton rows={8} />}
-      {cancelling && id !== null && (
-        <CancelPlanned orderId={id} onBack={() => setCancelling(false)} />
+      {task === 'cancelTrips' && id !== null && <CancelPlanned orderId={id} onBack={endTask} />}
+      {task === 'dispatchers' && id !== null && (
+        <DriverDispatchers driverId={id} onDone={endTask} />
       )}
-      {isOrder && ready && !cancelling && (
+      {(offersCancel || offersDispatchers) && id !== null && ready && task === null && (
+        // Leaving the form would lose what was typed.
         <div className="border-line border-b px-5 py-2.5">
-          {/* Leaving the form would lose what was typed. */}
-          <Button disabled={dirty} onClick={() => setCancelling(true)}>
-            <CalendarX2 aria-hidden className="size-4" />
-            {schedules('cancelTrips.open')}
-          </Button>
+          {offersCancel && (
+            <Button disabled={dirty} onClick={() => setTask('cancelTrips')}>
+              <CalendarX2 aria-hidden className="size-4" />
+              {schedules('cancelTrips.open')}
+            </Button>
+          )}
+          {offersDispatchers && (
+            <Button disabled={dirty} onClick={() => setTask('dispatchers')}>
+              <UserRoundCog aria-hidden className="size-4" />
+              {dispatchers('title')}
+            </Button>
+          )}
         </div>
       )}
-      {ready && !cancelling && (
+      {ready && task === null && (
         <RecordForm
           kind={kind}
           opened={record.data ?? null}

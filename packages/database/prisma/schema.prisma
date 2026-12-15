@@ -108,6 +108,8 @@ model Company {
   trips             Trip[]
   tripEvents        TripEvent[]
   tripStops         TripStop[]
+  driverDispatchers DriverDispatcher[]
+  tripDispatchers   TripDispatcher[]
 
   tripCounter TripCounter?
 
@@ -145,6 +147,9 @@ model Membership {
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  driverDispatchers DriverDispatcher[]
+  tripDispatchers   TripDispatcher[]
 
   @@unique([companyId, userId])
   @@index([userId])
@@ -424,6 +429,8 @@ model Driver {
   runSchedules RunSchedule[]
   runs         Run[]
   trips        Trip[]
+
+  dispatchers DriverDispatcher[]
 
   @@unique([companyId, id])
   @@unique([companyId, employeeNumber])
@@ -792,23 +799,24 @@ model Trip {
   createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company         Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  member          Member         @relation(fields: [companyId, memberId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  pickupFacility  Facility?      @relation("pickupFacility", fields: [companyId, pickupFacilityId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  dropoffFacility Facility?      @relation("dropoffFacility", fields: [companyId, dropoffFacilityId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  levelOfService  LevelOfService @relation(fields: [companyId, levelOfServiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  payer           Payer?         @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  authorization   Authorization? @relation(fields: [companyId, authorizationId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  company         Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  member          Member           @relation(fields: [companyId, memberId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  pickupFacility  Facility?        @relation("pickupFacility", fields: [companyId, pickupFacilityId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  dropoffFacility Facility?        @relation("dropoffFacility", fields: [companyId, dropoffFacilityId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  levelOfService  LevelOfService   @relation(fields: [companyId, levelOfServiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  payer           Payer?           @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  authorization   Authorization?   @relation(fields: [companyId, authorizationId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   // The date is part of the link, so a trip can never be on a run of another day.
-  run             Run?           @relation(fields: [companyId, runId, serviceDate], references: [companyId, id, serviceDate], onDelete: Restrict, onUpdate: Restrict)
-  driver          Driver?        @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  vehicle         Vehicle?       @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  noShowReason    NoShowReason?  @relation(fields: [companyId, noShowReasonId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  standingOrder   StandingOrder? @relation(fields: [companyId, standingOrderId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  outboundTrip    Trip?          @relation("returnTrip", fields: [companyId, outboundTripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  returnTrips     Trip[]         @relation("returnTrip")
+  run             Run?             @relation(fields: [companyId, runId, serviceDate], references: [companyId, id, serviceDate], onDelete: Restrict, onUpdate: Restrict)
+  driver          Driver?          @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle         Vehicle?         @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  noShowReason    NoShowReason?    @relation(fields: [companyId, noShowReasonId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  standingOrder   StandingOrder?   @relation(fields: [companyId, standingOrderId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  outboundTrip    Trip?            @relation("returnTrip", fields: [companyId, outboundTripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  returnTrips     Trip[]           @relation("returnTrip")
   events          TripEvent[]
   stops           TripStop[]
+  dispatchers     TripDispatcher[]
 
   @@unique([companyId, id])
   @@unique([companyId, number])
@@ -838,6 +846,36 @@ model TripStop {
   @@id([companyId, tripId, position])
   @@index([companyId, facilityId])
   @@map("trip_stop")
+}
+
+/// Who looks after a driver. Gone when the person leaves the company.
+model DriverDispatcher {
+  companyId String @map("company_id") @db.Uuid
+  driverId  String @map("driver_id") @db.Uuid
+  userId    String @map("user_id") @db.Uuid
+
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  driver     Driver     @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+  membership Membership @relation(fields: [companyId, userId], references: [companyId, userId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([companyId, driverId, userId])
+  @@index([companyId, userId])
+  @@map("driver_dispatcher")
+}
+
+/// Who looks after one trip, instead of the people of its driver.
+model TripDispatcher {
+  companyId String @map("company_id") @db.Uuid
+  tripId    String @map("trip_id") @db.Uuid
+  userId    String @map("user_id") @db.Uuid
+
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  trip       Trip       @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+  membership Membership @relation(fields: [companyId, userId], references: [companyId, userId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([companyId, tripId, userId])
+  @@index([companyId, userId])
+  @@map("trip_dispatcher")
 }
 
 /// Append-only history of the status.

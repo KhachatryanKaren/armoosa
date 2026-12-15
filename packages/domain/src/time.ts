@@ -1,8 +1,14 @@
 const MINUTE_MS = 60_000;
 
-/** How far the timezone is ahead of UTC at this moment, in milliseconds. */
-function offsetAt(moment: number, timezone: string): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
+/** Creating a formatter is slow, so there is one for each timezone. */
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+function formatterOf(timezone: string): Intl.DateTimeFormat {
+  const known = formatters.get(timezone);
+  if (known !== undefined) {
+    return known;
+  }
+  const created = new Intl.DateTimeFormat('en-US', {
     timeZone: timezone,
     hourCycle: 'h23',
     year: 'numeric',
@@ -11,7 +17,14 @@ function offsetAt(moment: number, timezone: string): number {
     hour: 'numeric',
     minute: 'numeric',
     second: 'numeric',
-  }).formatToParts(moment);
+  });
+  formatters.set(timezone, created);
+  return created;
+}
+
+/** How far the timezone is ahead of UTC at this moment, in milliseconds. */
+function offsetAt(moment: number, timezone: string): number {
+  const parts = formatterOf(timezone).formatToParts(moment);
   const part = (type: Intl.DateTimeFormatPartTypes) =>
     Number(parts.find((candidate) => candidate.type === type)?.value);
   const local = Date.UTC(

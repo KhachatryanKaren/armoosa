@@ -127,6 +127,7 @@ export class TripService {
           authorization: true,
           driver: true,
           vehicle: true,
+          run: { include: { driver: { include: { dispatchers: true } } } },
           stops: { orderBy: { position: 'asc' }, include: { facility: true } },
           events: { orderBy: { id: 'asc' } },
         },
@@ -157,6 +158,7 @@ export class TripService {
           pickedUpAt: isoOf(row.pickedUpAt),
           droppedOffAt: isoOf(row.droppedOffAt),
         },
+        driverDispatcherIds: row.run?.driver?.dispatchers.map(({ userId }) => userId) ?? [],
         canCorrect: allowFinishedTripCorrection && can(member, 'tripCorrections:edit'),
         events: row.events.map(({ id: eventId, createdAt, ...event }) => ({
           id: eventId,
@@ -476,7 +478,7 @@ export class TripService {
       const rules = await this.rules(tx, companyId);
       const runs = await tx.run.findMany({
         where: { companyId, serviceDate },
-        include: RUN_INCLUDE,
+        include: { ...RUN_INCLUDE, driver: { include: { dispatchers: true } } },
         orderBy: [{ startTime: 'asc' }, { name: 'asc' }],
         take: BOARD_LIMIT,
       });
@@ -503,6 +505,7 @@ export class TripService {
             driverId: run.driverId,
             driverName: run.driver && personName(run.driver),
             driverPhone: run.driver?.phone ?? null,
+            dispatcherIds: run.driver?.dispatchers.map(({ userId }) => userId) ?? [],
             vehicleId: run.vehicleId,
             vehicleName: run.vehicle && vehicleName(run.vehicle),
             warnings: this.warnings(run, own, rules),
