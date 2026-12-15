@@ -2,12 +2,15 @@ import type { Report } from '@armoosa/contracts';
 import type { Prisma } from '@armoosa/database';
 import { FINISHED_STATUSES, waitedMinutes } from '@armoosa/domain';
 import { isoOf, personName, vehicleName } from '../trips/trip-data.js';
+import { figuresOf, readAdjustments } from './adjustments.js';
 import {
   countedCharge,
   dayOf,
+  hundredths,
   inPeriod,
   rowLimit,
   toReport,
+  toText,
   withoutPrice,
   type Column,
   type ReportContext,
@@ -27,6 +30,8 @@ const NAMES = {
   driver: { select: { firstName: true, lastName: true } },
   payer: { select: { name: true } },
 } as const;
+
+const DECIMAL = { type: 'decimal' } as const;
 
 export async function tripsReport(context: ReportContext): Promise<Report> {
   const { tx } = context;
@@ -53,8 +58,31 @@ export async function tripsReport(context: ReportContext): Promise<Report> {
     _sum: { total: true, loadedMiles: true, deadheadMiles: true },
   });
   type Row = (typeof rows)[number];
-  const chargeOf = ({ charge }: Row) =>
-    charge !== null && !charge.isOutdated && charge.currency === context.currency ? charge : null;
+  const adjustments = await readAdjustments(context);
+  /** The calculated figure, and the corrected one when there is any. */
+  const amountColumns = (
+    name: 'loadedMiles' | 'deadheadMiles' | 'price',
+    figure: 'loadedMiles' | 'deadheadMiles' | 'revenue',
+    sum: Prisma.Decimal | null,
+  ): Column<Row>[] => {
+    const calculated = hundredths(sum ?? 0);
+    const type = figure === 'revenue' ? ({ type: 'money', isMoney: true } as const) : DECIMAL;
+    const calculatedOf = ({ charge }: Row) => figuresOf(charge, context.currency)?.[figure];
+    const textOf = (value: number | undefined) => (value === undefined ? null : toText(value));
+    return [
+      { name, ...type, value: (row) => textOf(calculatedOf(row)), total: toText(calculated) },
+      ...(adjustments.has(figure)
+        ? [
+            {
+              name: `${name}Adjusted`,
+              ...type,
+              value: (row: Row) => textOf(adjustments.valueOf(figure, row.id) ?? calculatedOf(row)),
+              total: toText(calculated + adjustments.difference(figure)),
+            } as const,
+          ]
+        : []),
+    ];
+  };
 
   const columns: Column<Row>[] = [
     { name: 'tripNumber', type: 'plainNumber', value: (row) => row.number },
@@ -71,30 +99,15 @@ export async function tripsReport(context: ReportContext): Promise<Report> {
     { name: 'driver', type: 'text', value: (row) => row.driver && personName(row.driver) },
     { name: 'vehicle', type: 'text', value: (row) => row.vehicle && vehicleName(row.vehicle) },
     { name: 'run', type: 'text', value: (row) => row.run?.name ?? null },
-    {
-      name: 'loadedMiles',
-      type: 'decimal',
-      value: (row) => chargeOf(row)?.loadedMiles.toFixed(2) ?? null,
-      total: _sum.loadedMiles?.toFixed(2) ?? '0.00',
-    },
-    {
-      name: 'deadheadMiles',
-      type: 'decimal',
-      value: (row) => chargeOf(row)?.deadheadMiles.toFixed(2) ?? null,
-      total: _sum.deadheadMiles?.toFixed(2) ?? '0.00',
-    },
-    {
-      name: 'price',
-      type: 'money',
-      isMoney: true,
-      value: (row) => chargeOf(row)?.total.toFixed(2) ?? null,
-      total: _sum.total?.toFixed(2) ?? '0.00',
-    },
+    ...amountColumns('loadedMiles', 'loadedMiles', _sum.loadedMiles),
+    ...amountColumns('deadheadMiles', 'deadheadMiles', _sum.deadheadMiles),
+    ...amountColumns('price', 'revenue', _sum.total),
     { name: 'isOutside', type: 'yesNo', value: (row) => row.isOutside },
     { name: 'isCorrected', type: 'yesNo', value: (row) => row._count.events > 0 },
   ];
   return toReport(context, columns, rows, {
     count,
+    keyOf: ({ id }) => id,
     withoutPrice: await withoutPrice(context, where),
   });
 }
@@ -128,7 +141,7 @@ export async function notPerformedReport(context: ReportContext): Promise<Report
   });
   type Row = (typeof rows)[number];
   const chargeOf = ({ charge }: Row) =>
-    charge !== null && !charge.isOutdated && charge.currency === context.currency ? charge : null;
+    figuresOf(charge, context.currency) === null ? null : charge;
   // The same status twice is a change of the driver and not an arrival.
   const arrivalOf = ({ events }: Row) =>
     events.find(({ fromStatus, toStatus }) => toStatus === 'ARRIVED' && fromStatus !== 'ARRIVED');

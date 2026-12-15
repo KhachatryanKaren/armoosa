@@ -1,4 +1,5 @@
 import {
+  adjustableSchema,
   createdInvitationSchema,
   recordSchema,
   reportSchema,
@@ -245,6 +246,130 @@ describe('reports', () => {
       { day: '2026-01-10', trips: 2, revenue: '100.60' },
       { day: '2026-01-12', trips: 2, revenue: '69.40' },
     ]);
+  });
+
+  it('shows an adjusted figure next to the calculated one until it is taken back', async () => {
+    const id = await trip('2026-01-10', 10);
+    const unpriced = await trip('2026-01-11', null);
+    const adjust = (body: object, by = owner) =>
+      by
+        .post(path('reports/adjustments'))
+        .send({ report: 'trips', targetId: id, reason: 'Wrong meter', ...body });
+    const codeOf = (body: unknown) => (body as { error: { code: string } }).error.code;
+
+    expect((await read('trips')).keys).toEqual([id, unpriced]);
+    await adjust({ figure: 'loadedMiles', value: '12.5' }).expect(204);
+    await adjust({ targetId: unpriced, figure: 'revenue', value: '30' }).expect(204);
+    expect(codeOf((await adjust({ figure: 'loadedMiles', value: '13' }).expect(409)).body)).toBe(
+      'adjustment_exists',
+    );
+    for (const [body, field] of [
+      [{ figure: 'revenue', value: '70.00' }, 'value'],
+      [{ figure: 'deadheadMiles', value: '2001' }, 'value'],
+      [{ figure: 'plannedHours', value: '5' }, 'figure'],
+      [{ figure: 'revenue', value: '71', reason: ' ' }, 'reason'],
+    ] as const) {
+      expect((await adjust(body).expect(400)).body).toHaveProperty(['error', 'fields', field]);
+    }
+
+    const trips = await read('trips');
+    expect(rowsOf(trips)).toMatchObject([
+      {
+        loadedMiles: '10.00',
+        loadedMilesAdjusted: '12.50',
+        price: '70.00',
+        priceAdjusted: '70.00',
+      },
+      { loadedMiles: null, loadedMilesAdjusted: null, price: null, priceAdjusted: '30.00' },
+    ]);
+    expect(named(trips, trips.totals)).toMatchObject({
+      loadedMiles: '10.00',
+      loadedMilesAdjusted: '12.50',
+      price: '70.00',
+      priceAdjusted: '100.00',
+    });
+    expect(rowsOf(trips)[0]).not.toHaveProperty('deadheadMilesAdjusted');
+    for (const name of ['drivers', 'revenue'] as const) {
+      const report = await read(name);
+      expect(named(report, report.totals)).toMatchObject({
+        revenue: '70.00',
+        revenueAdjusted: '100.00',
+        revenuePerMile: '7.00',
+        revenuePerMileAdjusted: '8.00',
+      });
+    }
+
+    const [entry] = await api.client.reportAdjustment.findMany({
+      where: { companyId, tripId: id },
+    });
+    const reverse = () =>
+      owner
+        .post(path(`reports/adjustments/${entry?.id ?? ''}/reverse`))
+        .send({ reason: 'It was right' });
+    await reverse().expect(204);
+    expect(codeOf((await reverse().expect(409)).body)).toBe('adjustment_reversed');
+    expect(rowsOf(await read('trips'))[0]).not.toHaveProperty('loadedMilesAdjusted');
+    expect(rowsOf(await read('adjustments'))).toMatchObject([
+      { figure: 'revenue', calculated: null, adjusted: '30.00', reversedBy: null },
+      {
+        day: '2026-01-10',
+        figure: 'loadedMiles',
+        calculated: '10.00',
+        adjusted: '12.50',
+        reason: 'Wrong meter',
+        reversalReason: 'It was right',
+      },
+    ]);
+    await adjust({ figure: 'loadedMiles', value: '11' }).expect(204);
+    // In a transaction, because the in-memory server closes the connection after a failed single query.
+    await expect(
+      api.client.$transaction((tx) =>
+        tx.reportAdjustment.updateMany({ where: { companyId }, data: { reason: 'x' } }),
+      ),
+    ).rejects.toThrow(/append-only/);
+  });
+
+  it('adjusts the hours of a run, with the rights for it', async () => {
+    const runId = await add('runs', {
+      name: 'Morning',
+      serviceDate: '2026-01-10',
+      startTime: '08:00',
+      endTime: '12:00',
+      attendants: 0,
+      status: 'FINISHED',
+    });
+    const tripId = await trip('2026-01-10', 10);
+    const body = {
+      report: 'runs',
+      targetId: runId,
+      figure: 'plannedHours',
+      value: '5',
+      reason: 'x',
+    };
+    const post = (by: Browser, change: object = {}, company = companyId) =>
+      by.post(path('reports/adjustments', company)).send({ ...body, ...change });
+    const reader = await employee(['reports:view', 'runs:view', 'trips:view']);
+    await post(reader).expect(403);
+    const editor = await employee(['reports:view', 'runs:view', 'reportAdjustments:edit']);
+    await post(editor, { report: 'trips', targetId: tripId, figure: 'loadedMiles' }).expect(403);
+    const noMoney = await employee(['reports:view', 'trips:view', 'reportAdjustments:edit']);
+    await post(noMoney, { report: 'trips', targetId: tripId, figure: 'revenue' }).expect(403);
+    const figures = await noMoney.get(path(`reports/adjustable/trips/${tripId}`)).expect(200);
+    expect(adjustableSchema.parse(figures.body).map(({ figure }) => figure)).toEqual([
+      'loadedMiles',
+      'deadheadMiles',
+    ]);
+
+    await post(editor).expect(204);
+    const runs = await read('runs');
+    expect(rowsOf(runs)).toMatchObject([{ plannedHours: '4.00', plannedHoursAdjusted: '5.00' }]);
+    expect(named(runs, runs.totals).plannedHoursAdjusted).toBe('5.00');
+    // Somebody without access to runs does not see them in the list either.
+    expect((await read('adjustments', PERIOD, noMoney)).count).toBe(0);
+
+    const other = await api.createCompany(`foreign-adjust-${companyNumber}`);
+    const stranger = await api.join(other.token);
+    await post(stranger, {}, other.companyId).expect(404);
   });
 
   it('lists vehicles and members without medical or private notes', async () => {

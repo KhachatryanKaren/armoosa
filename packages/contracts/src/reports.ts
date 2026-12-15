@@ -1,6 +1,7 @@
-import { daysOf, MOST_REPORT_DAYS, REVENUE_GROUPS } from '@armoosa/domain';
+import { daysOf, FIGURES, highestValue, MOST_REPORT_DAYS, REVENUE_GROUPS } from '@armoosa/domain';
 import { z } from 'zod';
-import { date, inOrder } from './records/fields.js';
+import { idSchema, textSchema } from './common.js';
+import { date, inOrder, money } from './records/fields.js';
 
 export const reportQuerySchema = z
   .object({
@@ -36,6 +37,7 @@ export const REPORT_CELL_TYPES = [
   'choice',
   'tripStatus',
   'notBilled',
+  'figure',
 ] as const;
 export type ReportCellType = (typeof REPORT_CELL_TYPES)[number];
 
@@ -105,6 +107,21 @@ export const REPORT_COLUMNS = [
   'state',
   'zip',
   'policyNumber',
+  'loadedMilesAdjusted',
+  'deadheadMilesAdjusted',
+  'priceAdjusted',
+  'revenueAdjusted',
+  'revenuePerMileAdjusted',
+  'plannedHoursAdjusted',
+  'adjustedItem',
+  'figure',
+  'calculated',
+  'adjusted',
+  'adjustedBy',
+  'adjustedAt',
+  'reversedBy',
+  'reversedAt',
+  'reversalReason',
 ] as const;
 export type ReportColumnName = (typeof REPORT_COLUMNS)[number];
 
@@ -114,6 +131,8 @@ export type ReportCell = z.infer<typeof cellSchema>;
 export const reportSchema = z.object({
   columns: z.array(z.object({ name: z.enum(REPORT_COLUMNS), type: z.enum(REPORT_CELL_TYPES) })),
   rows: z.array(z.array(cellSchema)),
+  /** The trip or run of each row, when its figures can be adjusted. */
+  keys: z.array(idSchema).nullable(),
   /** One value for each column, over all rows. */
   totals: z.array(cellSchema).nullable(),
   /** All rows, also those that are not in this answer. */
@@ -122,3 +141,41 @@ export const reportSchema = z.object({
   withoutPrice: z.int().nullable(),
 });
 export type Report = z.infer<typeof reportSchema>;
+
+export const adjustableSchema = z.array(
+  z.object({
+    figure: z.enum(FIGURES),
+    /** `null` for a trip without a checked price. */
+    calculated: z.string().nullable(),
+    adjustment: z
+      .object({
+        id: idSchema,
+        value: z.string(),
+        reason: z.string(),
+        savedBy: z.string(),
+        savedAt: z.iso.datetime(),
+      })
+      .nullable(),
+  }),
+);
+export type Adjustable = z.infer<typeof adjustableSchema>;
+
+export const newAdjustmentSchema = z
+  .object({
+    report: z.enum(['trips', 'runs']),
+    /** The trip or the run. */
+    targetId: idSchema,
+    figure: z.enum(FIGURES),
+    /** The right value, not the difference. */
+    value: money,
+    reason: textSchema(300),
+  })
+  .refine(({ report, figure }) => highestValue(report, figure) !== undefined, {
+    path: ['figure'],
+    message: 'invalid_value',
+  })
+  .refine(({ report, figure, value }) => Number(value) <= (highestValue(report, figure) ?? 0), {
+    path: ['value'],
+    message: 'too_big',
+  });
+export type NewAdjustmentInput = z.infer<typeof newAdjustmentSchema>;

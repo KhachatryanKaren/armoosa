@@ -16,6 +16,7 @@ import { DispatcherService } from './dispatchers/dispatcher.service.js';
 import { HealthController } from './health/health.controller.js';
 import { InvoiceController } from './invoices/invoice.controller.js';
 import { InvoiceService } from './invoices/invoice.service.js';
+import { AdjustmentService } from './reports/adjustment.service.js';
 import { ReportController } from './reports/report.controller.js';
 import { ReportService } from './reports/report.service.js';
 import { OverviewController } from './overview/overview.controller.js';
@@ -70,6 +71,7 @@ import { TripService } from './trips/trip.service.js';
     ChargeService,
     InvoiceService,
     ReportService,
+    AdjustmentService,
   ],
 })
 export class AppModule {}

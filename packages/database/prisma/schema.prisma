@@ -108,6 +108,7 @@ model Company {
   trips             Trip[]
   tripEvents        TripEvent[]
   noShowApprovals   NoShowApproval[]
+  reportAdjustments ReportAdjustment[]
   tripStops         TripStop[]
   driverDispatchers DriverDispatcher[]
   tripDispatchers   TripDispatcher[]
@@ -754,13 +755,14 @@ model Run {
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company     Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  driver      Driver?      @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  vehicle     Vehicle?     @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  unit        Unit?        @relation(fields: [companyId, unitId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  runSchedule RunSchedule? @relation(fields: [companyId, runScheduleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  company     Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  driver      Driver?            @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle     Vehicle?           @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  unit        Unit?              @relation(fields: [companyId, unitId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  runSchedule RunSchedule?       @relation(fields: [companyId, runScheduleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   trips       Trip[]
   incidents   Incident[]
+  adjustments ReportAdjustment[]
 
   @@unique([companyId, id])
   @@unique([companyId, id, serviceDate])
@@ -824,27 +826,28 @@ model Trip {
   createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company         Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  member          Member           @relation(fields: [companyId, memberId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  pickupFacility  Facility?        @relation("pickupFacility", fields: [companyId, pickupFacilityId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  dropoffFacility Facility?        @relation("dropoffFacility", fields: [companyId, dropoffFacilityId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  levelOfService  LevelOfService   @relation(fields: [companyId, levelOfServiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  payer           Payer?           @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  authorization   Authorization?   @relation(fields: [companyId, authorizationId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  company         Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  member          Member             @relation(fields: [companyId, memberId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  pickupFacility  Facility?          @relation("pickupFacility", fields: [companyId, pickupFacilityId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  dropoffFacility Facility?          @relation("dropoffFacility", fields: [companyId, dropoffFacilityId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  levelOfService  LevelOfService     @relation(fields: [companyId, levelOfServiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  payer           Payer?             @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  authorization   Authorization?     @relation(fields: [companyId, authorizationId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   // The date is part of the link, so a trip can never be on a run of another day.
-  run             Run?             @relation(fields: [companyId, runId, serviceDate], references: [companyId, id, serviceDate], onDelete: Restrict, onUpdate: Restrict)
-  driver          Driver?          @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  vehicle         Vehicle?         @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  noShowReason    NoShowReason?    @relation(fields: [companyId, noShowReasonId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  standingOrder   StandingOrder?   @relation(fields: [companyId, standingOrderId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  outboundTrip    Trip?            @relation("returnTrip", fields: [companyId, outboundTripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  returnTrips     Trip[]           @relation("returnTrip")
+  run             Run?               @relation(fields: [companyId, runId, serviceDate], references: [companyId, id, serviceDate], onDelete: Restrict, onUpdate: Restrict)
+  driver          Driver?            @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle         Vehicle?           @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  noShowReason    NoShowReason?      @relation(fields: [companyId, noShowReasonId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  standingOrder   StandingOrder?     @relation(fields: [companyId, standingOrderId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  outboundTrip    Trip?              @relation("returnTrip", fields: [companyId, outboundTripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  returnTrips     Trip[]             @relation("returnTrip")
   events          TripEvent[]
   stops           TripStop[]
   dispatchers     TripDispatcher[]
   incidents       Incident[]
   charge          TripCharge?
   approvals       NoShowApproval[]
+  adjustments     ReportAdjustment[]
 
   @@unique([companyId, id])
   @@unique([companyId, number])
@@ -1005,6 +1008,39 @@ model NoShowApproval {
   @@index([companyId, tripId])
   @@index([companyId, status])
   @@map("no_show_approval")
+}
+
+/// A figure of a report, corrected by hand. The calculated one stays visible next to it.
+/// Rows are never changed: taking one back adds a row that points to it.
+model ReportAdjustment {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  /// Either a trip or a run.
+  tripId     String?  @map("trip_id") @db.Uuid
+  runId      String?  @map("run_id") @db.Uuid
+  /// Checked by `FIGURES`.
+  figure     String
+  /// What the system had calculated at that moment.
+  calculated Decimal? @db.Decimal(14, 2)
+  /// Empty when this row takes another one back.
+  value      Decimal? @db.Decimal(14, 2)
+  reason     String
+  reversesId String?  @map("reverses_id") @db.Uuid
+  actorId    String   @map("actor_id") @db.Uuid
+  actorName  String   @map("actor_name")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company    Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  trip       Trip?             @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  run        Run?              @relation(fields: [companyId, runId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  reverses   ReportAdjustment? @relation("reversal", fields: [companyId, reversesId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  reversedBy ReportAdjustment? @relation("reversal")
+
+  @@unique([companyId, id])
+  @@unique([companyId, reversesId])
+  @@index([companyId, tripId])
+  @@index([companyId, runId])
+  @@map("report_adjustment")
 }
 
 /// Trips of one payer in one period.

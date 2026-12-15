@@ -125,7 +125,7 @@ The items marked done were tested with an in-memory database. They start working
 
 - [~] Overview: counters, today's trips and documents. The movable widgets are missing
 - [x] Reports with Excel export: trips, trips not done, runs, drivers, revenue, vehicle and member lists
-- [ ] Adjustments: correcting a figure of a report by hand, with a reason, next to the calculated one
+- [x] Adjustments: miles and revenue of a trip and hours of a run, corrected by hand with a reason. The calculated figure stays next to it, and invoices do not change
 - [ ] Analytics maps
 - [ ] Alerts and notifications
 

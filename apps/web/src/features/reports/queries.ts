@@ -1,6 +1,6 @@
-import { reportSchema, type Report, type ReportQuery } from '@armoosa/contracts';
-import type { ReportName } from '@armoosa/domain';
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
+import { adjustableSchema, reportSchema, type Report, type ReportQuery } from '@armoosa/contracts';
+import type { AdjustableReport, ReportName } from '@armoosa/domain';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCompany } from '@/features/auth/session';
 import { api } from '@/lib/api-client';
 
@@ -31,5 +31,29 @@ export function useReportExport(
   return useMutation({
     mutationFn: async (choice: ReportChoice) =>
       save(await api.get(addressOf(url, choice, true), reportSchema), choice),
+  });
+}
+
+export function useAdjustable(report: AdjustableReport, targetId: string) {
+  const url = useCompany().path(`reports/adjustable/${report}/${targetId}`);
+  return useQuery({
+    queryKey: [url],
+    queryFn: () => api.get(url, adjustableSchema),
+    staleTime: 0,
+  });
+}
+
+/** Adds an adjustment, or takes one back with `/:id/reverse`. */
+export function useAdjustmentStep() {
+  const { path } = useCompany();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ rest = '', body }: { rest?: string; body: object }) =>
+      api.send('POST', path(`reports/adjustments${rest}`), body),
+    onSettled: () =>
+      client.invalidateQueries({
+        predicate: ({ queryKey: [key] }) =>
+          typeof key === 'string' && key.startsWith(path('reports')),
+      }),
   });
 }

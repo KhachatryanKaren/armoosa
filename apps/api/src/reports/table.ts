@@ -17,6 +17,7 @@ export interface ReportContext {
   readonly currency: string;
   /** Prices are only for people who may see invoices. */
   readonly showsMoney: boolean;
+  readonly showsRuns: boolean;
   readonly query: ReportQuery;
 }
 export type ReportBuilder = (context: ReportContext) => Promise<Report>;
@@ -39,14 +40,15 @@ export function toReport<Row>(
   {
     count = rows.length,
     withoutPrice = null,
-  }: { count?: number; withoutPrice?: number | null } = {},
+    keyOf,
+  }: { count?: number; withoutPrice?: number | null; keyOf?: (row: Row) => string } = {},
 ): Report {
   const shown = columns.filter(({ isMoney }) => isMoney !== true || showsMoney);
+  const page = query.all ? rows : rows.slice(0, PAGE_ROWS);
   return {
     columns: shown.map(({ name, type }) => ({ name, type })),
-    rows: (query.all ? rows : rows.slice(0, PAGE_ROWS)).map((row) =>
-      shown.map(({ value }) => value(row)),
-    ),
+    rows: page.map((row) => shown.map(({ value }) => value(row))),
+    keys: keyOf === undefined ? null : page.map(keyOf),
     totals: shown.some(({ total }) => total !== undefined)
       ? shown.map(({ total }) => total ?? null)
       : null,
@@ -76,3 +78,7 @@ export const withoutPrice = (
       NOT: { charge: { is: countedCharge(context) } },
     },
   });
+
+/** Miles and money are counted in hundredths, because whole numbers add exactly. */
+export const hundredths = (value: { toString(): string }) => Math.round(Number(value) * 100);
+export const toText = (value: number) => (value / 100).toFixed(2);

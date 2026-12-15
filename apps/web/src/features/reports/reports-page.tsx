@@ -1,7 +1,15 @@
 'use client';
 
 import { reportQuerySchema, type Report } from '@armoosa/contracts';
-import { REPORT_NAMES, REPORTS, REVENUE_GROUPS, type ReportName } from '@armoosa/domain';
+import {
+  isCharged,
+  REPORT_NAMES,
+  REPORTS,
+  REVENUE_GROUPS,
+  type AdjustableReport,
+  type ReportName,
+  type TripStatus,
+} from '@armoosa/domain';
 import { Download } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
@@ -17,6 +25,7 @@ import { saveFile } from '@/lib/save-file';
 import { addDays, lastMonth, useFormat } from '@/lib/format';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { createXlsx } from '@/lib/xlsx';
+import { AdjustmentSheet } from './adjustment-sheet';
 import { useReport, useReportExport } from './queries';
 import { isNumeric, useReportText } from './use-report-text';
 
@@ -62,11 +71,16 @@ function OpenReport({ name, allowed }: OpenReportProps) {
   const fieldError = useFieldErrorText();
   const format = useFormat();
   const text = useReportText();
-  const { company } = useCompany();
+  const { company, can } = useCompany();
   const pathname = usePathname();
   const router = useRouter();
   const [period, setPeriod] = useState<Period>('thisMonth');
   const [range, setRange] = useState(() => rangeOf('thisMonth', format.today));
+  const [adjusting, setAdjusting] = useState<{
+    readonly report: AdjustableReport;
+    readonly targetId: string;
+    readonly name: string;
+  } | null>(null);
   const [groupBy, setGroupBy] = useState<string>('payer');
 
   const { hasPeriod } = REPORTS[name];
@@ -204,18 +218,32 @@ function OpenReport({ name, allowed }: OpenReportProps) {
             (data.count === 0 ? (
               <EmptyState title={t('emptyTitle')} text={hasPeriod ? t('emptyText') : undefined} />
             ) : (
-              <ReportTable report={data} />
+              <ReportTable
+                report={data}
+                {...(can('reportAdjustments:edit') &&
+                  (name === 'trips' || name === 'runs') && {
+                    onAdjust: (id: string, label: string) =>
+                      setAdjusting({ report: name, targetId: id, name: label }),
+                  })}
+              />
             ))}
         </Panel>
       )}
       {data !== undefined && data.rows.length < data.count && (
         <p className="text-muted">{t('firstRows', { count: data.rows.length })}</p>
       )}
+      {adjusting !== null && <AdjustmentSheet {...adjusting} onClose={() => setAdjusting(null)} />}
     </Page>
   );
 }
 
-function ReportTable({ report: { columns, rows, totals } }: { report: Report }) {
+interface ReportTableProps {
+  readonly report: Report;
+  /** Gets the trip or the run of a row and its name. */
+  readonly onAdjust?: (id: string, label: string) => void;
+}
+
+function ReportTable({ report: { columns, rows, totals, keys }, onAdjust }: ReportTableProps) {
   const t = useTranslations('reports');
   const { show } = useReportText();
   const cell = (type: Report['columns'][number]['type']) =>
@@ -224,6 +252,10 @@ function ReportTable({ report: { columns, rows, totals } }: { report: Report }) 
       // A long address is cut on a wide screen. The mouse and the Excel file show all of it.
       type === 'text' ? 'md:max-w-72 md:truncate' : 'whitespace-nowrap',
     );
+  const statusPlace = columns.findIndex(({ type }) => type === 'tripStatus');
+  /** Only a finished trip has figures. A run always has its planned hours. */
+  const hasFigures = (row: Report['rows'][number]) =>
+    statusPlace === -1 || isCharged(row[statusPlace] as TripStatus);
   return (
     <table className="data-table">
       <thead>
@@ -233,6 +265,7 @@ function ReportTable({ report: { columns, rows, totals } }: { report: Report }) 
               {t(`columns.${name}`)}
             </th>
           ))}
+          {onAdjust !== undefined && <th scope="col">{t('adjust.column')}</th>}
         </tr>
       </thead>
       <tbody>
@@ -252,6 +285,20 @@ function ReportTable({ report: { columns, rows, totals } }: { report: Report }) 
                 </td>
               );
             })}
+            {onAdjust !== undefined && (
+              <td className={hasFigures(row) ? undefined : 'max-md:hidden'}>
+                {hasFigures(row) && (
+                  <button
+                    type="button"
+                    aria-label={t('adjust.open', { name: String(row[0]) })}
+                    className="text-accent font-medium hover:underline"
+                    onClick={() => onAdjust(keys?.[index] ?? '', String(row[0]))}
+                  >
+                    {t('adjust.button')}
+                  </button>
+                )}
+              </td>
+            )}
           </tr>
         ))}
       </tbody>
@@ -270,6 +317,7 @@ function ReportTable({ report: { columns, rows, totals } }: { report: Report }) 
                 </td>
               );
             })}
+            {onAdjust !== undefined && <td className="max-md:hidden" />}
           </tr>
         </tfoot>
       )}

@@ -1,10 +1,20 @@
-import type { Report } from '@armoosa/contracts';
+import type { Report, ReportColumnName } from '@armoosa/contracts';
 import type { Prisma } from '@armoosa/database';
 import { isCharged, runHours, type RevenueGroup } from '@armoosa/domain';
 import { personName, vehicleName } from '../trips/trip-data.js';
-import { dayOf, inPeriod, toReport, type Column, type ReportContext } from './table.js';
+import { figuresOf, readAdjustments, type Adjustments } from './adjustments.js';
+import {
+  dayOf,
+  hundredths,
+  inPeriod,
+  toReport,
+  toText,
+  type Column,
+  type ReportContext,
+} from './table.js';
 
 const TRIP_SELECT = {
+  id: true,
   status: true,
   serviceDate: true,
   runId: true,
@@ -27,41 +37,44 @@ type TripRow = Prisma.TripGetPayload<{ select: typeof TRIP_SELECT }>;
 const tripsOf = (context: ReportContext): Promise<TripRow[]> =>
   context.tx.trip.findMany({ where: inPeriod(context), select: TRIP_SELECT });
 
-/** Miles and money are counted in hundredths, because whole numbers add exactly. */
+/** Miles and money in hundredths. */
+interface Amounts {
+  loadedMiles: number;
+  deadheadMiles: number;
+  revenue: number;
+}
+const AMOUNTS = ['loadedMiles', 'deadheadMiles', 'revenue'] as const;
+
 interface Sums {
   trips: number;
   completed: number;
   noShows: number;
   cancelled: number;
   withoutPrice: number;
-  loaded: number;
-  deadhead: number;
-  revenue: number;
+  readonly calculated: Amounts;
+  readonly adjusted: Amounts;
 }
-const hundredths = (value: { toString(): string }) => Math.round(Number(value) * 100);
-const toText = (value: number) => (value / 100).toFixed(2);
 
-function sumOf(trips: readonly TripRow[], currency: string): Sums {
+function sumOf(trips: readonly TripRow[], currency: string, adjustments: Adjustments): Sums {
   const sums: Sums = {
     trips: trips.length,
     completed: 0,
     noShows: 0,
     cancelled: 0,
     withoutPrice: 0,
-    loaded: 0,
-    deadhead: 0,
-    revenue: 0,
+    calculated: { loadedMiles: 0, deadheadMiles: 0, revenue: 0 },
+    adjusted: { loadedMiles: 0, deadheadMiles: 0, revenue: 0 },
   };
-  for (const { status, charge } of trips) {
+  for (const { id, status, charge } of trips) {
     sums.completed += Number(status === 'COMPLETED');
     sums.noShows += Number(status === 'NO_SHOW');
     sums.cancelled += Number(status === 'CANCELLED' || status === 'LATE_CANCEL');
-    if (charge !== null && !charge.isOutdated && charge.currency === currency) {
-      sums.loaded += hundredths(charge.loadedMiles);
-      sums.deadhead += hundredths(charge.deadheadMiles);
-      sums.revenue += hundredths(charge.total);
-    } else if (isCharged(status)) {
-      sums.withoutPrice += 1;
+    const figures = figuresOf(charge, currency);
+    sums.withoutPrice += Number(figures === null && isCharged(status));
+    for (const figure of AMOUNTS) {
+      const calculated = figures?.[figure] ?? 0;
+      sums.calculated[figure] += calculated;
+      sums.adjusted[figure] += adjustments.valueOf(figure, id) ?? calculated;
     }
   }
   return sums;
@@ -84,9 +97,6 @@ function groupBy<Key>(
   return groups;
 }
 
-const perUnit = (revenue: number, units: number): string | null =>
-  units === 0 ? null : (revenue / units).toFixed(2);
-
 type SumName = 'trips' | 'completed' | 'noShows' | 'cancelled' | 'withoutPrice';
 interface Summed {
   readonly sums: Sums;
@@ -98,34 +108,43 @@ const countColumn = (name: SumName, total: Sums): Column<Summed> => ({
   value: ({ sums }) => sums[name],
   total: total[name],
 });
-const mileColumns = (total: Sums): Column<Summed>[] => [
-  {
-    name: 'loadedMiles',
-    type: 'decimal',
-    value: ({ sums }) => toText(sums.loaded),
-    total: toText(total.loaded),
-  },
-  {
-    name: 'deadheadMiles',
-    type: 'decimal',
-    value: ({ sums }) => toText(sums.deadhead),
-    total: toText(total.deadhead),
-  },
-];
-const revenueColumn = (total: Sums): Column<Summed> => ({
-  name: 'revenue',
-  type: 'money',
-  isMoney: true,
-  value: ({ sums }) => toText(sums.revenue),
-  total: toText(total.revenue),
-});
-const perMileColumn = (total: Sums): Column<Summed> => ({
-  name: 'revenuePerMile',
-  type: 'money',
-  isMoney: true,
-  value: ({ sums }) => perUnit(sums.revenue, sums.loaded),
-  total: perUnit(total.revenue, total.loaded),
-});
+/** Miles and revenue, each with its corrected figure when there is one. */
+function amountColumns(total: Sums, adjustments: Adjustments): Column<Summed>[] {
+  return AMOUNTS.flatMap((figure) => {
+    const type =
+      figure === 'revenue'
+        ? ({ type: 'money', isMoney: true } as const)
+        : { type: 'decimal' as const };
+    const columnOf = (name: ReportColumnName, kind: 'calculated' | 'adjusted') => ({
+      name,
+      ...type,
+      value: ({ sums }: Summed) => toText(sums[kind][figure]),
+      total: toText(total[kind][figure]),
+    });
+    return [
+      columnOf(figure, 'calculated'),
+      ...(adjustments.has(figure) ? [columnOf(`${figure}Adjusted`, 'adjusted')] : []),
+    ];
+  });
+}
+
+function perMileColumns(total: Sums, adjustments: Adjustments): Column<Summed>[] {
+  const perMile = ({ revenue, loadedMiles }: Amounts) =>
+    loadedMiles === 0 ? null : (revenue / loadedMiles).toFixed(2);
+  const columnOf = (name: ReportColumnName, kind: 'calculated' | 'adjusted') => ({
+    name,
+    type: 'money' as const,
+    isMoney: true as const,
+    value: ({ sums }: Summed) => perMile(sums[kind]),
+    total: perMile(total[kind]),
+  });
+  return [
+    columnOf('revenuePerMile', 'calculated'),
+    ...(adjustments.has('revenue') || adjustments.has('loadedMiles')
+      ? [columnOf('revenuePerMileAdjusted', 'adjusted')]
+      : []),
+  ];
+}
 
 export async function runsReport(context: ReportContext): Promise<Report> {
   const { tx, currency } = context;
@@ -138,13 +157,23 @@ export async function runsReport(context: ReportContext): Promise<Report> {
     orderBy: [{ serviceDate: 'asc' }, { startTime: 'asc' }, { name: 'asc' }],
   });
   const trips = (await tripsOf(context)).filter(({ runId }) => runId !== null);
+  const adjustments = await readAdjustments(context);
   const byRun = groupBy(trips, ({ runId }) => runId);
   const rows = runs.map((run) => ({
     run,
     hours: runHours(run.startTime, run.endTime),
-    sums: sumOf(byRun.get(run.id) ?? [], currency),
+    sums: sumOf(byRun.get(run.id) ?? [], currency, adjustments),
   }));
-  const total = sumOf(trips, currency);
+  const total = sumOf(trips, currency, adjustments);
+
+  const plannedHours = rows.reduce((sum, { hours }) => sum + hours, 0);
+  const hoursAdjusted: Column<(typeof rows)[number]> = {
+    name: 'plannedHoursAdjusted',
+    type: 'decimal',
+    value: ({ run, hours }) =>
+      toText(adjustments.valueOf('plannedHours', run.id) ?? hundredths(hours)),
+    total: toText(hundredths(plannedHours) + adjustments.difference('plannedHours')),
+  };
 
   const columns: Column<(typeof rows)[number]>[] = [
     { name: 'run', type: 'text', value: ({ run }) => run.name },
@@ -158,22 +187,26 @@ export async function runsReport(context: ReportContext): Promise<Report> {
       name: 'plannedHours',
       type: 'decimal',
       value: ({ hours }) => hours.toFixed(2),
-      total: rows.reduce((sum, { hours }) => sum + hours, 0).toFixed(2),
+      total: plannedHours.toFixed(2),
     },
+    ...(adjustments.has('plannedHours') ? [hoursAdjusted] : []),
     countColumn('trips', total),
     countColumn('completed', total),
     countColumn('noShows', total),
     countColumn('cancelled', total),
-    ...mileColumns(total),
-    revenueColumn(total),
+    ...amountColumns(total, adjustments),
   ];
-  return toReport(context, columns, rows, { withoutPrice: total.withoutPrice });
+  return toReport(context, columns, rows, {
+    withoutPrice: total.withoutPrice,
+    keyOf: ({ run }) => run.id,
+  });
 }
 
 /** Counts a trip for the person who really did it, also when the run has another driver now. */
 export async function driversReport(context: ReportContext): Promise<Report> {
   const { tx, companyId, currency } = context;
   const trips = (await tripsOf(context)).filter(({ status }) => isCharged(status));
+  const adjustments = await readAdjustments(context);
   const byDriver = groupBy(trips, ({ driverId }) => driverId);
   const runs = await tx.run.groupBy({
     by: ['driverId'],
@@ -195,9 +228,9 @@ export async function driversReport(context: ReportContext): Promise<Report> {
     .map(({ id, name }) => ({
       name,
       runs: runsOf.get(id) ?? 0,
-      sums: sumOf(byDriver.get(id) ?? [], currency),
+      sums: sumOf(byDriver.get(id) ?? [], currency, adjustments),
     }));
-  const total = sumOf(trips, currency);
+  const total = sumOf(trips, currency, adjustments);
 
   const columns: Column<(typeof rows)[number]>[] = [
     { name: 'driver', type: 'text', value: ({ name }) => name },
@@ -210,9 +243,8 @@ export async function driversReport(context: ReportContext): Promise<Report> {
     countColumn('completed', total),
     countColumn('noShows', total),
     { ...countColumn('cancelled', total), name: 'lateCancels' },
-    ...mileColumns(total),
-    revenueColumn(total),
-    perMileColumn(total),
+    ...amountColumns(total, adjustments),
+    ...perMileColumns(total, adjustments),
   ];
   return toReport(context, columns, rows, { withoutPrice: total.withoutPrice });
 }
@@ -231,14 +263,15 @@ const GROUPS: Readonly<
 export async function revenueReport(context: ReportContext): Promise<Report> {
   const { query, currency } = context;
   const trips = (await tripsOf(context)).filter(({ status }) => isCharged(status));
+  const adjustments = await readAdjustments(context);
   const group = GROUPS[query.groupBy];
   const rows = [...groupBy(trips, (trip) => group(trip)?.id ?? null).values()]
     .map((members) => ({
       name: (members[0] && group(members[0])?.name) ?? null,
-      sums: sumOf(members, currency),
+      sums: sumOf(members, currency, adjustments),
     }))
     .sort((one, other) => (one.name ?? '').localeCompare(other.name ?? ''));
-  const total = sumOf(trips, currency);
+  const total = sumOf(trips, currency, adjustments);
 
   const columns: Column<(typeof rows)[number]>[] = [
     {
@@ -248,9 +281,8 @@ export async function revenueReport(context: ReportContext): Promise<Report> {
     },
     countColumn('trips', total),
     countColumn('withoutPrice', total),
-    ...mileColumns(total),
-    revenueColumn(total),
-    perMileColumn(total),
+    ...amountColumns(total, adjustments),
+    ...perMileColumns(total, adjustments),
   ];
   return toReport(context, columns, rows, { withoutPrice: total.withoutPrice });
 }

@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
 import { conflict, forbidden } from '../common/app-error.js';
+import { adjustmentsReport } from './adjustments-report.js';
 import { membersReport, vehiclesReport } from './directories.js';
 import { driversReport, revenueReport, runsReport } from './grouped-reports.js';
 import { MOST_ROWS, type ReportBuilder } from './table.js';
@@ -17,6 +18,7 @@ const BUILDERS: Readonly<Record<ReportName, ReportBuilder>> = {
   revenue: revenueReport,
   vehicles: vehiclesReport,
   members: membersReport,
+  adjustments: adjustmentsReport,
 };
 
 @Injectable()
@@ -36,6 +38,7 @@ export class ReportService {
         companyId,
         currency,
         showsMoney: can(member, 'invoices:view'),
+        showsRuns: can(member, 'runs:view'),
         query,
       });
       if (query.all && report.count > MOST_ROWS) {

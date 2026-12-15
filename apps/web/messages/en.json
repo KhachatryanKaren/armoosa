@@ -202,7 +202,10 @@
     "approval_asked": "Another person has just asked for this approval.",
     "approval_answered": "This question is already answered.",
     "approval_own": "Another person has to answer your question.",
-    "report_too_long": "This file would have more than 20,000 rows. Choose a shorter period."
+    "report_too_long": "This file would have more than 20,000 rows. Choose a shorter period.",
+    "adjustment_exists": "This figure is already adjusted. Take back that adjustment first.",
+    "adjustment_reversed": "Another person has just taken this adjustment back.",
+    "nothing_to_adjust": "Only a finished trip has figures to adjust."
   },
   "fieldErrors": {
     "invalid": "Check this value.",
@@ -241,7 +244,8 @@
     "not_near_trip_day": "This time is too far from the day of the trip.",
     "unlikely_miles": "This distance looks wrong. Check it.",
     "more_than_balance": "This is more than the balance due.",
-    "period_too_long": "Choose at most 92 days."
+    "period_too_long": "Choose at most 92 days.",
+    "same_value": "This is the calculated value already."
   },
   "recordSections": {
     "identity": "Identity",
@@ -624,7 +628,9 @@
     "taxId": "Tax ID",
     "paymentInstructions": "How to pay",
     "report": "Report",
-    "exported": "Saved as an Excel file"
+    "exported": "Saved as an Excel file",
+    "revenue": "Revenue",
+    "plannedHours": "Planned hours"
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
@@ -834,7 +840,8 @@
       "invoice": "Invoice",
       "payment": "Payment",
       "no_show_approval": "No-show approval",
-      "report": "Report"
+      "report": "Report",
+      "report_adjustment": "Report adjustment"
     },
     "reason": "Reason: {reason}"
   },
@@ -1475,7 +1482,8 @@
       "drivers": "Drivers",
       "revenue": "Revenue",
       "vehicles": "Vehicle list",
-      "members": "Member list"
+      "members": "Member list",
+      "adjustments": "Adjustments"
     },
     "texts": {
       "trips": "Every trip of the period, with its times, crew, miles and price.",
@@ -1484,7 +1492,8 @@
       "drivers": "Work and revenue of every driver. A trip counts for the person who really did it.",
       "revenue": "Checked prices of finished trips, also when they are not invoiced yet.",
       "vehicles": "All vehicles as they are now.",
-      "members": "All members as they are now, without medical or private notes."
+      "members": "All members as they are now, without medical or private notes.",
+      "adjustments": "Figures corrected by hand, with the calculated value next to them."
     },
     "periods": {
       "week": "Last 7 days",
@@ -1583,7 +1592,48 @@
       "city": "City",
       "state": "State",
       "zip": "ZIP code",
-      "policyNumber": "Policy number"
+      "policyNumber": "Policy number",
+      "loadedMilesAdjusted": "Miles with passenger, adjusted",
+      "deadheadMilesAdjusted": "Empty miles, adjusted",
+      "priceAdjusted": "Price, adjusted",
+      "revenueAdjusted": "Revenue, adjusted",
+      "revenuePerMileAdjusted": "Revenue per mile, adjusted",
+      "plannedHoursAdjusted": "Planned hours, adjusted",
+      "adjustedItem": "Trip or run",
+      "figure": "Figure",
+      "calculated": "Calculated",
+      "adjusted": "Adjusted",
+      "adjustedBy": "Adjusted by",
+      "adjustedAt": "Adjusted at",
+      "reversedBy": "Taken back by",
+      "reversedAt": "Taken back at",
+      "reversalReason": "Why taken back"
+    },
+    "figures": {
+      "loadedMiles": "Miles with passenger",
+      "deadheadMiles": "Empty miles",
+      "revenue": "Revenue",
+      "plannedHours": "Planned hours"
+    },
+    "adjust": {
+      "column": "Adjust",
+      "button": "Adjust",
+      "open": "Adjust the figures of {name}",
+      "title": {
+        "trips": "Figures of trip {name}",
+        "runs": "Figures of {name}"
+      },
+      "text": "An adjustment changes only the reports. The calculated figure stays visible next to it, and invoices do not change.",
+      "close": "Close",
+      "change": "{from} → {to}",
+      "saved": "{name}, {time}",
+      "reverse": "Take back",
+      "reverseReason": "Why is this adjustment wrong?",
+      "figure": "Figure",
+      "value": "Right value",
+      "calculated": "Calculated: {value}",
+      "reason": "Reason",
+      "save": "Save adjustment"
     }
   }
 }

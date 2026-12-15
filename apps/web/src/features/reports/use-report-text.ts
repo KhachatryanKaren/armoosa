@@ -1,12 +1,19 @@
 import type { NotBilledReason, ReportCell, ReportCellType } from '@armoosa/contracts';
-import type { TripStatus } from '@armoosa/domain';
+import type { Figure, TripStatus } from '@armoosa/domain';
 import { useTranslations } from 'next-intl';
 import { useRecordText } from '@/features/records/use-record-text';
 import { useFormat } from '@/lib/format';
 import type { XlsxType, XlsxValue } from '@/lib/xlsx';
 
 /** Types whose values are words. Excel gets the same words as the page. */
-const WORDS = new Set<ReportCellType>(['text', 'yesNo', 'choice', 'tripStatus', 'notBilled']);
+const WORDS = new Set<ReportCellType>([
+  'text',
+  'yesNo',
+  'choice',
+  'tripStatus',
+  'notBilled',
+  'figure',
+]);
 const isWords = (type: ReportCellType): type is Exclude<ReportCellType, XlsxType> | 'text' =>
   WORDS.has(type);
 
@@ -30,6 +37,8 @@ export function useReportText() {
         return trips(value as TripStatus);
       case 'notBilled':
         return t(`notBilled.${value as NotBilledReason}`);
+      case 'figure':
+        return t(`figures.${value as Figure}`);
       default:
         return String(value);
     }
