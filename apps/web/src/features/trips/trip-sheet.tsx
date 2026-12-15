@@ -1,0 +1,68 @@
+'use client';
+
+import { useTranslations } from 'next-intl';
+import { useState } from 'react';
+import { Notice, Skeleton } from '@/components/feedback';
+import { Sheet } from '@/components/sheet';
+import { useErrorText } from '@/lib/use-error-text';
+import { useOpenedTrip } from './queries';
+import { TripDetails } from './trip-details';
+import { TripForm } from './trip-form';
+
+export const NEW_TRIP = 'new';
+
+interface TripSheetProps {
+  /** `null` for a new trip. */
+  readonly id: string | null;
+  /** Day of a new trip. Today when it is missing. */
+  readonly day?: string;
+  readonly onClose: () => void;
+}
+
+export function TripSheet({ id, day, onClose }: TripSheetProps) {
+  const t = useTranslations('trips');
+  const errorText = useErrorText();
+  const opened = useOpenedTrip(id);
+  const [editing, setEditing] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [asksToDiscard, setAsksToDiscard] = useState(false);
+  const stopEditing = () => {
+    setEditing(false);
+    setDirty(false);
+    setAsksToDiscard(false);
+  };
+  const leaving = {
+    asksToDiscard,
+    onKeepEditing: () => setAsksToDiscard(false),
+    onDirtyChange: setDirty,
+  };
+
+  let title = t('add');
+  if (id !== null) {
+    title = editing ? t('edit') : t('one', { number: opened.data?.trip.number ?? '' });
+  }
+
+  return (
+    <Sheet
+      title={title}
+      closeLabel={t('close')}
+      onClose={() => (dirty ? setAsksToDiscard(true) : onClose())}
+    >
+      {opened.isError && (
+        <div className="p-5">
+          <Notice tone="danger">{errorText(opened.error)}</Notice>
+        </div>
+      )}
+      {id !== null && opened.isPending && <Skeleton rows={8} />}
+      {id === null && (
+        <TripForm opened={null} day={day} onDone={onClose} onCancel={onClose} {...leaving} />
+      )}
+      {opened.data !== undefined &&
+        (editing ? (
+          <TripForm opened={opened.data} onDone={stopEditing} onCancel={stopEditing} {...leaving} />
+        ) : (
+          <TripDetails opened={opened.data} onEdit={() => setEditing(true)} />
+        ))}
+    </Sheet>
+  );
+}

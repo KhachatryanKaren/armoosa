@@ -94,6 +94,8 @@ function InvitationForm({ token, preview }: InvitationFormProps) {
   return (
     <AuthCard title={t('title', { company: companyName })} text={t('text', { email })}>
       <form
+        // Before React is ready the browser sends the form itself. GET would show the password.
+        method="post"
         noValidate
         className="flex flex-col gap-4"
         onSubmit={(event) => void handleSubmit((input) => accept.mutate(input))(event)}

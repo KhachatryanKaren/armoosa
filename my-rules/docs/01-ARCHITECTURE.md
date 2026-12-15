@@ -1,7 +1,7 @@
 # Architecture
 
 **Size:** C, monorepo
-**Updated:** 2026-12-14
+**Updated:** 2026-12-15
 
 ## Overview
 
@@ -23,9 +23,8 @@ Style: modular monolith. One API with a separate module per business area. This 
 | `apps/api` | Ready | Business logic, permissions, REST under `/v1` |
 | `packages/contracts` | Ready | Zod schemas and types used by both sides |
 | `packages/config` | Ready | Shared TypeScript settings and the `.env` loader |
-| `packages/database` | Connected, no tables yet | Prisma schema, migrations, client |
-| `packages/ui` | Next | Shared web components |
-| `packages/domain` | With trips and billing | Pricing, no-show and status rules |
+| `packages/database` | Ready | Prisma schema, migrations, client, in-memory database for tests |
+| `packages/domain` | Ready | Pure rules without a database: permissions, trip steps, assignment checks, timezones |
 | `apps/worker` | When the first background job is needed | Alerts, recurring trips, PDFs |
 | `apps/mobile` | Phase 4 | Driver app |
 
@@ -35,13 +34,26 @@ Apps depend on packages, never the other way round.
 
 - The web server calls the API at `API_URL`.
 - The browser calls `/api/v1/...` on the web app's own address, and Next.js forwards it to the API. Login cookies therefore stay on one site.
-- Both use `getJson()` in `apps/web/src/lib/api-client.ts`, which checks every answer against a schema from `packages/contracts`.
+- `apps/web/src/lib/api-client.ts` checks every answer against a schema from `packages/contracts`, and renews an expired login once before it gives up.
+- Forms and the API use the same schemas. Every error has the shape `{ error: { code, message, fields? } }`, and the web app translates the codes.
 
 ## Database connection
 
 - `DATABASE_URL` is the pooled Neon link, used by the API. `DIRECT_URL` is the direct link, used only for migrations.
 - `GET /v1/health` says the API runs. `GET /v1/health/ready` also checks the database, and answers 503 when it is down.
-- The current login is the database owner, which skips row-level security. Before the first company data is stored, the API needs its own limited login.
+- Queries run only through `DatabaseService.run(context, work)`. It opens a transaction, switches to the limited role `armoosa_api`, and sets the company and user for row-level security. Both end with the transaction.
+- The connection itself still belongs to the database owner. A separate login for the API is an open task.
+- Links between records contain the company, so a record cannot point to another company.
+- `pnpm run db:migrate` applies new migrations.
+
+## Main parts of the API
+
+| Part | Purpose |
+|---|---|
+| `auth` | Login, refresh, invitations, and the guard. A route without a declared right is closed |
+| `records` | One engine for all simple lists. A new kind needs a schema in `contracts`, a table, and a form definition in the web app |
+| `trips` | Trips, steps, assignment and the dispatch board |
+| `audit` | History of changes, saved in the same transaction as the change |
 
 ## Environment variables
 
@@ -54,6 +66,8 @@ Apps depend on packages, never the other way round.
 
 - Security headers, and only the web app's address may call the API from a browser
 - Login tokens and cookies are removed from logs, and request bodies are not logged
+- Medical notes, trip notes and diagnosis codes are encrypted with `DATA_KEY` before they reach the database. Losing this key means losing those texts
+- Passwords use argon2id. Refresh and invitation tokens are stored only as hashes
 - Package install scripts are blocked
 
 ## Rules for the next modules

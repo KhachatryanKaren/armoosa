@@ -88,18 +88,41 @@ export function AuditPage() {
   );
 }
 
-function shown(value: unknown): string {
-  if (value === null || value === undefined || value === '') {
-    return '–';
-  }
-  return typeof value === 'string' ? value : JSON.stringify(value);
+/** Saved values as people know them, for example "Garage" for `GARAGE`. */
+function useShownValue(): (value: unknown) => string {
+  const t = useTranslations('records');
+  const choices = useTranslations('choices');
+  const roles = useTranslations('companies.roles');
+  return (value) => {
+    if (value === null || value === undefined || value === '') {
+      return '–';
+    }
+    if (typeof value === 'boolean') {
+      return value ? t('yes') : t('no');
+    }
+    if (typeof value === 'string') {
+      if (/^[A-Z_]+$/.test(value)) {
+        const texts = [choices, roles].find((candidate) => candidate.has(value as never));
+        return texts === undefined ? value : texts(value as never);
+      }
+      return value;
+    }
+    if (Array.isArray(value)) {
+      return value.length === 0 ? '–' : value.join(', ');
+    }
+    return JSON.stringify(value);
+  };
 }
 
 function AuditRow({ event }: { event: AuditEvent }) {
   const t = useTranslations('audit');
   const fields = useTranslations('fields');
   const format = useFormat();
-  const names = [...new Set(Object.keys({ ...event.before, ...event.after }))];
+  const shown = useShownValue();
+  // Fields that were and stayed empty say nothing.
+  const names = Object.keys({ ...event.before, ...event.after }).filter(
+    (name) => shown(event.before?.[name]) !== shown(event.after?.[name]),
+  );
 
   return (
     <li>

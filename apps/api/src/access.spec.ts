@@ -123,7 +123,7 @@ describe('login, team, settings and audit', () => {
       expect(response.body).toMatchObject({
         error: {
           code: 'validation_failed',
-          fields: { email: 'invalid_format', password: 'too_small' },
+          fields: { email: 'invalid_format', password: 'missing' },
         },
       });
     });
@@ -190,7 +190,9 @@ describe('login, team, settings and audit', () => {
 
     it('checks the values and replaces an unknown timezone', async () => {
       const response = await register(api.browser(), { password: 'short' }).expect(400);
-      expect(response.body).toMatchObject({ error: { fields: { password: 'too_small' } } });
+      expect(response.body).toMatchObject({
+        error: { fields: { password: 'password_too_short' } },
+      });
 
       const browser = api.browser();
       await register(browser, { timezone: 'Etc/Unknown' }).expect(204);

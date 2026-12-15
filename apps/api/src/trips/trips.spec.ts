@@ -1,0 +1,405 @@
+import {
+  boardSchema,
+  createdInvitationSchema,
+  openedTripSchema,
+  recordSchema,
+  tripPageSchema,
+  tripSchema,
+  type RecordKind,
+  type Trip,
+} from '@armoosa/contracts';
+import type { Permission } from '@armoosa/domain';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { startTestApi, type Browser, type TestApi } from '../testing.js';
+
+const DAY = '2027-01-20';
+const NEXT_DAY = '2027-01-21';
+
+describe('trips', () => {
+  let api: TestApi;
+  let owner: Browser;
+  let companyId: string;
+  let companyNumber = 0;
+  let ids: Record<'member' | 'walking' | 'wheelchair' | 'payer' | 'authorization', string>;
+
+  const path = (rest: string, company = companyId) => `/api/v1/companies/${company}/${rest}`;
+
+  async function add(kind: RecordKind, fields: object): Promise<string> {
+    const response = await owner.post(path(`records/${kind}`)).send(fields);
+    expect(response.status, `${kind}: ${JSON.stringify(response.body)}`).toBe(201);
+    return recordSchema.parse(response.body).id;
+  }
+
+  const tripInput = (change: object = {}) => ({
+    memberId: ids.member,
+    serviceDate: DAY,
+    willCall: false,
+    pickupTime: '09:00',
+    appointmentTime: '10:00',
+    pickupLabel: 'Home',
+    pickupAddress: '1 Main St, Glendale',
+    dropoffLabel: 'Clinic',
+    dropoffAddress: '2 Oak Ave, Burbank',
+    levelOfServiceId: ids.walking,
+    escorts: 0,
+    careAttendants: 0,
+    notes: 'Gate code 1234',
+    returnTrip: 'NONE',
+    ...change,
+  });
+
+  async function createTrip(change: object = {}): Promise<Trip> {
+    const response = await owner.post(path('trips')).send(tripInput(change));
+    expect(response.status, JSON.stringify(response.body)).toBe(201);
+    const [trip] = z.array(tripSchema).parse(response.body);
+    return trip ?? expect.fail('no trip');
+  }
+
+  const createVehicle = (fleetNumber: string, change: object = {}) =>
+    add('vehicles', {
+      fleetNumber,
+      plate: `P${fleetNumber}`,
+      ambulatorySeats: 3,
+      wheelchairPositions: 1,
+      stretcherPositions: 0,
+      hasLift: true,
+      fuelType: 'GASOLINE',
+      status: 'ACTIVE',
+      ...change,
+    });
+
+  const runInput = (name: string, change: object = {}) => ({
+    name,
+    serviceDate: DAY,
+    startTime: '06:00',
+    endTime: '14:00',
+    attendants: 0,
+    status: 'PLANNED',
+    ...change,
+  });
+  const createRun = (name: string, change: object = {}) => add('runs', runInput(name, change));
+
+  const assign = (tripId: string, runId: string | null, by = owner) =>
+    by.put(path(`trips/${tripId}/run`)).send({ runId });
+  const step = (tripId: string, from: string, to: string, more: object = {}, by = owner) =>
+    by.post(path(`trips/${tripId}/step`)).send({ from, to, ...more });
+
+  const codeOf = (body: unknown) =>
+    z.object({ error: z.object({ code: z.string() }) }).parse(body).error.code;
+  const board = async (date = DAY) =>
+    boardSchema.parse((await owner.get(path(`board?date=${date}`)).expect(200)).body);
+
+  async function employee(permissions: Permission[]): Promise<Browser> {
+    const response = await owner.post(path('team/invitations')).send({
+      email: `${crypto.randomUUID()}@example.com`,
+      firstName: 'New',
+      lastName: 'Person',
+      role: 'EMPLOYEE',
+      permissions,
+    });
+    return api.join(createdInvitationSchema.parse(response.body).token);
+  }
+
+  beforeAll(async () => {
+    api = await startTestApi();
+  });
+
+  afterAll(async () => {
+    await api.close();
+  });
+
+  beforeEach(async () => {
+    companyNumber += 1;
+    const company = await api.createCompany(`trips-${companyNumber}`);
+    companyId = company.companyId;
+    owner = await api.join(company.token);
+
+    const level = { capacityUnits: 1, requiresAttendant: false, sortOrder: 0, status: 'ACTIVE' };
+    const walking = await add('levelsOfService', {
+      ...level,
+      name: 'Ambulatory',
+      positionType: 'AMBULATORY',
+      requiresLift: false,
+    });
+    const wheelchair = await add('levelsOfService', {
+      ...level,
+      name: 'Wheelchair',
+      positionType: 'WHEELCHAIR',
+      requiresLift: true,
+    });
+    const payer = await add('payers', {
+      name: 'Medicaid',
+      type: 'MEDICAID',
+      requiresAuthorization: true,
+      paysNoShow: false,
+      noShowWaitFrom: 'ARRIVAL',
+      noShowLateGraceMinutes: 0,
+      noShowEvidence: 'NONE',
+      noShowWithoutArrival: 'NEVER',
+      status: 'ACTIVE',
+    });
+    const member = await add('members', {
+      firstName: 'Mary',
+      lastName: 'Stone',
+      sex: 'FEMALE',
+      requiresAttendant: false,
+      escorts: 0,
+      careAttendants: 0,
+      status: 'ACTIVE',
+    });
+    const authorization = await add('authorizations', {
+      memberId: member,
+      payerId: payer,
+      number: 'A-1',
+      validFrom: DAY,
+      validTo: DAY,
+      tripsAuthorized: 1,
+    });
+    ids = { member, walking, wheelchair, payer, authorization };
+  });
+
+  it('creates a trip in the time of the company, with a way back', async () => {
+    const response = await owner
+      .post(path('trips'))
+      .send(tripInput({ returnTrip: 'WILL_CALL' }))
+      .expect(201);
+    const [there, back] = z.array(tripSchema).parse(response.body);
+    expect(there).toMatchObject({
+      number: 1,
+      status: 'SCHEDULED',
+      memberName: 'Mary Stone',
+      // 09:00 in Los Angeles, with the 15-minute window of the company.
+      pickupAt: '2027-01-20T17:00:00.000Z',
+      pickupUntil: '2027-01-20T17:15:00.000Z',
+      appointmentAt: '2027-01-20T18:00:00.000Z',
+    });
+    expect(back).toMatchObject({
+      number: 2,
+      status: 'WILL_CALL',
+      pickupAt: null,
+      pickupAddress: '2 Oak Ave, Burbank',
+      dropoffAddress: '1 Main St, Glendale',
+    });
+  });
+
+  it('encrypts notes and returns the same form values', async () => {
+    const { id } = await createTrip();
+    const opened = openedTripSchema.parse((await owner.get(path(`trips/${id}`))).body);
+    expect(opened.input).toMatchObject({ pickupTime: '09:00', notes: 'Gate code 1234' });
+    expect(opened.names[ids.member]).toBe('Mary Stone');
+
+    const row = await api.client.trip.findUniqueOrThrow({ where: { id } });
+    expect(row.notes).toMatch(/^v1\./);
+    const events = await api.client.auditEvent.findMany({ where: { companyId } });
+    expect(JSON.stringify(events)).not.toContain('Gate code');
+
+    await owner
+      .put(path(`trips/${id}`))
+      .send(opened.input)
+      .expect(200);
+    const again = openedTripSchema.parse((await owner.get(path(`trips/${id}`))).body);
+    expect(again).toEqual(opened);
+  });
+
+  it.each([
+    [{ pickupTime: '' }, 'pickupTime'],
+    [{ appointmentTime: '08:00' }, 'appointmentTime'],
+    [{ returnTrip: 'TIMED' }, 'returnTime'],
+    [{ returnTrip: 'TIMED', returnTime: '08:00' }, 'returnTime'],
+    [
+      { pickupTime: '09:00', appointmentTime: '10:00', returnTrip: 'TIMED', returnTime: '09:30' },
+      'returnTime',
+    ],
+    [{ pickupAddress: ' ' }, 'pickupAddress'],
+    [{ serviceDate: '2003-01-01', memberId: 'x' }, 'memberId'],
+  ])('refuses a wrong plan: %o', async (change, field) => {
+    const response = await owner.post(path('trips')).send(tripInput(change)).expect(400);
+    expect(response.body).toHaveProperty(['error', 'fields', field]);
+  });
+
+  it('goes through the whole day and remembers every step', async () => {
+    const vehicleId = await createVehicle('1');
+    const runId = await createRun('Morning', { vehicleId });
+    const { id } = await createTrip();
+
+    expect((await board()).unassigned).toHaveLength(1);
+    await assign(id, runId).expect(200);
+    const assigned = await board();
+    expect(assigned.unassigned).toEqual([]);
+    expect(assigned.runs[0]).toMatchObject({ warnings: ['no_driver'], trips: [{ id }] });
+
+    await step(id, 'ASSIGNED', 'EN_ROUTE').expect(200);
+    await step(id, 'EN_ROUTE', 'ARRIVED').expect(200);
+    await step(id, 'ARRIVED', 'ON_BOARD').expect(200);
+    expect(codeOf((await step(id, 'ON_BOARD', 'CANCELLED').expect(409)).body)).toBe(
+      'step_not_allowed',
+    );
+    await step(id, 'ON_BOARD', 'COMPLETED').expect(200);
+
+    const { events, input } = openedTripSchema.parse((await owner.get(path(`trips/${id}`))).body);
+    expect(events.map(({ toStatus }) => toStatus)).toEqual([
+      'SCHEDULED',
+      'ASSIGNED',
+      'EN_ROUTE',
+      'ARRIVED',
+      'ON_BOARD',
+      'COMPLETED',
+    ]);
+    expect(
+      codeOf(
+        (
+          await owner
+            .put(path(`trips/${id}`))
+            .send(input)
+            .expect(409)
+        ).body,
+      ),
+    ).toBe('trip_started');
+    expect(codeOf((await assign(id, null).expect(409)).body)).toBe('trip_started');
+  });
+
+  it('refuses a step when somebody was faster', async () => {
+    const { id } = await createTrip();
+    await step(id, 'SCHEDULED', 'CANCELLED', { note: 'Feels ill' }).expect(200);
+    expect(codeOf((await step(id, 'SCHEDULED', 'CANCELLED').expect(409)).body)).toBe(
+      'changed_meanwhile',
+    );
+  });
+
+  it('marks a late cancellation', async () => {
+    const soon = await createTrip();
+    await api.client.trip.update({
+      where: { id: soon.id },
+      data: { pickupAt: new Date(Date.now() + 60 * 60 * 1000) },
+    });
+    const cancelled = await step(soon.id, 'SCHEDULED', 'CANCELLED').expect(200);
+    expect(tripSchema.parse(cancelled.body).status).toBe('LATE_CANCEL');
+  });
+
+  it('asks for a reason of a no-show', async () => {
+    const reasonId = await add('noShowReasons', {
+      code: 'X',
+      label: 'Not there',
+      billable: true,
+      sortOrder: 0,
+      status: 'ACTIVE',
+    });
+    const { id } = await createTrip();
+    await assign(id, await createRun('Morning')).expect(200);
+    await step(id, 'ASSIGNED', 'EN_ROUTE').expect(200);
+    await step(id, 'EN_ROUTE', 'ARRIVED').expect(200);
+    await step(id, 'ARRIVED', 'NO_SHOW').expect(400);
+    await step(id, 'ARRIVED', 'NO_SHOW', { noShowReasonId: reasonId }).expect(200);
+  });
+
+  it('releases a will-call with a pickup time', async () => {
+    const { id } = await createTrip({ willCall: true, pickupTime: '', appointmentTime: '' });
+    expect((await board()).willCalls).toHaveLength(1);
+    await step(id, 'WILL_CALL', 'SCHEDULED').expect(400);
+    const released = await step(id, 'WILL_CALL', 'SCHEDULED', { pickupTime: '11:30' }).expect(200);
+    expect(tripSchema.parse(released.body).pickupAt).toBe('2027-01-20T19:30:00.000Z');
+  });
+
+  describe('assignment', () => {
+    it('refuses a vehicle without a lift, a full vehicle and another day', async () => {
+      const noLift = await createRun('No lift', {
+        vehicleId: await createVehicle('1', { hasLift: false }),
+      });
+      const small = await createRun('Small', {
+        vehicleId: await createVehicle('2', { ambulatorySeats: 1 }),
+      });
+      const tomorrow = await createRun('Tomorrow', { serviceDate: NEXT_DAY });
+      const wheelchair = await createTrip({ levelOfServiceId: ids.wheelchair });
+      const family = await createTrip({ escorts: 2 });
+
+      expect(codeOf((await assign(wheelchair.id, noLift).expect(409)).body)).toBe('needs_lift');
+      expect(codeOf((await assign(family.id, small).expect(409)).body)).toBe('does_not_fit');
+      expect(codeOf((await assign(family.id, tomorrow).expect(409)).body)).toBe('other_day');
+      // A refused assignment leaves nothing behind.
+      expect((await board()).unassigned).toHaveLength(2);
+      expect(await api.client.tripEvent.count({ where: { tripId: family.id } })).toBe(1);
+    });
+
+    it('needs a valid authorization and counts its trips', async () => {
+      const runId = await createRun('Morning');
+      const payer = { payerId: ids.payer };
+      const without = await createTrip(payer);
+      const first = await createTrip({ ...payer, authorizationId: ids.authorization });
+      const second = await createTrip({ ...payer, authorizationId: ids.authorization });
+
+      expect(codeOf((await assign(without.id, runId).expect(409)).body)).toBe(
+        'authorization_missing',
+      );
+      await assign(first.id, runId).expect(200);
+      expect(codeOf((await assign(second.id, runId).expect(409)).body)).toBe(
+        'authorization_used_up',
+      );
+      await assign(first.id, null).expect(200);
+      await assign(second.id, runId).expect(200);
+    });
+
+    it('takes a trip off its run when the day changes', async () => {
+      const runId = await createRun('Morning');
+      const { id } = await createTrip();
+      await assign(id, runId).expect(200);
+      const moved = await owner
+        .put(path(`trips/${id}`))
+        .send(tripInput({ serviceDate: NEXT_DAY }))
+        .expect(200);
+      expect(tripSchema.parse(moved.body)).toMatchObject({ status: 'SCHEDULED', runId: null });
+    });
+
+    it('does not move or delete a run that has trips', async () => {
+      const runId = await createRun('Morning');
+      const { id } = await createTrip();
+      await assign(id, runId).expect(200);
+      const url = path(`records/runs/${runId}`);
+      const moved = await owner
+        .put(url)
+        .send(runInput('Morning', { serviceDate: NEXT_DAY }))
+        .expect(409);
+      expect(codeOf(moved.body)).toBe('used_elsewhere');
+      expect(codeOf((await owner.delete(url).expect(409)).body)).toBe('in_use');
+    });
+  });
+
+  it('filters trips by day, status and name', async () => {
+    await createTrip();
+    await createTrip({ serviceDate: NEXT_DAY });
+    const total = async (query: string) =>
+      tripPageSchema.parse((await owner.get(path(`trips?${query}`)).expect(200)).body).total;
+    expect(await total('')).toBe(2);
+    expect(await total(`from=${NEXT_DAY}`)).toBe(1);
+    expect(await total(`to=${DAY}&search=stone%20glendale`)).toBe(1);
+    expect(await total('status=COMPLETED')).toBe(0);
+    expect(await total('search=2')).toBe(2);
+  });
+
+  it('keeps companies apart and checks rights', async () => {
+    const { id } = await createTrip();
+    const runId = await createRun('Morning');
+    const scheduler = await employee(['trips:edit']);
+    await scheduler.get(path(`trips/${id}`)).expect(200);
+    await assign(id, runId, scheduler).expect(403);
+    await scheduler.get(path(`board?date=${DAY}`)).expect(403);
+
+    const other = await api.createCompany(`foreign-${companyNumber}`);
+    const stranger = await api.join(other.token);
+    await stranger.get(path(`trips/${id}`, other.companyId)).expect(404);
+    await stranger
+      .put(path(`trips/${id}/run`, other.companyId))
+      .send({ runId })
+      .expect(404);
+    await stranger.post(path('trips', other.companyId)).send(tripInput()).expect(400);
+    await stranger.get(path(`trips/${id}`)).expect(404);
+  });
+
+  it('gives every trip its own number at the same time', async () => {
+    const responses = await Promise.all(
+      Array.from({ length: 6 }, () => owner.post(path('trips')).send(tripInput())),
+    );
+    const numbers = responses.map(({ body }) => z.array(tripSchema).parse(body)[0]?.number);
+    expect(numbers.sort()).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+});

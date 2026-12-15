@@ -1,0 +1,175 @@
+import type { OpenedTrip, Trip, TripInput } from '@armoosa/contracts';
+import type { Prisma } from '@armoosa/database';
+import {
+  addMinutes,
+  toLocal,
+  toMoment,
+  type PlannedTrip,
+  type PositionType,
+  type RunFacts,
+} from '@armoosa/domain';
+import type { AuditValues } from '../audit/audit.service.js';
+import { decrypt, encrypt } from '../common/encryption.js';
+
+export const TRIP_INCLUDE = {
+  member: true,
+  levelOfService: true,
+  payer: true,
+  run: true,
+} as const satisfies Prisma.TripInclude;
+export type TripRow = Prisma.TripGetPayload<{ include: typeof TRIP_INCLUDE }>;
+
+export const RUN_INCLUDE = {
+  driver: true,
+  vehicle: true,
+} as const satisfies Prisma.RunInclude;
+export type RunRow = Prisma.RunGetPayload<{ include: typeof RUN_INCLUDE }>;
+
+export interface CompanyRules {
+  readonly timezone: string;
+  readonly pickupWindowMinutes: number;
+  readonly lateCancelHours: number;
+  readonly onTimeToleranceMinutes: number;
+}
+
+const notesPlace = (companyId: string) => `${companyId}:trips:notes`;
+const dayOf = (date: Date) => date.toISOString().slice(0, 10);
+const optionalDayOf = (date: Date | null) => (date === null ? null : dayOf(date));
+const isoOf = (date: Date | null) => date?.toISOString() ?? null;
+const personName = (person: { firstName: string; lastName: string }) =>
+  `${person.firstName} ${person.lastName}`;
+
+/** Planned times as moments. The end of the window follows the trip, or the company setting. */
+export function plannedTimes(
+  serviceDate: string,
+  pickupTime: string | null,
+  windowMinutes: number | null,
+  rules: CompanyRules,
+): { pickupAt: Date | null; pickupUntil: Date | null } {
+  if (pickupTime === null) {
+    return { pickupAt: null, pickupUntil: null };
+  }
+  const pickupAt = toMoment(serviceDate, pickupTime, rules.timezone);
+  return {
+    pickupAt,
+    pickupUntil: addMinutes(pickupAt, windowMinutes ?? rules.pickupWindowMinutes),
+  };
+}
+
+/** Form values as database columns. */
+export function toTripData(companyId: string, input: TripInput, rules: CompanyRules) {
+  const { willCall, pickupTime, appointmentTime, serviceDate, notes, ...rest } = input;
+  return {
+    ...rest,
+    serviceDate: new Date(serviceDate),
+    ...plannedTimes(serviceDate, willCall ? null : pickupTime, input.windowMinutes, rules),
+    appointmentAt:
+      appointmentTime === null ? null : toMoment(serviceDate, appointmentTime, rules.timezone),
+    notes: notes === null ? null : encrypt(notes, notesPlace(companyId)),
+  };
+}
+
+/** Database columns as form values. The opposite of `toTripData`. */
+export function toTripInput(row: TripRow, timezone: string): OpenedTrip['input'] {
+  const timeOf = (moment: Date | null) => (moment === null ? null : toLocal(moment, timezone).time);
+  return {
+    memberId: row.memberId,
+    serviceDate: dayOf(row.serviceDate),
+    willCall: row.status === 'WILL_CALL',
+    pickupTime: timeOf(row.pickupAt),
+    windowMinutes: row.windowMinutes,
+    appointmentTime: timeOf(row.appointmentAt),
+    pickupFacilityId: row.pickupFacilityId,
+    pickupLabel: row.pickupLabel,
+    pickupAddress: row.pickupAddress,
+    dropoffFacilityId: row.dropoffFacilityId,
+    dropoffLabel: row.dropoffLabel,
+    dropoffAddress: row.dropoffAddress,
+    levelOfServiceId: row.levelOfServiceId,
+    payerId: row.payerId,
+    authorizationId: row.authorizationId,
+    escorts: row.escorts,
+    careAttendants: row.careAttendants,
+    notes: row.notes === null ? null : decrypt(row.notes, notesPlace(row.companyId)),
+  };
+}
+
+export function toTripAudit({ notes, ...input }: OpenedTrip['input']): AuditValues {
+  return { ...input, notes: notes === null ? null : '[protected]' };
+}
+
+export function toTrip(row: TripRow): Trip {
+  const { member } = row;
+  return {
+    id: row.id,
+    number: row.number,
+    status: row.status,
+    serviceDate: dayOf(row.serviceDate),
+    memberId: member.id,
+    memberName: personName(member),
+    memberPhone: member.mobile ?? member.phone,
+    memberAlert: member.alert,
+    pickupAt: isoOf(row.pickupAt),
+    pickupUntil: isoOf(row.pickupUntil),
+    appointmentAt: isoOf(row.appointmentAt),
+    pickupLabel: row.pickupLabel,
+    pickupAddress: row.pickupAddress,
+    dropoffLabel: row.dropoffLabel,
+    dropoffAddress: row.dropoffAddress,
+    levelOfService: row.levelOfService.name,
+    escorts: row.escorts,
+    careAttendants: row.careAttendants,
+    payerName: row.payer?.name ?? null,
+    runId: row.runId,
+    runName: row.run?.name ?? null,
+  };
+}
+
+/** What the capacity check needs. A trip without a pickup time takes no place yet. */
+export function toPlannedTrip(row: TripRow): (PlannedTrip & { serviceDate: string }) | null {
+  if (row.pickupAt === null) {
+    return null;
+  }
+  const { positionType, capacityUnits, requiresLift } = row.levelOfService;
+  return {
+    serviceDate: dayOf(row.serviceDate),
+    pickupAt: row.pickupAt,
+    appointmentAt: row.appointmentAt,
+    positionType: positionType as PositionType,
+    capacityUnits,
+    requiresLift,
+    escorts: row.escorts,
+    careAttendants: row.careAttendants,
+  };
+}
+
+export function toRunFacts(run: RunRow, timezone: string): RunFacts {
+  const { driver, vehicle } = run;
+  const serviceDate = dayOf(run.serviceDate);
+  const startsAt = toMoment(serviceDate, run.startTime, timezone);
+  const endsAt = toMoment(serviceDate, run.endTime, timezone);
+  return {
+    serviceDate,
+    status: run.status,
+    attendants: run.attendants,
+    startsAt,
+    // A night run ends on the next day.
+    endsAt: endsAt > startsAt ? endsAt : addMinutes(endsAt, 24 * 60),
+    driver: driver && {
+      status: driver.status,
+      licenseExpiresOn: optionalDayOf(driver.licenseExpiresOn),
+    },
+    vehicle: vehicle && {
+      status: vehicle.status,
+      ambulatorySeats: vehicle.ambulatorySeats,
+      wheelchairPositions: vehicle.wheelchairPositions,
+      stretcherPositions: vehicle.stretcherPositions,
+      hasLift: vehicle.hasLift,
+      documentDates: [
+        vehicle.insuranceExpiresOn,
+        vehicle.registrationExpiresOn,
+        vehicle.inspectionDueOn,
+      ].map(optionalDayOf),
+    },
+  };
+}

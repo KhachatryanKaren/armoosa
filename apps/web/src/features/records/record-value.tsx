@@ -52,6 +52,8 @@ export function RecordValue({ spec: { name, type, deadline }, item, names }: Rec
       return names[value] ?? t('unknownRecord');
     case 'money':
       return <span className="tabular-nums">{format.money(value)}</span>;
+    case 'time':
+      return <span className="tabular-nums">{format.clockTime(value)}</span>;
     case 'color':
       return (
         <span

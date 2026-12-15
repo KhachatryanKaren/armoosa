@@ -6,6 +6,9 @@ export { actAs, inContext, type DatabaseContext, type Transaction } from './cont
 
 // Neon pauses an idle development database, so the first connection can take a few seconds.
 const CONNECTION_TIMEOUT_MS = 10_000;
+// Opening a connection takes several trips to the server, so it stays open between two pages.
+// Shorter than the five minutes after which Neon pauses the database.
+const IDLE_TIMEOUT_MS = 4 * 60_000;
 
 interface ClientOptions {
   /** Most connections opened at once by this process. */
@@ -20,6 +23,8 @@ export function createDatabaseClient(
   const adapter = new PrismaPg({
     connectionString,
     connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
+    idleTimeoutMillis: IDLE_TIMEOUT_MS,
+    keepAlive: true,
     max: maxConnections,
   });
   return new PrismaClient({ adapter });

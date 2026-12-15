@@ -3,6 +3,7 @@ import type { Permission } from '@armoosa/domain';
 
 /** Pages that show records. Kinds that belong together are tabs of one page. */
 export const SECTIONS = {
+  runs: ['runs'],
   members: ['members'],
   drivers: ['drivers', 'driverCredentials'],
   vehicles: ['vehicles', 'vehicleConfigurations', 'garages', 'vehicleGroups'],

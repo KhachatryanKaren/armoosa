@@ -3,9 +3,10 @@
 import type { RecordKind } from '@armoosa/contracts';
 import { ChevronDown } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useDeferredValue, useState, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { classes } from '@/components/classes';
 import { Input } from '@/components/field';
+import { useDebounced } from '@/lib/use-debounced';
 import { useRecordOptions } from './queries';
 
 interface ReferencePickerProps {
@@ -15,10 +16,15 @@ interface ReferencePickerProps {
   /** Name of the saved value, known before any option is loaded. */
   readonly savedName: string;
   readonly required: boolean;
-  readonly onChange: (id: string) => void;
+  /** Offers only records of this member. */
+  readonly memberId?: string;
+  readonly onChange: (id: string, name: string) => void;
   readonly 'aria-invalid'?: boolean | undefined;
   readonly 'aria-describedby'?: string | undefined;
 }
+
+/** After the chosen name is shown, so the next letter replaces it. */
+const selectText = (input: HTMLInputElement) => void setTimeout(() => input.select());
 
 /** Chooses another record by typing a part of its name. */
 export function ReferencePicker({
@@ -27,18 +33,23 @@ export function ReferencePicker({
   value,
   savedName,
   required,
+  memberId,
   onChange,
   ...aria
 }: ReferencePickerProps) {
   const t = useTranslations('records');
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState<string | null>(null);
-  const [name, setName] = useState(savedName);
+  const [chosen, setChosen] = useState<{ id: string; name: string } | null>(null);
   const [active, setActive] = useState(0);
-  const search = useDeferredValue(typed ?? '');
-  const options = useRecordOptions(kind, search, open);
+  const search = useDebounced(typed ?? '');
+  const options = useRecordOptions(kind, search, open, memberId);
+  /** The list belongs to what is typed now, so Enter cannot choose from an older list. */
+  const settled = search === (typed ?? '') && !options.isPlaceholderData;
 
   const none = { id: '', name: t('noValue') };
+  // The value can also be changed from outside, for example when a member fills the form.
+  const name = chosen?.id === value ? chosen.name : savedName;
   const items = [...(required || search !== '' ? [] : [none]), ...(options.data ?? [])];
   const listId = `${id}-options`;
 
@@ -48,12 +59,12 @@ export function ReferencePicker({
   };
   const choose = (item: { id: string; name: string } | undefined) => {
     if (item !== undefined) {
-      setName(item.id === '' ? '' : item.name);
-      onChange(item.id);
+      setChosen(item);
+      onChange(item.id, item.id === '' ? '' : item.name);
       close();
     }
   };
-  const onKeyDown = (event: KeyboardEvent) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       setOpen(true);
@@ -61,7 +72,10 @@ export function ReferencePicker({
       setActive((index) => Math.min(Math.max(index + step, 0), Math.max(items.length - 1, 0)));
     } else if (event.key === 'Enter' && open) {
       event.preventDefault();
-      choose(items[active]);
+      if (settled) {
+        choose(items[active]);
+        selectText(event.currentTarget);
+      }
     } else if (event.key === 'Escape' && open) {
       // Closes only the list, not the whole form.
       event.preventDefault();
@@ -83,7 +97,12 @@ export function ReferencePicker({
         placeholder={t('choose')}
         className="pr-8"
         value={typed ?? (value === '' ? '' : name)}
-        onClick={() => setOpen(true)}
+        onClick={(event) => {
+          if (!open) {
+            event.currentTarget.select();
+          }
+          setOpen(true);
+        }}
         onChange={(event) => {
           setTyped(event.target.value);
           setActive(0);

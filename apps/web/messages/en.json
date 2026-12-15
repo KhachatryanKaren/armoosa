@@ -82,7 +82,10 @@
       "team": "Team",
       "reference": "Service lists",
       "settings": "Settings",
-      "audit": "Change history"
+      "audit": "Change history",
+      "dispatch": "Dispatch board",
+      "trips": "Trips",
+      "runs": "Runs"
     }
   },
   "account": {
@@ -150,11 +153,28 @@
     "not_found": "This record no longer exists.",
     "validation_failed": "Some values are not correct.",
     "already_exists": "This value is already used.",
-    "in_use": "Other records use this one, so it cannot be deleted. Make it inactive instead."
+    "in_use": "Other records use this one, so it cannot be deleted. Make it inactive instead.",
+    "changed_meanwhile": "Another person has just changed this trip. Check it and try again.",
+    "step_not_allowed": "This step is not possible now.",
+    "trip_started": "The trip has already started, so its plan cannot be changed.",
+    "used_elsewhere": "Trips are planned on this run, so its day cannot be changed.",
+    "other_day": "This run is on another day.",
+    "run_closed": "This run is finished or cancelled.",
+    "vehicle_not_active": "The vehicle of this run is not active.",
+    "driver_not_active": "The driver of this run is not active.",
+    "needs_lift": "This passenger needs a lift, and the vehicle does not have one.",
+    "does_not_fit": "There are not enough places in the vehicle for this trip.",
+    "authorization_missing": "The payer requires an authorization. Add it to the trip first.",
+    "authorization_other_member": "The authorization belongs to another member.",
+    "authorization_other_payer": "The authorization belongs to another payer.",
+    "authorization_not_valid": "The authorization is not valid on this day.",
+    "authorization_used_up": "All trips of this authorization are used."
   },
   "fieldErrors": {
     "invalid": "Check this value.",
-    "too_small": "This value is missing or too small.",
+    "missing": "Enter a value.",
+    "password_too_short": "Use at least 12 characters.",
+    "too_small": "This value is too small.",
     "too_big": "This value is too long or too large.",
     "invalid_type": "Enter a value.",
     "invalid_value": "Choose one of the options.",
@@ -174,7 +194,10 @@
     "unknown_reference": "This record no longer exists. Choose another one.",
     "taken": "This value is already used.",
     "email_registered": "This email already has an account. Sign in instead.",
-    "already_member": "This person is already in the company."
+    "already_member": "This person is already in the company.",
+    "appointment_before_pickup": "The appointment must be after the pickup.",
+    "return_before_pickup": "The way back must be after the first pickup.",
+    "return_before_appointment": "The way back must be after the appointment."
   },
   "recordSections": {
     "identity": "Identity",
@@ -328,6 +351,14 @@
       "text": "Why a trip could not be done, and if it is billed.",
       "emptyTitle": "No reasons yet",
       "emptyText": "Add the first reason."
+    },
+    "runs": {
+      "title": "Runs",
+      "one": "Run",
+      "add": "Add run",
+      "text": "One working day of a driver and a vehicle.",
+      "emptyTitle": "No runs yet",
+      "emptyText": "Add a run, then put trips on it from the dispatch board."
     }
   },
   "fields": {
@@ -468,7 +499,24 @@
     "lateCancelHours": "Late cancel limit",
     "onTimeToleranceMinutes": "On-time tolerance",
     "noShowWaitMinutes": "No-show wait",
-    "allowFinishedTripCorrection": "Correct finished trips"
+    "allowFinishedTripCorrection": "Correct finished trips",
+    "serviceDate": "Date",
+    "startTime": "Start",
+    "endTime": "End",
+    "attendants": "Attendants in the crew",
+    "willCall": "Will-call",
+    "pickupTime": "Pickup time",
+    "windowMinutes": "Pickup window (minutes)",
+    "appointmentTime": "Appointment time",
+    "pickupFacilityId": "Pickup facility",
+    "pickupLabel": "Pickup place",
+    "pickupAddress": "Pickup address",
+    "dropoffFacilityId": "Drop-off facility",
+    "dropoffLabel": "Drop-off place",
+    "dropoffAddress": "Drop-off address",
+    "authorizationId": "Authorization",
+    "returnTrip": "Way back",
+    "returnTime": "Pickup time of the way back"
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
@@ -483,7 +531,9 @@
     "capacityUnits": "How many positions one passenger takes.",
     "careAttendants": "They take a seat and are not billed.",
     "escorts": "They can be billed.",
-    "maxOccupancy": "Including attendants."
+    "maxOccupancy": "Including attendants.",
+    "endTime": "An end before the start means the next day.",
+    "attendants": "Each of them uses one seat."
   },
   "choices": {
     "ACTIVE": "Active",
@@ -555,7 +605,10 @@
     "CLEANING": "Cleaning",
     "SUPPLIES": "Supplies",
     "TRAINING": "Training",
-    "FINES": "Fines"
+    "FINES": "Fines",
+    "PLANNED": "Planned",
+    "FINISHED": "Finished",
+    "CANCELLED": "Cancelled"
   },
   "settings": {
     "title": "Settings",
@@ -629,7 +682,9 @@
       "maintenance": "Maintenance",
       "fuel": "Fuel",
       "incident": "Incident",
-      "expense": "Expense"
+      "expense": "Expense",
+      "run": "Run",
+      "trip": "Trip"
     }
   },
   "team": {
@@ -700,5 +755,129 @@
     "linkHint": "It works once, for 24 hours. You will not see it again.",
     "copy": "Copy link",
     "copied": "Copied"
+  },
+  "trips": {
+    "title": "Trips",
+    "text": "Planned and finished rides.",
+    "add": "Add trip",
+    "one": "Trip {number}",
+    "edit": "Edit trip",
+    "search": "Search by name, address or number",
+    "anyStatus": "Any status",
+    "period": "Period",
+    "periods": {
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "week": "Next 7 days",
+      "upcoming": "Today and later",
+      "all": "All trips"
+    },
+    "status": {
+      "WILL_CALL": "Will-call",
+      "SCHEDULED": "Not assigned",
+      "ASSIGNED": "Assigned",
+      "EN_ROUTE": "On the way",
+      "ARRIVED": "At the pickup",
+      "ON_BOARD": "On board",
+      "COMPLETED": "Completed",
+      "NO_SHOW": "No-show",
+      "CANCELLED": "Cancelled",
+      "LATE_CANCEL": "Late cancel"
+    },
+    "step": {
+      "SCHEDULED": "Passenger is ready",
+      "ASSIGNED": "Driver has not left yet",
+      "EN_ROUTE": "Driver left",
+      "ARRIVED": "Driver arrived",
+      "ON_BOARD": "Passenger on board",
+      "COMPLETED": "Complete trip",
+      "NO_SHOW": "Mark no-show",
+      "CANCELLED": "Cancel trip"
+    },
+    "late": "Late",
+    "emptyTitle": "No trips here",
+    "emptyText": "Add a trip, or choose another period.",
+    "passenger": "Passenger",
+    "time": "Pickup",
+    "route": "Route",
+    "run": "Run",
+    "statusTitle": "Status",
+    "noTime": "Waits for a call",
+    "noRun": "No run",
+    "window": "{from} to {to}",
+    "from": "From",
+    "to": "To",
+    "level": "Service",
+    "payer": "Payer",
+    "companions": "With {count, plural, one {# person} other {# people}}",
+    "phone": "Phone",
+    "history": "History",
+    "created": "Trip added",
+    "sections": {
+      "who": "Passenger",
+      "when": "Date and time",
+      "pickup": "Pickup",
+      "dropoff": "Drop-off",
+      "coverage": "Service and payer",
+      "back": "Way back"
+    },
+    "willCallText": "The clinic will call when the passenger is ready",
+    "return": {
+      "NONE": "No way back",
+      "WILL_CALL": "Will-call: the clinic calls",
+      "TIMED": "At a fixed time"
+    },
+    "windowHint": "Leave empty to use the company setting.",
+    "labelHint": "Use a neutral name such as Home or Clinic.",
+    "notesHint": "Saved encrypted.",
+    "save": "Save trip",
+    "cancel": "Cancel",
+    "close": "Close",
+    "back": "Back",
+    "reason": "Reason",
+    "note": "Note",
+    "memberFilled": "Address, service and payer were filled from the member.",
+    "places": {
+      "home": "Home",
+      "clinic": "Clinic",
+      "hospital": "Hospital",
+      "pharmacy": "Pharmacy"
+    }
+  },
+  "dispatch": {
+    "title": "Dispatch board",
+    "previousDay": "Previous day",
+    "nextDay": "Next day",
+    "today": "Today",
+    "date": "Day",
+    "unassigned": "Not assigned",
+    "willCalls": "Will-calls",
+    "noUnassigned": "Every trip has a run.",
+    "noWillCalls": "Nobody is waiting for a call.",
+    "runs": "Runs",
+    "noRuns": "No runs on this day",
+    "noRunsText": "Add a run to give trips to a driver.",
+    "addRun": "Add run",
+    "chooseRun": "Choose a run",
+    "takeOff": "Take off this run",
+    "assign": "Run for {name}",
+    "noTrips": "No trips on this run yet.",
+    "onBoard": "{count} on board",
+    "trips": "{count, plural, =0 {No trips} one {# trip} other {# trips}}",
+    "noDriver": "No driver",
+    "noVehicle": "No vehicle",
+    "hours": "{from} to {to}",
+    "warnings": {
+      "no_driver": "No driver",
+      "no_vehicle": "No vehicle",
+      "driver_not_active": "Driver is not active",
+      "vehicle_not_active": "Vehicle is not active",
+      "license_expired": "Driving license is over",
+      "vehicle_document_expired": "Vehicle document is over",
+      "needs_lift": "A passenger needs a lift",
+      "too_many_at_once": "Too many people at once",
+      "trip_outside_hours": "A trip is outside the hours",
+      "closed_with_open_trips": "The run is closed but has open trips"
+    }
   }
 }

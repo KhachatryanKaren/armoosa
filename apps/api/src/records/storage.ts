@@ -32,6 +32,7 @@ type TableName = Extract<
   | 'fuel'
   | 'incident'
   | 'expense'
+  | 'run'
 >;
 
 interface Storage {
@@ -182,6 +183,14 @@ export const STORAGE: Readonly<Record<RecordKind, Storage>> = {
     label: ['category'],
     search: ['vendor', 'notes', ...VEHICLE_SEARCH],
     orderBy: [{ spentOn: 'desc' }],
+  },
+  runs: {
+    table: 'run',
+    entityType: 'run',
+    label: ['name'],
+    search: ['name', 'driver.firstName', 'driver.lastName', ...VEHICLE_SEARCH],
+    orderBy: [{ serviceDate: 'desc' }, { startTime: 'asc' }],
+    unique: ['name'],
   },
 };
 

@@ -37,6 +37,9 @@ function searchFilter(kind: RecordKind, search: string | undefined): object {
   };
 }
 
+const memberFilter = (kind: RecordKind, memberId: string | undefined) =>
+  memberId !== undefined && 'memberId' in recordDefinition(kind).input.shape ? { memberId } : {};
+
 @Injectable()
 export class RecordService {
   constructor(private readonly audit: AuditService) {}
@@ -44,7 +47,7 @@ export class RecordService {
   list(
     member: Member,
     kind: RecordKind,
-    { search, status, page }: RecordQuery,
+    { search, status, memberId, page }: RecordQuery,
   ): Promise<RecordPage> {
     const { companyId } = member;
     const storage = STORAGE[kind];
@@ -53,6 +56,7 @@ export class RecordService {
       companyId,
       ...searchFilter(kind, search),
       ...(status !== undefined && hasStatus && { status }),
+      ...memberFilter(kind, memberId),
     };
 
     return member.run(async (tx) => {
@@ -85,7 +89,7 @@ export class RecordService {
   options(
     { companyId, run }: Member,
     kind: RecordKind,
-    { search }: RecordQuery,
+    { search, memberId }: RecordQuery,
   ): Promise<RecordOptions> {
     const hasStatus = 'status' in recordDefinition(kind).input.shape;
     return run(async (tx) => {
@@ -93,6 +97,7 @@ export class RecordService {
         where: {
           companyId,
           ...searchFilter(kind, search),
+          ...memberFilter(kind, memberId),
           ...(hasStatus && { status: { notIn: ['INACTIVE', 'RETIRED'] } }),
         },
         orderBy: STORAGE[kind].orderBy,
@@ -244,7 +249,11 @@ export class RecordService {
       if (isReferenceViolation(error)) {
         const references = Object.keys(recordDefinition(kind).references ?? {});
         const text = describeViolation(error);
-        const field = references.find((name) => text.includes(snakeCase(name))) ?? '';
+        const field = references.find((name) => text.includes(snakeCase(name)));
+        if (field === undefined) {
+          // For example the day of a run that already has trips.
+          throw conflict('used_elsewhere', 'Other records depend on this value');
+        }
         throw invalid({ [field]: 'unknown_reference' });
       }
       throw error;

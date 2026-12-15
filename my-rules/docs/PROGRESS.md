@@ -1,27 +1,15 @@
 # Progress
 
-**Phase:** 1. Foundation
-**Updated:** 2026-12-14
+**Phase:** 3. Operations
+**Updated:** 2026-12-15
 
-## Done
+The full list of done and open tasks is in [TASKS.md](TASKS.md).
 
-- [x] Product analysis, brief, approved tech card, architecture
-- [x] Monorepo: web, API, shared contracts and config
-- [x] `pnpm run dev` starts web and API together
-- [x] Single `.env` file used by all apps
-- [x] Neon development database connected, through Prisma
-- [x] Web and API connected, from the server and the browser
-- [x] Formatting, lint, type checks, unit tests, pull request CI
+## Now
 
-## Next
-
-- [ ] Office layout: menu, header, light and dark theme
-- [ ] First database design, for approval
-- [ ] Separate limited database login for the API
-- [ ] Company sign-up, login, invitations
-- [ ] Roles and permissions
-- [ ] Audit log
+- Trips, runs and the dispatch board work. All migrations are applied to the development database
+- Next: standing orders, run schedules, units
 
 ## Waiting for
 
-- Approval of the first database design, when it is ready
+- The decisions at the end of [TASKS.md](TASKS.md)

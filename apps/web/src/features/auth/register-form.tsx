@@ -52,6 +52,8 @@ export function RegisterForm() {
   return (
     <AuthCard title={t('title')} text={t('text')}>
       <form
+        // Before React is ready the browser sends the form itself. GET would show the password.
+        method="post"
         noValidate
         className="flex flex-col gap-4"
         onSubmit={(event) => void handleSubmit((input) => create.mutate(input))(event)}

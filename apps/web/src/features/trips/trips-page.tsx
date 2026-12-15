@@ -1,0 +1,215 @@
+'use client';
+
+import { TRIP_STATUSES } from '@armoosa/domain';
+import { Plus } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useState } from 'react';
+import { Button } from '@/components/button';
+import { classes } from '@/components/classes';
+import { EmptyState, Notice, Skeleton } from '@/components/feedback';
+import { Input, Select } from '@/components/field';
+import { Page, Panel } from '@/components/layout';
+import { useCompany } from '@/features/auth/session';
+import { addDays, useFormat } from '@/lib/format';
+import { useDebounced } from '@/lib/use-debounced';
+import { useErrorText } from '@/lib/use-error-text';
+import { useTrips } from './queries';
+import { NEW_TRIP, TripSheet } from './trip-sheet';
+import { placeOf, TripStatusBadge } from './trip-status';
+
+const PERIODS = ['today', 'tomorrow', 'week', 'upcoming', 'all'] as const;
+type Period = (typeof PERIODS)[number];
+
+function rangeOf(period: Period, today: string): { from: string; to: string } {
+  switch (period) {
+    case 'today':
+      return { from: today, to: today };
+    case 'tomorrow':
+      return { from: addDays(today, 1), to: addDays(today, 1) };
+    case 'week':
+      return { from: today, to: addDays(today, 6) };
+    case 'upcoming':
+      return { from: today, to: '' };
+    case 'all':
+      return { from: '', to: '' };
+  }
+}
+
+export function TripsPage() {
+  const t = useTranslations('trips');
+  const records = useTranslations('records');
+  const errorText = useErrorText();
+  const format = useFormat();
+  const { can } = useCompany();
+  const pathname = usePathname();
+  const router = useRouter();
+  const opened = useSearchParams().get('open');
+  const [period, setPeriod] = useState<Period>('upcoming');
+  const [status, setStatus] = useState('');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const settledSearch = useDebounced(search);
+  const trips = useTrips({
+    ...rangeOf(period, format.today),
+    status,
+    search: settledSearch,
+    page: String(page),
+  });
+
+  if (!can('trips:view')) {
+    return <EmptyState title={records('noAccessTitle')} text={records('noAccessText')} />;
+  }
+  const { items = [], total = 0, pageSize = 1 } = trips.data ?? {};
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  // Deleting the last record of the last page leaves that page empty.
+  if (trips.data !== undefined && !trips.isPlaceholderData && page > pages) {
+    setPage(pages);
+  }
+  const open = (id: string) => router.push(`${pathname}?open=${id}`, { scroll: false });
+
+  return (
+    <Page
+      title={t('title')}
+      text={t('text')}
+      actions={
+        can('trips:edit') && (
+          <Button variant="primary" onClick={() => open(NEW_TRIP)}>
+            <Plus aria-hidden className="size-4" />
+            {t('add')}
+          </Button>
+        )
+      }
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          type="search"
+          aria-label={t('search')}
+          placeholder={t('search')}
+          className="max-w-xs"
+          value={search}
+          onChange={(event) => {
+            setSearch(event.target.value);
+            setPage(1);
+          }}
+        />
+        <Select
+          aria-label={t('period')}
+          className="max-w-44"
+          value={period}
+          onChange={(event) => {
+            setPeriod(event.target.value as Period);
+            setPage(1);
+          }}
+        >
+          {PERIODS.map((name) => (
+            <option key={name} value={name}>
+              {t(`periods.${name}`)}
+            </option>
+          ))}
+        </Select>
+        <Select
+          aria-label={t('statusTitle')}
+          className="max-w-44"
+          value={status}
+          onChange={(event) => {
+            setStatus(event.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">{t('anyStatus')}</option>
+          {TRIP_STATUSES.map((name) => (
+            <option key={name} value={name}>
+              {t(`status.${name}`)}
+            </option>
+          ))}
+        </Select>
+        {trips.data !== undefined && (
+          <p role="status" className="text-muted ml-auto">
+            {records('total', { count: total })}
+          </p>
+        )}
+      </div>
+      {trips.isError && <Notice tone="danger">{errorText(trips.error)}</Notice>}
+      <Panel className={classes('overflow-x-auto', trips.isPlaceholderData && 'opacity-70')}>
+        {trips.isPending && <Skeleton />}
+        {trips.isSuccess && total === 0 && (
+          <EmptyState title={t('emptyTitle')} text={t('emptyText')} />
+        )}
+        {items.length > 0 && (
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">{t('passenger')}</th>
+                <th scope="col">{t('time')}</th>
+                <th scope="col">{t('route')}</th>
+                <th scope="col">{t('run')}</th>
+                <th scope="col">{t('statusTitle')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((trip) => (
+                <tr key={trip.id} className="hover:bg-canvas/60 relative">
+                  <td>
+                    <Link
+                      href={`${pathname}?open=${trip.id}`}
+                      scroll={false}
+                      prefetch={false}
+                      className="font-medium after:absolute after:inset-0"
+                    >
+                      {trip.memberName}
+                    </Link>
+                    <span className="text-muted block text-xs">
+                      {`${trip.number} · ${trip.levelOfService}`}
+                    </span>
+                  </td>
+                  <td data-label={t('time')} className="whitespace-nowrap tabular-nums">
+                    <span>
+                      {trip.pickupAt === null ? t('noTime') : format.time(trip.pickupAt)}
+                      <span className="text-muted block text-xs">
+                        {format.day(trip.serviceDate)}
+                      </span>
+                    </span>
+                  </td>
+                  <td data-label={t('route')}>
+                    <span>
+                      {placeOf(trip.pickupLabel, trip.pickupAddress)}
+                      <span className="text-muted block">
+                        {placeOf(trip.dropoffLabel, trip.dropoffAddress)}
+                      </span>
+                    </span>
+                  </td>
+                  <td data-label={t('run')}>
+                    {trip.runName ?? <span className="text-muted">{t('noRun')}</span>}
+                  </td>
+                  <td data-label={t('statusTitle')}>
+                    <TripStatusBadge status={trip.status} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Panel>
+      {pages > 1 && (
+        <div className="flex items-center justify-end gap-3">
+          <span className="text-muted">{records('pageOf', { page, pages })}</span>
+          <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>
+            {records('previous')}
+          </Button>
+          <Button disabled={page >= pages} onClick={() => setPage(page + 1)}>
+            {records('next')}
+          </Button>
+        </div>
+      )}
+      {opened !== null && (
+        <TripSheet
+          key={opened}
+          id={opened === NEW_TRIP ? null : opened}
+          onClose={() => router.push(pathname, { scroll: false })}
+        />
+      )}
+    </Page>
+  );
+}

@@ -1,0 +1,138 @@
+# Tasks
+
+What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NEMT_PRODUCT_ANALYSIS.md).
+
+- `[x]` done: the code exists and its tests pass
+- `[~]` partly done: the line says what is missing
+- `[ ]` not started
+
+**Updated:** 2026-12-15
+
+| Phase | State |
+|---|---|
+| 1. Foundation | Works. Two-step login, email and password reset are missing |
+| 2. Master data | Works. File uploads and nested member data are missing |
+| 3. Operations | Trips, runs and dispatch board are coded, tested and applied to the development database |
+| 4. Driver app | Not started |
+| 5. Billing | Only payers, rates and authorizations |
+| 6. Claims | Not started |
+| 7. Insight | Only the overview and expiring documents |
+| 8. Extras | Not started |
+
+## 1. Foundation
+
+- [x] Monorepo, `pnpm run dev`, one `.env`, checks and CI file
+- [x] Company data separated twice: in the API and by PostgreSQL row-level security
+- [x] The API works as a limited database role inside every transaction
+- [ ] Separate database login for the API, so it never connects as the owner
+- [x] Sign in, sign out, 15-minute access with automatic renewal, stolen-token detection
+- [x] Limit of 10 password or invitation attempts per minute per address
+- [x] Company registration page
+- [x] Company creation from the terminal: `pnpm run company:create`
+- [x] One login for several companies
+- [ ] Two-step login for owners and administrators
+- [ ] Password reset, email verification (needs an email service)
+- [ ] List of signed-in devices, signing out of all devices
+- [x] Roles and rights per area, ready-made sets, nobody can give more than they have
+- [x] Invitations: valid 24 hours, work once, can be cancelled
+- [ ] Sending invitations by email. Today the link is copied by hand
+- [x] Change history with before and after values, cannot be edited or deleted
+- [ ] Daily seal and integrity check of the history, password again before opening it
+- [x] Company settings: timezone, currency, units, states, dispatch rules
+- [ ] Settings of later phases: alerts, calls, speed, AI, offices
+- [x] Office layout, light and dark theme, phone layout
+- [ ] Profile page: photo, job title, language, text size, screen PIN
+- [ ] API documentation page (Swagger)
+- [ ] Update Prisma when it includes `effect` 3.22.1: the current one has a known high-severity problem. It is used only by the Prisma command-line tool
+
+## 2. Master data
+
+Every list has search, pages, create, edit, delete, rights, history and checks of unlikely values.
+
+- [x] Members, with encrypted medical notes and a record of every opening
+- [x] Drivers and their credentials
+- [x] Vehicles, configurations, garages, groups
+- [x] Facilities
+- [x] Payers with no-show rules, rate schedules
+- [x] Authorizations, with encrypted diagnosis codes
+- [x] Levels of service, no-show reasons, with starting values for new companies
+- [x] Maintenance, fuel, incidents, expenses
+- [x] Warning 30 days before a document ends
+- [ ] Warning when two people edit the same record at once (today the last save wins)
+- [ ] File uploads for documents and photos (needs Cloudflare R2 keys)
+- [ ] Address search and map position (needs a maps provider)
+- [ ] Claim rules per payer (with phase 6)
+- [ ] Odometer history of a vehicle
+- [ ] Import from Excel
+
+## 3. Operations
+
+The items marked done were tested with an in-memory database. They start working in the real app after `pnpm run db:migrate`.
+
+- [x] Trips: list, form, way back, will-calls, encrypted notes, history of every step
+- [x] Form fills address, service and payer from the member
+- [x] Late cancel and late trip by the company rules, reason for a no-show
+- [x] Runs: list and form, also past midnight
+- [x] Dispatch board for one day: queues, runs, assignment, next step
+- [x] Assignment refused: no lift, no place, other day, inactive driver or vehicle, missing or used-up authorization
+- [x] Warnings on a run: documents over, too many people at once, trip outside the hours
+- [~] Ride length is assumed to be 60 minutes when there is no appointment (needs a maps provider)
+- [~] Updates from other dispatchers come every 15 seconds. Instant updates are missing
+- [ ] Extra stops on the way
+- [ ] Correcting finished trips, recording an outside trip
+- [ ] Moving trips by dragging
+- [ ] Units
+- [ ] Standing orders (repeating trips)
+- [ ] Run schedules (repeating runs)
+- [ ] Vehicle or driver change during the day, problem report
+- [ ] Responsible dispatchers
+- [ ] Route map
+
+## 4. Driver app
+
+- [ ] App start, login, driver connected to a user
+- [ ] Shift, trip steps, signature
+- [ ] GPS recording
+- [ ] No-show evidence
+- [ ] Inspection forms and reports
+- [ ] Work without internet
+
+## 5. Billing
+
+- [x] Payers, rate schedules, authorizations
+- [ ] Trip charges with the saved rate
+- [~] Trips of an authorization are counted when assigning. The list does not show how many are left
+- [ ] Invoices, PDF, payments, void
+
+## 6. Claims
+
+- [ ] Billing provider set-up
+- [ ] 837P file
+- [ ] CMS-1500 form
+- [ ] Clearinghouse connection
+
+## 7. Insight
+
+- [~] Overview: counters and documents. Trip counters and the movable widgets are missing
+- [ ] Reports with Excel export, adjustments
+- [ ] Analytics maps
+- [ ] Alerts and notifications
+
+## 8. Extras
+
+- [ ] Calls and messages
+- [ ] AI assistant
+- [ ] News
+- [ ] Speed monitoring
+
+## Decisions needed
+
+| Question | Blocks |
+|---|---|
+| Launch country and states | Claims, privacy rules |
+| Who pays first: Medicaid, brokers or private | Order of billing and claims |
+| Maps provider | Addresses, route map, miles |
+| Email provider | Invitations, password reset |
+| Cloudflare R2 keys, and a signed BAA for patient files | Uploads |
+| Driver app with React Native: yes or no | Phase 4 |
+| Product name and logo | Final design |

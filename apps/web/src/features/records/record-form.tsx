@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { Button } from '@/components/button';
 import { Notice } from '@/components/feedback';
 import { Checkbox, Field, fieldAria, Input, Select, Textarea } from '@/components/field';
+import { Question } from '@/components/question';
 import { useCompany } from '@/features/auth/session';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { useZodForm } from '@/lib/use-zod-form';
@@ -157,15 +158,6 @@ export function RecordForm({
   );
 }
 
-function Question({ text, children }: { text: string; children: ReactNode }) {
-  return (
-    <div role="alert" className="flex w-full flex-wrap items-center justify-end gap-2">
-      <p className="mr-auto font-medium">{text}</p>
-      {children}
-    </div>
-  );
-}
-
 interface RecordFieldProps {
   readonly kind: RecordKind;
   readonly spec: FieldSpec;
@@ -246,6 +238,7 @@ function RecordField({ kind, spec, error, register, control, names, onPick }: Re
       break;
     case 'text':
     case 'date':
+    case 'time':
     case 'color':
       input = <Input type={type} {...aria} {...register(name)} />;
   }

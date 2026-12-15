@@ -343,6 +343,21 @@ export const incidentSchema = z.object({
   status: choice(['OPEN', 'RESOLVED']),
 });
 
+const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
+/** One working day of one driver and vehicle. An end before the start means the next day. */
+export const runSchema = z.object({
+  name: text(60),
+  serviceDate: date,
+  startTime: clockTime,
+  endTime: clockTime,
+  driverId: optionalReference,
+  vehicleId: optionalReference,
+  attendants: wholeNumber(0, 5),
+  notes,
+  status: choice(['PLANNED', 'ACTIVE', 'FINISHED', 'CANCELLED']),
+});
+
 export const expenseSchema = z.object({
   spentOn: pastDate,
   category: choice([

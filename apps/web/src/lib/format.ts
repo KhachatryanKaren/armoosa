@@ -1,3 +1,4 @@
+import { toLocal } from '@armoosa/domain';
 import { useLocale } from 'next-intl';
 import { useMemo } from 'react';
 import { useCompany } from '@/features/auth/session';
@@ -12,6 +13,10 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 }
 
+export function addDays(day: string, days: number): string {
+  return new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
 /** Dates, times and money in the way of the open company. */
 export function useFormat() {
   const locale = useLocale();
@@ -24,12 +29,19 @@ export function useFormat() {
       timeStyle: 'short',
       timeZone: timezone,
     });
+    const time = new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone: timezone });
+    const plainTime = new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone: 'UTC' });
     const amount = new Intl.NumberFormat(locale, { style: 'currency', currency });
     const number = new Intl.NumberFormat(locale);
     return {
       today: todayIn(timezone),
       day: (value: string) => day.format(new Date(value)),
       moment: (value: string) => moment.format(new Date(value)),
+      time: (value: string) => time.format(new Date(value)),
+      /** A saved clock time, for example `14:00`. */
+      clockTime: (value: string) => plainTime.format(new Date(`1970-01-01T${value}Z`)),
+      /** The time now, as a time field needs it. */
+      clock: () => toLocal(new Date(), timezone).time,
       money: (value: string) => amount.format(Number(value)),
       number: (value: number) => number.format(value),
     };

@@ -81,7 +81,7 @@ export function CompanyShell({ slug, children }: CompanyShellProps) {
             {t('menu')}
           </Button>
         </div>
-        <aside className="border-line sticky top-0 hidden h-dvh flex-col justify-between gap-6 overflow-y-auto border-r p-5 md:flex">
+        <aside className="border-line sticky top-0 hidden h-dvh flex-col justify-between gap-6 overflow-y-auto [scrollbar-width:thin] border-r p-5 md:flex">
           <div className="flex flex-col gap-7">
             <p className="flex items-center gap-2.5 font-semibold">
               <RouteMark className="text-accent size-5 shrink-0" />

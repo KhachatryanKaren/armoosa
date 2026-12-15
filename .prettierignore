@@ -7,3 +7,4 @@ coverage/
 pnpm-lock.yaml
 next-env.d.ts
 packages/database/src/generated/
+.claude/

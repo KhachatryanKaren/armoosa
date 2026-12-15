@@ -7,6 +7,18 @@ loadRootEnv();
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  headers: () =>
+    Promise.resolve([
+      {
+        source: '/:path*',
+        headers: [
+          // Other sites cannot put this app in a frame and trick people into clicking.
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+        ],
+      },
+    ]),
   // The browser calls the web app's own address, so login cookies stay on one site.
   rewrites: () =>
     Promise.resolve([

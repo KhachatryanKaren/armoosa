@@ -16,6 +16,8 @@ import { RecordService } from './records/record.service.js';
 import { SettingsController } from './settings/settings.controller.js';
 import { TeamController } from './team/team.controller.js';
 import { TeamService } from './team/team.service.js';
+import { TripController } from './trips/trip.controller.js';
+import { TripService } from './trips/trip.service.js';
 
 @Module({
   imports: [
@@ -31,6 +33,7 @@ import { TeamService } from './team/team.service.js';
     SettingsController,
     AuditController,
     OverviewController,
+    TripController,
     ...recordControllers,
   ],
   providers: [
@@ -40,6 +43,7 @@ import { TeamService } from './team/team.service.js';
     TeamService,
     AuditService,
     RecordService,
+    TripService,
   ],
 })
 export class AppModule {}

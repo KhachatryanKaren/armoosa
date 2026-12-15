@@ -51,14 +51,22 @@ export function useRecord(kind: RecordKind, id: string | null) {
   });
 }
 
-export function useRecordOptions(kind: RecordKind, search: string, enabled: boolean) {
+export function useRecordOptions(
+  kind: RecordKind,
+  search: string,
+  enabled: boolean,
+  memberId?: string,
+) {
   const { path } = useCompany();
   const url = path(`records/${kind}`);
   return useQuery({
-    queryKey: [url, 'options', search],
+    queryKey: [url, 'options', search, memberId],
     enabled,
     queryFn: () =>
-      api.get(`${url}/options?${new URLSearchParams({ search }).toString()}`, recordOptionsSchema),
+      api.get(
+        `${url}/options?${new URLSearchParams({ search, ...(memberId && { memberId }) }).toString()}`,
+        recordOptionsSchema,
+      ),
     placeholderData: keepPreviousData,
   });
 }

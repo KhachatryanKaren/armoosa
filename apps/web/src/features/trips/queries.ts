@@ -1,0 +1,80 @@
+import {
+  openedTripSchema,
+  tripPageSchema,
+  tripSchema,
+  type NewTripInput,
+  type TripInput,
+  type TripStep,
+} from '@armoosa/contracts';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { z } from 'zod';
+import { useCompany } from '@/features/auth/session';
+import { api } from '@/lib/api-client';
+
+export function useTrips(filter: Readonly<Record<string, string>>) {
+  const url = useCompany().path('trips');
+  return useQuery({
+    queryKey: [url, filter],
+    queryFn: () => {
+      const filled = Object.entries(filter).filter(([, value]) => value !== '');
+      return api.get(`${url}?${new URLSearchParams(filled).toString()}`, tripPageSchema);
+    },
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useOpenedTrip(id: string | null) {
+  const url = useCompany().path(`trips/${id}`);
+  return useQuery({
+    queryKey: [url],
+    enabled: id !== null,
+    queryFn: () => api.get(url, openedTripSchema),
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** Trips are shown on several pages, so every change refreshes all of them. */
+function useRefreshTrips() {
+  const client = useQueryClient();
+  const { path } = useCompany();
+  return () =>
+    client.invalidateQueries({
+      predicate: ({ queryKey: [key] }) =>
+        typeof key === 'string' &&
+        [path('trips'), path('board')].some((url) => key.startsWith(url)),
+    });
+}
+
+export function useSaveTrip(id: string | null) {
+  const { path } = useCompany();
+  return useMutation({
+    mutationFn: async (input: NewTripInput | TripInput): Promise<void> => {
+      await (id === null
+        ? api.submit('POST', path('trips'), input, z.array(tripSchema))
+        : api.submit('PUT', path(`trips/${id}`), input, tripSchema));
+    },
+    onSuccess: useRefreshTrips(),
+  });
+}
+
+export function useTripStep(id: string) {
+  const { path } = useCompany();
+  const refresh = useRefreshTrips();
+  return useMutation({
+    mutationFn: (step: Partial<TripStep>) =>
+      api.submit('POST', path(`trips/${id}/step`), step, tripSchema),
+    // Also after an error: the trip may have been changed by someone else.
+    onSettled: refresh,
+  });
+}
+
+export function useAssignTrip(id: string) {
+  const { path } = useCompany();
+  const refresh = useRefreshTrips();
+  return useMutation({
+    mutationFn: (runId: string | null) =>
+      api.submit('PUT', path(`trips/${id}/run`), { runId }, tripSchema),
+    onSettled: refresh,
+  });
+}

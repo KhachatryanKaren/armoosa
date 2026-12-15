@@ -1,7 +1,16 @@
 import type { RecordKind } from '@armoosa/contracts';
 
 export type FieldType =
-  'text' | 'area' | 'number' | 'money' | 'date' | 'choice' | 'check' | 'reference' | 'color';
+  | 'text'
+  | 'area'
+  | 'number'
+  | 'money'
+  | 'date'
+  | 'time'
+  | 'choice'
+  | 'check'
+  | 'reference'
+  | 'color';
 
 export interface FieldSpec {
   readonly name: string;
@@ -349,6 +358,25 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
         reference('vehicleId', 'driverId'),
         area('description', 'actionTaken'),
         text('reportedTo'),
+      ),
+    ],
+  },
+  runs: {
+    columns: ['name', 'serviceDate', 'startTime', 'endTime', 'driverId', 'vehicleId', 'status'],
+    defaults: { status: 'PLANNED', attendants: '0', startTime: '06:00', endTime: '14:00' },
+    sections: [
+      section(
+        'details',
+        text('name'),
+        date('serviceDate'),
+        of('time')('startTime', 'endTime'),
+        choice('status'),
+      ),
+      section(
+        'assignment',
+        reference('driverId', 'vehicleId'),
+        number('attendants'),
+        area('notes'),
       ),
     ],
   },

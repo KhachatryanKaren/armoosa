@@ -83,7 +83,7 @@ model Company {
   auditEvents           AuditEvent[]
   levelsOfService       LevelOfService[]
   noShowReasons         NoShowReason[]
-  facilities             Facility[]
+  facilities            Facility[]
   garages               Garage[]
   vehicleGroups         VehicleGroup[]
   vehicles              Vehicle[]
@@ -98,6 +98,12 @@ model Company {
   fuelRecords           Fuel[]
   incidents             Incident[]
   expenses              Expense[]
+
+  runs       Run[]
+  trips      Trip[]
+  tripEvents TripEvent[]
+
+  tripCounter TripCounter?
 
   @@map("company")
 }
@@ -205,6 +211,8 @@ model LevelOfService {
   members        Member[]
   authorizations Authorization[]
 
+  trips Trip[]
+
   @@unique([companyId, id])
   @@unique([companyId, name])
   @@map("level_of_service")
@@ -222,6 +230,8 @@ model NoShowReason {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  trips Trip[]
 
   @@unique([companyId, id])
   @@unique([companyId, code])
@@ -250,6 +260,9 @@ model Facility {
 
   company Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
   members Member[]
+
+  tripPickups  Trip[] @relation("pickupFacility")
+  tripDropoffs Trip[] @relation("dropoffFacility")
 
   @@unique([companyId, id])
   @@index([companyId, name])
@@ -335,6 +348,8 @@ model Vehicle {
   incidents             Incident[]
   expenses              Expense[]
 
+  runs Run[]
+
   @@unique([companyId, id])
   @@unique([companyId, fleetNumber])
   @@unique([companyId, plate])
@@ -390,6 +405,8 @@ model Driver {
   fuelRecords       Fuel[]
   incidents         Incident[]
   expenses          Expense[]
+
+  runs Run[]
 
   @@unique([companyId, id])
   @@unique([companyId, employeeNumber])
@@ -477,6 +494,8 @@ model Payer {
   members        Member[]
   authorizations Authorization[]
 
+  trips Trip[]
+
   @@unique([companyId, id])
   @@unique([companyId, name])
   @@index([companyId, rateScheduleId])
@@ -524,6 +543,8 @@ model Member {
   payer          Payer?          @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   authorizations Authorization[]
 
+  trips Trip[]
+
   @@unique([companyId, id])
   @@index([companyId, lastName])
   @@index([companyId, memberNumber])
@@ -553,6 +574,8 @@ model Authorization {
   member         Member          @relation(fields: [companyId, memberId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   payer          Payer           @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   levelOfService LevelOfService? @relation(fields: [companyId, levelOfServiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  trips Trip[]
 
   @@unique([companyId, id])
   @@unique([companyId, payerId, number])
@@ -658,4 +681,131 @@ model Expense {
   @@index([companyId, vehicleId])
   @@index([companyId, driverId])
   @@map("expense")
+}
+
+// Daily operations.
+
+/// Start and end are clock times of the company. An end before the start means the next day.
+model Run {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  name        String
+  serviceDate DateTime @map("service_date") @db.Date
+  startTime   String   @map("start_time")
+  endTime     String   @map("end_time")
+  driverId    String?  @map("driver_id") @db.Uuid
+  vehicleId   String?  @map("vehicle_id") @db.Uuid
+  attendants  Int
+  notes       String?
+  status      String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  driver  Driver?  @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle Vehicle? @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  trips   Trip[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, id, serviceDate])
+  @@unique([companyId, serviceDate, name])
+  @@index([companyId, driverId])
+  @@index([companyId, vehicleId])
+  @@map("run")
+}
+
+enum TripStatus {
+  WILL_CALL
+  SCHEDULED
+  ASSIGNED
+  EN_ROUTE
+  ARRIVED
+  ON_BOARD
+  COMPLETED
+  NO_SHOW
+  CANCELLED
+  LATE_CANCEL
+}
+
+/// Addresses are copied, so a later change of a member or facility does not rewrite old trips.
+/// Encrypted by the API: notes.
+model Trip {
+  id                String     @id @default(uuid(7)) @db.Uuid
+  companyId         String     @map("company_id") @db.Uuid
+  number            Int
+  status            TripStatus
+  serviceDate       DateTime   @map("service_date") @db.Date
+  memberId          String     @map("member_id") @db.Uuid
+  pickupAt          DateTime?  @map("pickup_at") @db.Timestamptz(3)
+  windowMinutes     Int?       @map("window_minutes")
+  pickupUntil       DateTime?  @map("pickup_until") @db.Timestamptz(3)
+  appointmentAt     DateTime?  @map("appointment_at") @db.Timestamptz(3)
+  pickupFacilityId  String?    @map("pickup_facility_id") @db.Uuid
+  pickupLabel       String?    @map("pickup_label")
+  pickupAddress     String     @map("pickup_address")
+  dropoffFacilityId String?    @map("dropoff_facility_id") @db.Uuid
+  dropoffLabel      String?    @map("dropoff_label")
+  dropoffAddress    String     @map("dropoff_address")
+  levelOfServiceId  String     @map("level_of_service_id") @db.Uuid
+  payerId           String?    @map("payer_id") @db.Uuid
+  authorizationId   String?    @map("authorization_id") @db.Uuid
+  escorts           Int
+  careAttendants    Int        @map("care_attendants")
+  notes             String?
+  runId             String?    @map("run_id") @db.Uuid
+  noShowReasonId    String?    @map("no_show_reason_id") @db.Uuid
+  outboundTripId    String?    @map("outbound_trip_id") @db.Uuid
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company         Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  member          Member         @relation(fields: [companyId, memberId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  pickupFacility  Facility?      @relation("pickupFacility", fields: [companyId, pickupFacilityId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  dropoffFacility Facility?      @relation("dropoffFacility", fields: [companyId, dropoffFacilityId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  levelOfService  LevelOfService @relation(fields: [companyId, levelOfServiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  payer           Payer?         @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  authorization   Authorization? @relation(fields: [companyId, authorizationId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  // The date is part of the link, so a trip can never be on a run of another day.
+  run             Run?           @relation(fields: [companyId, runId, serviceDate], references: [companyId, id, serviceDate], onDelete: Restrict, onUpdate: Restrict)
+  noShowReason    NoShowReason?  @relation(fields: [companyId, noShowReasonId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  outboundTrip    Trip?          @relation("returnTrip", fields: [companyId, outboundTripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  returnTrips     Trip[]         @relation("returnTrip")
+  events          TripEvent[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, number])
+  @@index([companyId, serviceDate, status])
+  @@index([companyId, memberId, serviceDate])
+  @@index([companyId, runId])
+  @@index([companyId, authorizationId])
+  @@map("trip")
+}
+
+/// Append-only history of the status.
+model TripEvent {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  companyId  String      @map("company_id") @db.Uuid
+  tripId     String      @map("trip_id") @db.Uuid
+  fromStatus TripStatus? @map("from_status")
+  toStatus   TripStatus  @map("to_status")
+  actorId    String?     @map("actor_id") @db.Uuid
+  actorName  String      @map("actor_name")
+  note       String?
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  trip    Trip    @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([companyId, tripId])
+  @@map("trip_event")
+}
+
+/// Last trip number given in each company.
+model TripCounter {
+  companyId  String @id @map("company_id") @db.Uuid
+  lastNumber Int    @map("last_number")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@map("trip_counter")
 }

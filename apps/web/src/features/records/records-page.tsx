@@ -5,7 +5,7 @@ import { Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useDeferredValue, useState } from 'react';
+import { useState } from 'react';
 import { z } from 'zod';
 import { Button } from '@/components/button';
 import { classes } from '@/components/classes';
@@ -14,6 +14,7 @@ import { Input, Select } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
 import { Sheet } from '@/components/sheet';
 import { useCompany } from '@/features/auth/session';
+import { useDebounced } from '@/lib/use-debounced';
 import { useErrorText } from '@/lib/use-error-text';
 import { fieldsOf, RECORD_FORMS } from './forms';
 import { useRecord, useRecords } from './queries';
@@ -68,7 +69,7 @@ export function RecordsPage({ section }: { section: Section }) {
       {tabs.length > 1 && (
         <nav
           aria-label={navigation(section)}
-          className="border-line flex gap-5 overflow-x-auto border-b"
+          className="border-line flex gap-5 overflow-x-auto overflow-y-hidden border-b"
         >
           {tabs.map((tab) => (
             <Link
@@ -113,8 +114,8 @@ function RecordList({ kind, hrefOf }: RecordListProps) {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
-  const deferredSearch = useDeferredValue(search);
-  const records = useRecords(kind, { search: deferredSearch, status, page });
+  const settledSearch = useDebounced(search);
+  const records = useRecords(kind, { search: settledSearch, status, page });
 
   const statusSchema = recordDefinition(kind).input.shape.status;
   const statuses = statusSchema instanceof z.ZodEnum ? statusSchema.options : [];
@@ -125,6 +126,10 @@ function RecordList({ kind, hrefOf }: RecordListProps) {
   const filtered = search !== '' || status !== '';
   const { items = [], total = 0, pageSize = 1, names = {} } = records.data ?? {};
   const pages = Math.max(1, Math.ceil(total / pageSize));
+  // Deleting the last record of the last page leaves that page empty.
+  if (records.data !== undefined && !records.isPlaceholderData && page > pages) {
+    setPage(pages);
+  }
 
   return (
     <div className="flex flex-col gap-3">

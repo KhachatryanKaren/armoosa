@@ -17,6 +17,8 @@ export function Sheet({ title, closeLabel, onClose, children }: SheetProps) {
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
+    // Otherwise the browser starts on the close button.
+    element?.querySelector<HTMLElement>('form input, form select, form textarea')?.focus();
     return () => element?.close();
   }, []);
 
@@ -27,6 +29,20 @@ export function Sheet({ title, closeLabel, onClose, children }: SheetProps) {
       onCancel={(event) => {
         event.preventDefault();
         onClose();
+      }}
+      onKeyDown={(event) => {
+        // The browser closes the panel by force when Escape is pressed again and again.
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          onClose();
+        }
+      }}
+      onClose={({ currentTarget }) => {
+        // Closed by the browser, for example with the back button of a phone.
+        if (!currentTarget.open) {
+          currentTarget.showModal();
+          onClose();
+        }
       }}
       className="bg-surface border-line m-0 ml-auto h-dvh max-h-none w-full max-w-2xl border-l p-0 shadow-xl"
     >

@@ -5,7 +5,7 @@ import { decrypt, encrypt } from '../common/encryption.js';
 import type { Row } from './storage.js';
 
 const HIDDEN = '[protected]';
-const OTHER_DATE_FIELDS = new Set(['birthDate', 'validFrom', 'validTo']);
+const OTHER_DATE_FIELDS = new Set(['serviceDate', 'birthDate', 'validFrom', 'validTo']);
 
 /** Calendar days are named like `expiresOn`. The database driver needs them as `Date`. */
 const isDateField = (name: string) => /[a-z]On$/.test(name) || OTHER_DATE_FIELDS.has(name);

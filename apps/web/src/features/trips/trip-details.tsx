@@ -1,0 +1,204 @@
+'use client';
+
+import type { OpenedTrip } from '@armoosa/contracts';
+import { canEditTrip, nextSteps, type TripStatus } from '@armoosa/domain';
+import { useTranslations } from 'next-intl';
+import { useState } from 'react';
+import { Button } from '@/components/button';
+import { Notice } from '@/components/feedback';
+import { Field, fieldAria, Input } from '@/components/field';
+import { useCompany } from '@/features/auth/session';
+import { ReferencePicker } from '@/features/records/reference-picker';
+import { useRecordText } from '@/features/records/use-record-text';
+import { ApiError } from '@/lib/api-client';
+import { useFormat } from '@/lib/format';
+import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
+import { useTripStep } from './queries';
+import { companionsOf, placeOf, TripStatusBadge } from './trip-status';
+
+interface TripDetailsProps {
+  readonly opened: OpenedTrip;
+  readonly onEdit: () => void;
+}
+
+/** Steps that need one more answer before they are saved. */
+const ASKS = new Set<TripStatus>(['NO_SHOW', 'CANCELLED', 'SCHEDULED']);
+
+export function TripDetails({ opened: { trip, input, events }, onEdit }: TripDetailsProps) {
+  const t = useTranslations('trips');
+  const text = useRecordText();
+  const format = useFormat();
+  const errorText = useErrorText();
+  const { can } = useCompany();
+  const step = useTripStep(trip.id);
+  const [asking, setAsking] = useState<TripStatus | null>(null);
+
+  const steps = can('dispatch:edit') ? nextSteps(trip.status) : [];
+  const companions = companionsOf(trip);
+  const rows: [string, string | null][] = [
+    [text.field('serviceDate'), format.day(trip.serviceDate)],
+    [
+      t('time'),
+      trip.pickupAt === null || trip.pickupUntil === null
+        ? t('noTime')
+        : t('window', { from: format.time(trip.pickupAt), to: format.time(trip.pickupUntil) }),
+    ],
+    [text.field('appointmentTime'), trip.appointmentAt && format.time(trip.appointmentAt)],
+    [t('from'), placeOf(trip.pickupLabel, trip.pickupAddress)],
+    [t('to'), placeOf(trip.dropoffLabel, trip.dropoffAddress)],
+    [
+      t('level'),
+      companions === 0
+        ? trip.levelOfService
+        : `${trip.levelOfService}. ${t('companions', { count: companions })}`,
+    ],
+    [t('payer'), trip.payerName],
+    [t('phone'), trip.memberPhone],
+    [t('run'), trip.runName ?? t('noRun')],
+    [text.field('notes'), input.notes],
+  ];
+
+  return (
+    <>
+      <div className="flex flex-1 flex-col gap-6 overflow-y-auto p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xl font-semibold">{trip.memberName}</p>
+          <TripStatusBadge status={trip.status} />
+        </div>
+        {trip.memberAlert !== null && <Notice tone="warning">{trip.memberAlert}</Notice>}
+        {step.isError && <Notice tone="danger">{errorText(step.error)}</Notice>}
+        <dl className="grid gap-x-6 gap-y-2.5 sm:grid-cols-[9rem_1fr]">
+          {rows.map(
+            ([label, value]) =>
+              value !== null && (
+                <div key={label} className="contents">
+                  <dt className="text-muted">{label}</dt>
+                  <dd className="mb-1.5 break-words sm:mb-0">{value}</dd>
+                </div>
+              ),
+          )}
+        </dl>
+        <section>
+          <h3 className="mb-2 font-semibold">{t('history')}</h3>
+          <ol className="border-line flex flex-col gap-3 border-l-2 pl-4">
+            {events.map(({ id, fromStatus, toStatus, note, actorName, createdAt }) => (
+              <li key={id}>
+                <p>
+                  {fromStatus === null ? t('created') : t(`status.${toStatus}`)}
+                  {note !== null && <span className="text-muted">{`: ${note}`}</span>}
+                </p>
+                <p className="text-muted text-xs">{`${format.moment(createdAt)}, ${actorName}`}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
+      <footer className="border-line border-t px-5 py-3.5">
+        {asking === null ? (
+          <div className="flex flex-wrap justify-end gap-2">
+            {can('trips:edit') && canEditTrip(trip.status) && (
+              <Button className="mr-auto" onClick={onEdit}>
+                {t('edit')}
+              </Button>
+            )}
+            {[...steps].reverse().map((to) => (
+              <Button
+                key={to}
+                variant={to === steps[0] && to !== 'CANCELLED' ? 'primary' : 'secondary'}
+                busy={step.isPending}
+                onClick={() =>
+                  ASKS.has(to) ? setAsking(to) : step.mutate({ from: trip.status, to })
+                }
+              >
+                {t(`step.${to as Exclude<TripStatus, 'WILL_CALL' | 'LATE_CANCEL'>}`)}
+              </Button>
+            ))}
+          </div>
+        ) : (
+          <StepQuestion
+            to={asking}
+            error={step.error}
+            busy={step.isPending}
+            onBack={() => {
+              step.reset();
+              setAsking(null);
+            }}
+            onConfirm={(answer) =>
+              step.mutate(
+                { from: trip.status, to: asking, ...answer },
+                { onSuccess: () => setAsking(null) },
+              )
+            }
+          />
+        )}
+      </footer>
+    </>
+  );
+}
+
+interface StepQuestionProps {
+  readonly to: TripStatus;
+  readonly error: unknown;
+  readonly busy: boolean;
+  readonly onBack: () => void;
+  readonly onConfirm: (answer: {
+    pickupTime?: string;
+    noShowReasonId?: string;
+    note?: string;
+  }) => void;
+}
+
+function StepQuestion({ to, error, busy, onBack, onConfirm }: StepQuestionProps) {
+  const t = useTranslations('trips');
+  const text = useRecordText();
+  const fieldError = useFieldErrorText();
+  const format = useFormat();
+  const [value, setValue] = useState(to === 'SCHEDULED' ? format.clock() : '');
+  const problems = error instanceof ApiError ? error.fields : {};
+  const problem = fieldError(Object.values(problems)[0]);
+
+  const answer = {
+    ...(to === 'SCHEDULED' && { pickupTime: value }),
+    ...(to === 'NO_SHOW' && { noShowReasonId: value }),
+    ...(to === 'CANCELLED' && { note: value }),
+  };
+  const label = { SCHEDULED: text.field('pickupTime'), NO_SHOW: t('reason') }[to as string];
+
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onConfirm(answer);
+      }}
+    >
+      <Field id="answer" label={label ?? t('note')} error={problem}>
+        {to === 'NO_SHOW' ? (
+          <ReferencePicker
+            {...fieldAria('answer', problem)}
+            kind="noShowReasons"
+            value={value}
+            savedName=""
+            required
+            onChange={setValue}
+          />
+        ) : (
+          <Input
+            type={to === 'SCHEDULED' ? 'time' : 'text'}
+            autoFocus
+            maxLength={300}
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+            {...fieldAria('answer', problem)}
+          />
+        )}
+      </Field>
+      <div className="flex justify-end gap-2">
+        <Button onClick={onBack}>{t('back')}</Button>
+        <Button type="submit" variant={to === 'SCHEDULED' ? 'primary' : 'danger'} busy={busy}>
+          {t(`step.${to as 'CANCELLED'}`)}
+        </Button>
+      </div>
+    </form>
+  );
+}

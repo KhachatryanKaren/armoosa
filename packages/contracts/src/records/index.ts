@@ -84,6 +84,11 @@ export const RECORDS = {
     input: schemas.expenseSchema,
     references: { vehicleId: 'vehicles', driverId: 'drivers' },
   },
+  runs: {
+    area: 'runs',
+    input: schemas.runSchema,
+    references: { driverId: 'drivers', vehicleId: 'vehicles' },
+  },
 } as const satisfies Record<string, RecordDefinition>;
 
 export type RecordKind = keyof typeof RECORDS;
@@ -100,6 +105,8 @@ export function isRecordKind(value: string): value is RecordKind {
 export const recordQuerySchema = z.object({
   search: z.string().trim().max(80).optional(),
   status: z.string().max(30).optional(),
+  /** Only records of this member, for kinds that belong to a member. */
+  memberId: idSchema.optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
 });
 export type RecordQuery = z.infer<typeof recordQuerySchema>;

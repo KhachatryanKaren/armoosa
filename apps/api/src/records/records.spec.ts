@@ -175,6 +175,16 @@ describe('records', () => {
       description: 'Broken mirror',
       status: 'OPEN',
     }),
+    runs: () => ({
+      name: 'Morning 1',
+      serviceDate: today,
+      startTime: '06:00',
+      endTime: '14:00',
+      driverId: id('drivers'),
+      vehicleId: id('vehicles'),
+      attendants: 0,
+      status: 'PLANNED',
+    }),
     expenses: () => ({ spentOn: today, category: 'TOLLS', amount: '12.5' }),
   };
 
@@ -395,7 +405,7 @@ describe('records', () => {
     ['vehicles', { vin: 'IOQ' }, { vin: 'invalid_vin' }],
     ['authorizations', { validTo: yearFrom(-1) }, { validTo: 'end_before_start' }],
     ['rateSchedules', { baseFare: '-5' }, { baseFare: 'invalid_format' }],
-    ['members', { firstName: ' ' }, { firstName: 'too_small' }],
+    ['members', { firstName: ' ' }, { firstName: 'missing' }],
   ])('refuses unlikely values in %s: %o', async (kind, change, fields) => {
     const response = await owner
       .post(path(kind))

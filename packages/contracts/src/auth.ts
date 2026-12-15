@@ -5,7 +5,11 @@ import { permissionSchema } from './permissions.js';
 import { distanceUnitSchema, timezoneSchema } from './settings.js';
 
 /** A long password is stronger than a short one with special characters. */
-const newPasswordSchema = z.string().min(12).max(128);
+const newPasswordSchema = z
+  .string()
+  .min(1)
+  .max(128)
+  .refine((value) => value.length >= 12, { message: 'password_too_short' });
 
 export const loginSchema = z.object({
   email: emailSchema,
