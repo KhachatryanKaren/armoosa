@@ -179,7 +179,8 @@
     "authorization_other_payer": "The authorization belongs to another payer.",
     "authorization_not_valid": "The authorization is not valid on this day.",
     "authorization_used_up": "All trips of this authorization are used.",
-    "plan_changed": "Another person has just added a run with the same name. Try again."
+    "plan_changed": "Another person has just added a run with the same name. Try again.",
+    "runs_changed": "These runs have just been changed. Check the list and try again."
   },
   "fieldErrors": {
     "invalid": "Check this value.",
@@ -404,7 +405,7 @@
       "title": "Run schedules",
       "one": "Run schedule",
       "add": "Add run schedule",
-      "text": "Runs that repeat every week. Changing a schedule does not change runs that were already created.",
+      "text": "Runs that repeat every week. After changing a schedule, you choose which created runs change too.",
       "emptyTitle": "No run schedules yet",
       "emptyText": "Add the usual working days of a driver, then create the runs."
     }
@@ -764,7 +765,8 @@
       "run_schedule": "Run schedule",
       "created_trips": "Trips from standing orders",
       "created_runs": "Runs from schedules",
-      "cancelled_trips": "Cancelled trips of a standing order"
+      "cancelled_trips": "Cancelled trips of a standing order",
+      "scheduled_run": "Run updated from its schedule"
     },
     "reason": "Reason: {reason}"
   },
@@ -1043,6 +1045,28 @@
       "confirm": "Cancel trips",
       "back": "Back to the order",
       "result": "{count, plural, =0 {There were no planned trips in this period.} one {# trip cancelled.} other {# trips cancelled.}}"
+    },
+    "updateRuns": {
+      "open": "Update created runs",
+      "title": "Update created runs",
+      "titleAfterSave": "The schedule is saved. Update its created runs too?",
+      "text": "These runs were created earlier and are different from the schedule. Only the chosen runs are changed.",
+      "emptyTitle": "Nothing to update",
+      "emptyText": "All created runs from today on are the same as the schedule.",
+      "trips": "{count, plural, =0 {no trips} one {# trip} other {# trips}}",
+      "changedByHand": "Changed by hand",
+      "cancel": "This day is no longer in the schedule. The run will be cancelled.",
+      "blocked": {
+        "started": "Work on this run has started, so it stays as it is.",
+        "has_trips": "Move its trips to another run first.",
+        "name_taken": "Another run already has this name on this day."
+      },
+      "confirm": "{count, plural, =0 {Update runs} one {Update # run} other {Update # runs}}",
+      "updated": "{count, plural, one {# run updated.} other {# runs updated.}}",
+      "cancelled": "{count, plural, one {# run cancelled.} other {# runs cancelled.}}",
+      "back": "Back to the schedule",
+      "leave": "Leave them as they are",
+      "close": "Close"
     }
   },
   "dispatchers": {

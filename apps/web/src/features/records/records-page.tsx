@@ -1,7 +1,7 @@
 'use client';
 
 import { recordDefinition, type RecordKind } from '@armoosa/contracts';
-import { CalendarX2, Plus, UserRoundCog } from 'lucide-react';
+import { CalendarSync, CalendarX2, Plus, UserRoundCog } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -17,6 +17,7 @@ import { useCompany } from '@/features/auth/session';
 import { DriverDispatchers } from '@/features/dispatchers/dispatcher-form';
 import { CancelPlanned } from '@/features/schedules/cancel-planned';
 import { CreatePlanned, isPlanKind } from '@/features/schedules/create-planned';
+import { UpdateRuns, useHasDifferences } from '@/features/schedules/update-runs';
 import { useDebounced } from '@/lib/use-debounced';
 import { useErrorText } from '@/lib/use-error-text';
 import { fieldsOf, RECORD_FORMS } from './forms';
@@ -253,11 +254,15 @@ function RecordSheet({ kind, id, onClose }: RecordSheetProps) {
   const [dirty, setDirty] = useState(false);
   const [asksToDiscard, setAsksToDiscard] = useState(false);
   /** Something else than the form is open. */
-  const [task, setTask] = useState<'cancelTrips' | 'dispatchers' | null>(null);
+  const [task, setTask] = useState<
+    'cancelTrips' | 'dispatchers' | 'updateRuns' | 'updateRunsAfterSave' | null
+  >(null);
   const endTask = () => setTask(null);
   const { can } = useCompany();
   const ready = id === null || record.data !== undefined;
   const offersCancel = kind === 'standingOrders' && can('schedules:edit');
+  const offersUpdate = kind === 'runSchedules' && can('schedules:edit');
+  const hasDifferences = useHasDifferences(id ?? '');
   const offersDispatchers = kind === 'drivers' && can('dispatcherAssignment:edit');
 
   return (
@@ -276,28 +281,55 @@ function RecordSheet({ kind, id, onClose }: RecordSheetProps) {
       {task === 'dispatchers' && id !== null && (
         <DriverDispatchers driverId={id} onDone={endTask} />
       )}
-      {(offersCancel || offersDispatchers) && id !== null && ready && task === null && (
-        // Leaving the form would lose what was typed.
-        <div className="border-line border-b px-5 py-2.5">
-          {offersCancel && (
-            <Button disabled={dirty} onClick={() => setTask('cancelTrips')}>
-              <CalendarX2 aria-hidden className="size-4" />
-              {schedules('cancelTrips.open')}
-            </Button>
-          )}
-          {offersDispatchers && (
-            <Button disabled={dirty} onClick={() => setTask('dispatchers')}>
-              <UserRoundCog aria-hidden className="size-4" />
-              {dispatchers('title')}
-            </Button>
-          )}
-        </div>
+      {(task === 'updateRuns' || task === 'updateRunsAfterSave') && id !== null && (
+        // The form still has the values from before saving, so it is not shown again.
+        <UpdateRuns
+          scheduleId={id}
+          afterSave={task === 'updateRunsAfterSave'}
+          onBack={task === 'updateRuns' ? endTask : onClose}
+        />
       )}
+      {(offersCancel || offersUpdate || offersDispatchers) &&
+        id !== null &&
+        ready &&
+        task === null && (
+          // Leaving the form would lose what was typed.
+          <div className="border-line border-b px-5 py-2.5">
+            {offersCancel && (
+              <Button disabled={dirty} onClick={() => setTask('cancelTrips')}>
+                <CalendarX2 aria-hidden className="size-4" />
+                {schedules('cancelTrips.open')}
+              </Button>
+            )}
+            {offersUpdate && (
+              <Button disabled={dirty} onClick={() => setTask('updateRuns')}>
+                <CalendarSync aria-hidden className="size-4" />
+                {schedules('updateRuns.open')}
+              </Button>
+            )}
+            {offersDispatchers && (
+              <Button disabled={dirty} onClick={() => setTask('dispatchers')}>
+                <UserRoundCog aria-hidden className="size-4" />
+                {dispatchers('title')}
+              </Button>
+            )}
+          </div>
+        )}
       {ready && task === null && (
         <RecordForm
           kind={kind}
           opened={record.data ?? null}
           onClose={onClose}
+          onSaved={
+            offersUpdate && id !== null
+              ? () => {
+                  setDirty(false);
+                  void hasDifferences().then((found) =>
+                    found ? setTask('updateRunsAfterSave') : onClose(),
+                  );
+                }
+              : undefined
+          }
           asksToDiscard={asksToDiscard}
           onKeepEditing={() => setAsksToDiscard(false)}
           onDirtyChange={setDirty}

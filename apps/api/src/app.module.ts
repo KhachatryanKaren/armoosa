@@ -16,6 +16,7 @@ import { OverviewController } from './overview/overview.controller.js';
 import { recordControllers } from './records/record.controller.js';
 import { RecordService } from './records/record.service.js';
 import { ScheduleController } from './schedules/schedule.controller.js';
+import { RunUpdateService } from './schedules/run-update.service.js';
 import { ScheduleService } from './schedules/schedule.service.js';
 import { SettingsController } from './settings/settings.controller.js';
 import { TeamController } from './team/team.controller.js';
@@ -50,6 +51,7 @@ import { TripService } from './trips/trip.service.js';
     AuditService,
     RecordService,
     TripService,
+    RunUpdateService,
     ScheduleService,
     DispatcherService,
   ],

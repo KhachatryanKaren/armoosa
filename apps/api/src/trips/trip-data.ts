@@ -171,6 +171,12 @@ export function toTrip(row: TripRow): Trip {
   };
 }
 
+/** Driver and vehicle of a run in one short text. */
+export const crewOf = ({ driver, vehicle }: Pick<RunRow, 'driver' | 'vehicle'>) =>
+  [driver === null ? '–' : personName(driver), vehicle === null ? '–' : vehicleName(vehicle)].join(
+    ', ',
+  );
+
 /** What the capacity check needs. A trip without a pickup time takes no place yet. */
 export function toPlannedTrip(
   row: TripRow,

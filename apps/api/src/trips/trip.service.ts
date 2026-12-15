@@ -36,6 +36,7 @@ import { AuditService, changedValues } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
 import { conflict, forbidden, invalid, notFound } from '../common/app-error.js';
 import {
+  crewOf,
   hideNotes,
   isoOf,
   personName,
@@ -51,7 +52,6 @@ import {
   TRIP_INCLUDE,
   vehicleName,
   type CompanyRules,
-  type RunRow,
   type TripRow,
 } from './trip-data.js';
 
@@ -62,12 +62,6 @@ const BY_TIME: Prisma.TripOrderByWithRelationInput[] = [{ pickupAt: 'asc' }, { n
 
 const changedMeanwhile = () =>
   conflict('changed_meanwhile', 'Another person has just changed this trip');
-
-/** Driver and vehicle of a run in one short text. */
-const crewOf = ({ driver, vehicle }: RunRow) =>
-  [driver === null ? '–' : personName(driver), vehicle === null ? '–' : vehicleName(vehicle)].join(
-    ', ',
-  );
 
 /** The people and the vehicle that a finished trip keeps. */
 const crewOfRun = ({ run }: TripRow) =>

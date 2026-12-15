@@ -15,7 +15,8 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - Extra stops on a trip, and the trips left on an authorization
 - Recording a trip done outside the system. Finished trips keep their driver, vehicle and times
 - Responsible dispatchers of drivers and trips. They need the migration `20261215070000_responsible_dispatchers`
-- Next: updating created runs when their schedule changes
+- Created runs can follow their changed schedule
+- Next: problem report during the day
 
 ## Waiting for
 

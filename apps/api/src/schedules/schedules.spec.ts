@@ -6,12 +6,17 @@ import {
   openedTripSchema,
   recordPageSchema,
   recordSchema,
+  runDifferencesSchema,
   tripPageSchema,
+  tripSchema,
+  updatedRunsSchema,
   type RecordKind,
+  type RunDifference,
   type Trip,
 } from '@armoosa/contracts';
 import { scheduledDays, WEEKDAYS, type Permission } from '@armoosa/domain';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { startTestApi, type Browser, type TestApi } from '../testing.js';
 
 const DAY_MS = 86_400_000;
@@ -283,6 +288,195 @@ describe('repeating plans', () => {
         schedule('Night', { validFrom: today, startTime: '22:00', endTime: '06:00' }),
       );
       expect((await create('runs', today)).created).toBe(1);
+    });
+  });
+
+  describe('created runs of a changed schedule', () => {
+    let scheduleId: string;
+
+    const differences = async (): Promise<RunDifference[]> =>
+      runDifferencesSchema.parse(
+        (await owner.get(path(`schedules/runs/${scheduleId}/differences`)).expect(200)).body,
+      );
+    const update = (runIds: string[], by = owner) =>
+      by.post(path(`schedules/runs/${scheduleId}/update`)).send({ runIds });
+    const change = (fields: object) =>
+      owner
+        .put(path(`records/runSchedules/${scheduleId}`))
+        .send(schedule('Morning', fields))
+        .expect(200);
+    const runsByDay = async () => {
+      const day = (run: object) => ('serviceDate' in run ? z.string().parse(run.serviceDate) : '');
+      return [...(await runs())].sort((a, b) => day(a).localeCompare(day(b)));
+    };
+    const driver = (firstName: string, status = 'ACTIVE') =>
+      add('drivers', { firstName, lastName: 'Driver', urgentButton: true, status });
+
+    /** A trip of the first day on its run. */
+    async function addTrip(): Promise<string> {
+      const [run] = await runsByDay();
+      const response = await owner.post(path('trips')).send({
+        memberId,
+        serviceDate: inDays(1),
+        willCall: false,
+        pickupTime: '09:00',
+        pickupAddress: '1 Main St',
+        dropoffAddress: '2 Oak Ave',
+        stops: [],
+        levelOfServiceId,
+        escorts: 0,
+        careAttendants: 0,
+        returnTrip: 'NONE',
+      });
+      const [trip] = z.array(tripSchema).parse(response.body);
+      await owner
+        .put(path(`trips/${trip?.id}/run`))
+        .send({ runId: run?.id })
+        .expect(200);
+      return trip?.id ?? '';
+    }
+
+    beforeEach(async () => {
+      scheduleId = await add('runSchedules', schedule('Morning'));
+      await create('runs', inDays(3));
+    });
+
+    it('are listed with what is different, and are updated together', async () => {
+      expect(await differences()).toEqual([]);
+      const driverId = await driver('Dan');
+      const tripId = await addTrip();
+      await change({ startTime: '07:00', driverId });
+
+      const list = await differences();
+      expect(list).toHaveLength(3);
+      expect(list[0]).toMatchObject({
+        day: inDays(1),
+        action: 'update',
+        changes: [
+          { field: 'startTime', before: '06:00', after: '07:00' },
+          { field: 'driverId', before: null, after: 'Dan Driver' },
+        ],
+        trips: 1,
+        changedByHand: false,
+        blocked: null,
+      });
+
+      const chosen = list.slice(0, 2).map(({ runId }) => runId);
+      const answer = await update(chosen).expect(200);
+      expect(updatedRunsSchema.parse(answer.body)).toEqual({ updated: 2, cancelled: 0 });
+      expect((await runsByDay()).map((run) => [run.startTime, run.driverId])).toEqual([
+        ['07:00', driverId],
+        ['07:00', driverId],
+        ['06:00', null],
+      ]);
+      expect(await differences()).toHaveLength(1);
+
+      const opened = openedTripSchema.parse((await owner.get(path(`trips/${tripId}`))).body);
+      expect(opened.events.at(-1)?.note).toBe('–, – → Dan Driver, –');
+      const history = auditPageSchema.parse(
+        (await owner.get(path('audit?entityType=scheduled_run')).expect(200)).body,
+      );
+      expect(history.items).toHaveLength(2);
+      expect(history.items[0]).toMatchObject({
+        before: { startTime: '06:00', driverId: null },
+        after: { startTime: '07:00', driverId },
+      });
+    });
+
+    it('are marked when a person changed the same value for that day', async () => {
+      const [first, second] = await runsByDay();
+      const [ann, dan] = [await driver('Ann'), await driver('Dan')];
+      const { id, ...fields } = first ?? { id: '' };
+      await owner
+        .put(path(`records/runs/${id}`))
+        .send({ ...fields, driverId: ann })
+        .expect(200);
+      const { id: secondId, ...secondFields } = second ?? { id: '' };
+      await owner
+        .put(path(`records/runs/${secondId}`))
+        .send({ ...secondFields, notes: 'Bring water' })
+        .expect(200);
+
+      await change({ driverId: dan, notes: 'Bring water' });
+      expect((await differences()).map(({ changedByHand }) => changedByHand)).toEqual([
+        true,
+        false,
+        false,
+      ]);
+
+      // After it follows the schedule again, the older change does not count.
+      await update([id]).expect(200);
+      await change({ driverId: ann, notes: 'Bring water' });
+      expect((await differences())[0]).toMatchObject({ runId: id, changedByHand: false });
+    });
+
+    it('are cancelled when their day is no longer planned, but not with trips', async () => {
+      await addTrip();
+      await change({ validFrom: inDays(3) });
+      const list = await differences();
+      expect(list).toMatchObject([
+        { day: inDays(1), action: 'cancel', changes: [], trips: 1, blocked: 'has_trips' },
+        { day: inDays(2), action: 'cancel', changes: [], trips: 0, blocked: null },
+      ]);
+      const [blocked, free] = list.map(({ runId }) => runId) as [string, string];
+      const refused = await update([blocked, free]).expect(409);
+      expect(refused.body).toHaveProperty(['error', 'code'], 'runs_changed');
+      const answer = await update([free]).expect(200);
+      expect(answer.body).toEqual({ updated: 0, cancelled: 1 });
+      expect((await runsByDay()).map(({ status }) => status)).toEqual([
+        'PLANNED',
+        'CANCELLED',
+        'PLANNED',
+      ]);
+      // Nothing is created again on the cancelled day.
+      await change({});
+      expect((await create('runs', inDays(3))).created).toBe(0);
+    });
+
+    it('stay as they are when work has started or the name is used', async () => {
+      const tripId = await addTrip();
+      await owner
+        .post(path(`trips/${tripId}/step`))
+        .send({ from: 'ASSIGNED', to: 'EN_ROUTE' })
+        .expect(200);
+      await add('runs', {
+        name: 'Early',
+        serviceDate: inDays(2),
+        startTime: '05:00',
+        endTime: '10:00',
+        attendants: 0,
+        status: 'PLANNED',
+      });
+      await owner
+        .put(path(`records/runSchedules/${scheduleId}`))
+        .send(schedule('Early'))
+        .expect(200);
+      expect((await differences()).map(({ blocked }) => blocked)).toEqual([
+        'started',
+        'name_taken',
+        null,
+      ]);
+    });
+
+    it('do not get a driver who is not active, and need the right and the company', async () => {
+      await change({ driverId: await driver('Old', 'INACTIVE') });
+      const [first] = await differences();
+      const runIds = [first?.runId ?? ''];
+      const refused = await update(runIds).expect(409);
+      expect(refused.body).toHaveProperty(['error', 'code'], 'driver_not_active');
+
+      await update([]).expect(400);
+      await update([crypto.randomUUID()]).expect(409);
+      await update(runIds, await employee(['schedules:view', 'runs:edit'])).expect(403);
+      const other = await api.createCompany(`plans-foreign-${companyNumber}`);
+      const stranger = await api.join(other.token);
+      await stranger
+        .post(path(`schedules/runs/${scheduleId}/update`, other.companyId))
+        .send({ runIds })
+        .expect(404);
+      await stranger
+        .get(path(`schedules/runs/${scheduleId}/differences`, other.companyId))
+        .expect(404);
     });
   });
 

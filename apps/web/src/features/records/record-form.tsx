@@ -30,6 +30,8 @@ interface RecordFormProps {
   /** `null` for a new record. */
   readonly opened: OpenedRecord | null;
   readonly onClose: () => void;
+  /** Without it the form closes after saving. */
+  readonly onSaved?: (() => void) | undefined;
   /** The form tells when it has unsaved changes and the person tries to leave. */
   readonly asksToDiscard: boolean;
   readonly onKeepEditing: () => void;
@@ -46,6 +48,7 @@ export function RecordForm({
   kind,
   opened,
   onClose,
+  onSaved = onClose,
   asksToDiscard,
   onKeepEditing,
   onDirtyChange,
@@ -90,7 +93,7 @@ export function RecordForm({
   const hasFieldErrors = Object.keys(errors).length > 0;
 
   const submit = form.handleSubmit((input) =>
-    save.mutate(input, { onSuccess: onClose, onError: form.showApiProblems }),
+    save.mutate(input, { onSuccess: onSaved, onError: form.showApiProblems }),
   );
 
   let footer: ReactNode;
