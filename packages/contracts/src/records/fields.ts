@@ -13,6 +13,10 @@ const decimalText = (digits: number, decimals: number) =>
 export const money = decimalText(8, 2);
 export const optionalMoney = money.nullish().transform(nothingToNull);
 export const quantity = decimalText(6, 3);
+/** Longer rides are almost always typing mistakes. */
+export const miles = decimalText(4, 2).refine((value) => Number(value) <= 2000, {
+  message: 'unlikely_miles',
+});
 
 export const optionalEmail = z
   .union([z.literal(''), z.string().trim().toLowerCase().pipe(z.email())])

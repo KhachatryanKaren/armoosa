@@ -53,6 +53,7 @@ import {
   personName,
   plannedTimes,
   RUN_INCLUDE,
+  searchFilter,
   toDetailsData,
   toDoneValues,
   toPlannedTrip,
@@ -86,7 +87,6 @@ export class TripService {
 
   list(member: Member, { from, to, status, search, page }: TripQuery): Promise<TripPage> {
     const { companyId } = member;
-    const words = search?.split(/\s+/).filter((word) => word !== '') ?? [];
     const where: Prisma.TripWhereInput = {
       companyId,
       ...(status !== undefined && { status }),
@@ -94,19 +94,7 @@ export class TripService {
         ...(from !== undefined && { gte: new Date(from) }),
         ...(to !== undefined && { lte: new Date(to) }),
       },
-      AND: words.map((word) => {
-        const match = { contains: word, mode: 'insensitive' } as const;
-        return {
-          OR: [
-            { member: { firstName: match } },
-            { member: { lastName: match } },
-            { pickupAddress: match },
-            { dropoffAddress: match },
-            { stops: { some: { address: match } } },
-            ...(/^\d{1,9}$/.test(word) ? [{ number: Number(word) }] : []),
-          ],
-        };
-      }),
+      AND: searchFilter(search),
     };
     return member.run(async (tx) => {
       const total = await tx.trip.count({ where });
@@ -404,6 +392,7 @@ export class TripService {
           },
           include: TRIP_INCLUDE,
         });
+        await this.askForNewCharge(tx, companyId, id);
         await this.addEvent(tx, member, id, from, to, reason);
         await this.audit.record(tx, member, {
           action: 'UPDATE',
@@ -494,6 +483,7 @@ export class TripService {
         }
         const note = [doneChange(row, updated, timezone), reason].filter((part) => part !== null);
         // The same status twice: only the details have changed.
+        await this.askForNewCharge(tx, companyId, id);
         await this.addEvent(tx, member, id, status, status, note.join('. '));
         await this.audit.record(tx, member, {
           action: 'UPDATE',
@@ -532,6 +522,11 @@ export class TripService {
         : { [name]: toMoment(text.slice(0, 10), text.slice(11), timezone) };
     };
     return { ...changed('pickedUpAt'), ...changed('droppedOffAt') };
+  }
+
+  /** A correction can change the price, but only a person saves a new one. */
+  private async askForNewCharge(tx: Transaction, companyId: string, tripId: string): Promise<void> {
+    await tx.tripCharge.updateMany({ where: { companyId, tripId }, data: { isOutdated: true } });
   }
 
   private async correctionRules(tx: Transaction, companyId: string) {

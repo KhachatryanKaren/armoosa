@@ -113,6 +113,9 @@ model Company {
 
   tripCounter TripCounter?
 
+  tripCharges     TripCharge[]
+  tripChargeLines TripChargeLine[]
+
   @@map("company")
 }
 
@@ -483,8 +486,9 @@ model RateSchedule {
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  company Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
   payers  Payer[]
+  charges TripCharge[]
 
   @@unique([companyId, id])
   @@unique([companyId, name])
@@ -520,6 +524,7 @@ model Payer {
 
   standingOrders StandingOrder[]
   trips          Trip[]
+  charges        TripCharge[]
 
   @@unique([companyId, id])
   @@unique([companyId, name])
@@ -826,6 +831,7 @@ model Trip {
   stops           TripStop[]
   dispatchers     TripDispatcher[]
   incidents       Incident[]
+  charge          TripCharge?
 
   @@unique([companyId, id])
   @@unique([companyId, number])
@@ -904,6 +910,58 @@ model TripEvent {
 
   @@index([companyId, tripId])
   @@map("trip_event")
+}
+
+/// The price of a finished trip, with the prices that were used.
+model TripCharge {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  companyId       String   @map("company_id") @db.Uuid
+  tripId          String   @map("trip_id") @db.Uuid
+  payerId         String   @map("payer_id") @db.Uuid
+  rateScheduleId  String   @map("rate_schedule_id") @db.Uuid
+  rateName        String   @map("rate_name")
+  /// Copy of the prices. Checked by `ratesSchema`.
+  rates           Json
+  currency        String   @db.Char(3)
+  loadedMiles     Decimal  @map("loaded_miles") @db.Decimal(6, 2)
+  deadheadMiles   Decimal  @map("deadhead_miles") @db.Decimal(6, 2)
+  waitMinutes     Int      @map("wait_minutes")
+  notBilledReason String?  @map("not_billed_reason")
+  total           Decimal  @db.Decimal(14, 2)
+  /// The trip was corrected afterwards.
+  isOutdated      Boolean  @default(false) @map("is_outdated")
+  savedByName     String   @map("saved_by_name")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company      Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  trip         Trip             @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  payer        Payer            @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  rateSchedule RateSchedule     @relation(fields: [companyId, rateScheduleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  lines        TripChargeLine[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, tripId])
+  @@index([companyId, payerId])
+  @@index([companyId, rateScheduleId])
+  @@map("trip_charge")
+}
+
+model TripChargeLine {
+  companyId String  @map("company_id") @db.Uuid
+  chargeId  String  @map("charge_id") @db.Uuid
+  position  Int
+  type      String
+  code      String?
+  units     Decimal @db.Decimal(10, 2)
+  rate      Decimal @db.Decimal(10, 2)
+  amount    Decimal @db.Decimal(14, 2)
+
+  company Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  charge  TripCharge @relation(fields: [companyId, chargeId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([companyId, chargeId, position])
+  @@map("trip_charge_line")
 }
 
 /// Last trip number given in each company.

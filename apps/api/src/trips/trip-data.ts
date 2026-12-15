@@ -67,6 +67,22 @@ export const personName = (person: { firstName: string; lastName: string }) =>
 export const vehicleName = (vehicle: { fleetNumber: string; plate: string }) =>
   `${vehicle.fleetNumber} ${vehicle.plate}`;
 
+/** Every typed word has to be found somewhere in the trip. */
+export const searchFilter = (search: string | undefined): Prisma.TripWhereInput[] =>
+  (search?.split(/\s+/).filter((word) => word !== '') ?? []).map((word) => {
+    const match = { contains: word, mode: 'insensitive' } as const;
+    return {
+      OR: [
+        { member: { firstName: match } },
+        { member: { lastName: match } },
+        { pickupAddress: match },
+        { dropoffAddress: match },
+        { stops: { some: { address: match } } },
+        ...(/^\d{1,9}$/.test(word) ? [{ number: Number(word) }] : []),
+      ],
+    };
+  });
+
 /** Planned times as moments. The end of the window follows the trip, or the company setting. */
 export function plannedTimes(
   serviceDate: string,

@@ -3,7 +3,8 @@ import { viewPermission, type Section } from '@/features/records/sections';
 
 const record = (name: Section) => ({ name, permission: viewPermission(name) });
 
-export type PageName = Section | 'dashboard' | 'dispatch' | 'trips' | 'team' | 'settings' | 'audit';
+export type PageName =
+  Section | 'dashboard' | 'dispatch' | 'trips' | 'charges' | 'team' | 'settings' | 'audit';
 
 interface NavigationItem {
   readonly name: PageName;
@@ -31,7 +32,14 @@ export const NAVIGATION: readonly NavigationGroup[] = [
     ],
   },
   { name: 'fleet', items: [record('drivers'), record('vehicles'), record('costs')] },
-  { name: 'billing', items: [record('payers'), record('authorizations')] },
+  {
+    name: 'billing',
+    items: [
+      { name: 'charges', permission: 'invoices:view' },
+      record('payers'),
+      record('authorizations'),
+    ],
+  },
   {
     name: 'company',
     items: [

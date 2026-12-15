@@ -1,0 +1,171 @@
+import { addMinutes } from './time.js';
+import type { TripStatus } from './trips.js';
+
+export const CHARGE_LINE_TYPES = [
+  'BASE',
+  'LOADED_MILES',
+  'DEADHEAD_MILES',
+  'MINIMUM',
+  'WAIT',
+  'ESCORT',
+  'NO_SHOW',
+  'LATE_CANCEL',
+] as const;
+export type ChargeLineType = (typeof CHARGE_LINE_TYPES)[number];
+
+/** Trips that can cost something. Cancelling in time is free. */
+export const CHARGED_STATUSES = ['COMPLETED', 'NO_SHOW', 'LATE_CANCEL'] as const;
+
+export const isCharged = (status: TripStatus): boolean =>
+  CHARGED_STATUSES.some((charged) => charged === status);
+
+/** Prices of a rate schedule. Amounts are texts, because JavaScript numbers round them. */
+export interface Rates {
+  readonly baseFare: string;
+  readonly perLoadedMile: string;
+  readonly perDeadheadMile: string;
+  readonly minimumFare: string;
+  readonly freeWaitMinutes: number;
+  readonly perWaitMinute: string;
+  readonly noShowFee: string;
+  readonly lateCancelFee: string;
+  readonly escortFee: string;
+  readonly baseCode: string | null;
+  readonly mileageCode: string | null;
+  readonly waitCode: string | null;
+}
+
+export interface ChargeLine {
+  readonly type: ChargeLineType;
+  readonly code: string | null;
+  readonly units: string;
+  readonly rate: string;
+  readonly amount: string;
+}
+
+export interface ChargeFacts {
+  readonly status: TripStatus;
+  readonly escorts: number;
+  readonly loadedMiles: string;
+  readonly deadheadMiles: string;
+  /** All minutes of waiting. The free ones are taken off here. */
+  readonly waitMinutes: number;
+  /** Why this no-show cannot be billed. */
+  readonly noShowProblem: NoShowProblem | null;
+}
+
+/** `12.5` as 1250. Whole numbers are exact, and BigInt has no upper limit. */
+function toHundredths(value: string): bigint {
+  const [whole = '0', part = ''] = value.split('.');
+  return BigInt(whole) * 100n + BigInt(part.padEnd(2, '0').slice(0, 2));
+}
+
+const fromHundredths = (value: bigint): string =>
+  `${value / 100n}.${String(value % 100n).padStart(2, '0')}`;
+
+/** The price of a trip, line by line. Every line is rounded to a cent, like on an invoice. */
+export function calculateCharge(
+  facts: ChargeFacts,
+  rates: Rates,
+): { lines: ChargeLine[]; total: string } {
+  const lines: ChargeLine[] = [];
+  let total = 0n;
+  const add = (type: ChargeLineType, units: string, rate: string, code: string | null = null) => {
+    // Hundredths of a unit times cents. Half a cent is rounded up.
+    const amount = (toHundredths(units) * toHundredths(rate) + 50n) / 100n;
+    total += amount;
+    lines.push({
+      type,
+      code,
+      units: fromHundredths(toHundredths(units)),
+      rate: fromHundredths(toHundredths(rate)),
+      amount: fromHundredths(amount),
+    });
+  };
+  const addIfAny = (...line: Parameters<typeof add>) => {
+    if (toHundredths(line[1]) > 0n && toHundredths(line[2]) > 0n) {
+      add(...line);
+    }
+  };
+
+  if (facts.status === 'COMPLETED') {
+    add('BASE', '1', rates.baseFare, rates.baseCode);
+    addIfAny('LOADED_MILES', facts.loadedMiles, rates.perLoadedMile, rates.mileageCode);
+    addIfAny('DEADHEAD_MILES', facts.deadheadMiles, rates.perDeadheadMile);
+    // The lowest fare is about the ride itself. Waiting and escorts come on top.
+    const missing = toHundredths(rates.minimumFare) - total;
+    if (missing > 0n) {
+      add('MINIMUM', '1', fromHundredths(missing));
+    }
+    const paidWait = Math.max(0, facts.waitMinutes - rates.freeWaitMinutes);
+    addIfAny('WAIT', String(paidWait), rates.perWaitMinute, rates.waitCode);
+    addIfAny('ESCORT', String(facts.escorts), rates.escortFee);
+  } else if (facts.status === 'NO_SHOW' && facts.noShowProblem === null) {
+    add('NO_SHOW', '1', rates.noShowFee);
+  } else if (facts.status === 'LATE_CANCEL') {
+    add('LATE_CANCEL', '1', rates.lateCancelFee);
+  }
+  return { lines, total: fromHundredths(total) };
+}
+
+/** Minutes the driver waited. Coming before the planned pickup is not waiting. */
+export function waitedMinutes(
+  arrivedAt: Date | null,
+  pickupAt: Date | null,
+  leftAt: Date | null,
+): number | null {
+  if (arrivedAt === null || leftAt === null) {
+    return null;
+  }
+  const start = pickupAt !== null && pickupAt > arrivedAt ? pickupAt : arrivedAt;
+  return Math.max(0, Math.floor((leftAt.getTime() - start.getTime()) / 60_000));
+}
+
+export const NO_SHOW_PROBLEMS = [
+  'payer_does_not_pay',
+  'reason_not_billable',
+  'no_arrival',
+  'needs_approval',
+  'arrived_late',
+  'waited_too_short',
+  'proof_needed',
+] as const;
+export type NoShowProblem = (typeof NO_SHOW_PROBLEMS)[number];
+
+export interface NoShowRules {
+  readonly paysNoShow: boolean;
+  readonly reasonBillable: boolean;
+  readonly minWaitMinutes: number;
+  readonly waitFrom: string;
+  readonly lateGraceMinutes: number;
+  readonly evidence: string;
+  readonly withoutArrival: string;
+}
+
+/** Checks the rules of the payer. `null` means that the no-show can be billed. */
+export function noShowProblem(
+  rules: NoShowRules,
+  times: {
+    readonly arrivedAt: Date | null;
+    readonly leftAt: Date | null;
+    readonly pickupAt: Date | null;
+    readonly pickupUntil: Date | null;
+  },
+): NoShowProblem | null {
+  const { arrivedAt, leftAt, pickupAt, pickupUntil } = times;
+  if (!rules.paysNoShow) return 'payer_does_not_pay';
+  if (!rules.reasonBillable) return 'reason_not_billable';
+  if (arrivedAt === null) {
+    if (rules.withoutArrival === 'ALWAYS') return null;
+    return rules.withoutArrival === 'WITH_APPROVAL' ? 'needs_approval' : 'no_arrival';
+  }
+  if (pickupUntil !== null && arrivedAt > addMinutes(pickupUntil, rules.lateGraceMinutes)) {
+    return 'arrived_late';
+  }
+  const from = rules.waitFrom === 'WINDOW_OPEN' ? pickupAt : null;
+  if ((waitedMinutes(arrivedAt, from, leftAt) ?? 0) < rules.minWaitMinutes) {
+    return 'waited_too_short';
+  }
+  // Location and calls will come from the driver app.
+  return rules.evidence === 'NONE' ? null : 'proof_needed';
+}

@@ -7,6 +7,8 @@ import { AuditService } from './audit/audit.service.js';
 import { AccessGuard } from './auth/access.guard.js';
 import { AuthController } from './auth/auth.controller.js';
 import { AuthService } from './auth/auth.service.js';
+import { ChargeController } from './charges/charge.controller.js';
+import { ChargeService } from './charges/charge.service.js';
 import { loggerOptions } from './config/logger.js';
 import { DatabaseModule } from './database/database.module.js';
 import { DispatcherController } from './dispatchers/dispatcher.controller.js';
@@ -44,6 +46,7 @@ import { TripService } from './trips/trip.service.js';
     ScheduleController,
     DispatcherController,
     ProblemController,
+    ChargeController,
     ...recordControllers,
   ],
   providers: [
@@ -58,6 +61,7 @@ import { TripService } from './trips/trip.service.js';
     ScheduleService,
     DispatcherService,
     ProblemService,
+    ChargeService,
   ],
 })
 export class AppModule {}

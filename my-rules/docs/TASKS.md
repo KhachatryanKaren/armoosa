@@ -105,7 +105,11 @@ The items marked done were tested with an in-memory database. They start working
 ## 5. Billing
 
 - [x] Payers, rate schedules, authorizations
-- [ ] Trip charges with the saved rate
+- [x] Trip charges: miles by hand, the rest from the rate of the payer. The prices are saved with the trip, and a correction asks for a new check
+- [x] No-shows are charged by the rules of the payer
+- [ ] Approval of a no-show that the rules do not bill, by a second person
+- [ ] Proof of a no-show (needs the driver app)
+- [ ] Miles from a map (needs a maps provider)
 - [x] Trips of an authorization are counted when assigning, and the list shows how many are left
 - [ ] Invoices, PDF, payments, void
 

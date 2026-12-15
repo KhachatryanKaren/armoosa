@@ -1,0 +1,107 @@
+import { CHARGE_LINE_TYPES, NO_SHOW_PROBLEMS } from '@armoosa/domain';
+import { z } from 'zod';
+import { miles, wholeNumber } from './records/fields.js';
+import { tripSchema } from './trips.js';
+
+/** `TODO`: without a charge, or corrected after it was charged. */
+export const CHARGE_STATES = ['TODO', 'CHARGED', 'ALL'] as const;
+
+export const chargeQuerySchema = z.object({
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  state: z.enum(CHARGE_STATES).default('TODO'),
+  search: z.string().trim().max(80).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+});
+export type ChargeQuery = z.infer<typeof chargeQuerySchema>;
+
+/** Why a trip costs nothing. */
+export const notBilledSchema = z.enum([...NO_SHOW_PROBLEMS, 'cancelled']);
+export type NotBilledReason = z.infer<typeof notBilledSchema>;
+
+const amount = z.string();
+
+const chargeSummarySchema = z.object({
+  total: amount,
+  loadedMiles: amount,
+  notBilledReason: notBilledSchema.nullable(),
+  /** The trip was corrected afterwards, so somebody has to check the price. */
+  isOutdated: z.boolean(),
+});
+
+export const chargePageSchema = z.object({
+  items: z.array(z.object({ trip: tripSchema, charge: chargeSummarySchema.nullable() })),
+  total: z.int(),
+  pageSize: z.int(),
+  /** Sum of the saved charges that need no check, over all pages. */
+  sum: amount,
+});
+export type ChargePage = z.infer<typeof chargePageSchema>;
+
+/** Prices as they are saved with a charge. Later changes of the rate schedule do not touch it. */
+export const ratesSchema = z.object({
+  baseFare: amount,
+  perLoadedMile: amount,
+  perDeadheadMile: amount,
+  minimumFare: amount,
+  freeWaitMinutes: z.int(),
+  perWaitMinute: amount,
+  noShowFee: amount,
+  lateCancelFee: amount,
+  escortFee: amount,
+  baseCode: z.string().nullable(),
+  mileageCode: z.string().nullable(),
+  waitCode: z.string().nullable(),
+});
+
+export const openedChargeSchema = z.object({
+  trip: tripSchema,
+  pickedUpAt: z.iso.datetime().nullable(),
+  droppedOffAt: z.iso.datetime().nullable(),
+  noShowReason: z.string().nullable(),
+  /** What is missing before a price can be calculated. */
+  problem: z.enum(['no_payer', 'no_rate']).nullable(),
+  notBilledReason: notBilledSchema.nullable(),
+  rateName: z.string().nullable(),
+  /** The saved prices, or those of today for a new charge. */
+  rates: ratesSchema.nullable(),
+  /** Prices of today, when they are not the saved ones. */
+  newRates: ratesSchema.nullable(),
+  charge: chargeSummarySchema
+    .extend({
+      deadheadMiles: amount,
+      waitMinutes: z.int(),
+      lines: z.array(
+        z.object({
+          type: z.enum(CHARGE_LINE_TYPES),
+          code: z.string().nullable(),
+          units: amount,
+          rate: amount,
+          amount,
+        }),
+      ),
+      savedBy: z.string(),
+      savedAt: z.iso.datetime(),
+    })
+    .nullable(),
+  /** Helps to fill in a new charge. */
+  suggestion: z.object({
+    /** Miles of the last charged trip between the same two addresses. */
+    loadedMiles: amount.nullable(),
+    milesFrom: z.iso.date().nullable(),
+    /** From the saved arrival and pickup. */
+    waitMinutes: z.int().nullable(),
+  }),
+});
+export type OpenedCharge = z.infer<typeof openedChargeSchema>;
+
+export const saveChargeSchema = z.object({
+  loadedMiles: miles,
+  deadheadMiles: miles,
+  waitMinutes: wholeNumber(0, 600),
+  /** Takes the prices of today for a trip that was charged before. */
+  useNewRates: z.boolean(),
+  /** What the person saw. Saving is refused when prices or the trip have just changed. */
+  expectedTotal: amount,
+});
+export type SaveChargeInput = z.infer<typeof saveChargeSchema>;

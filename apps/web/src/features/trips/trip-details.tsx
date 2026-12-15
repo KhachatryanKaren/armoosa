@@ -1,7 +1,7 @@
 'use client';
 
 import type { OpenedTrip } from '@armoosa/contracts';
-import { canEditTrip, isFinished, nextSteps, type TripStatus } from '@armoosa/domain';
+import { canEditTrip, isCharged, isFinished, nextSteps, type TripStatus } from '@armoosa/domain';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -121,6 +121,14 @@ export function TripDetails({
             className="text-accent self-start font-medium hover:underline"
           >
             {t('standingOrder')}
+          </Link>
+        )}
+        {isCharged(trip.status) && can('invoices:view') && (
+          <Link
+            href={`/${company.slug}/charges?open=${trip.id}`}
+            className="text-accent self-start font-medium hover:underline"
+          >
+            {t('charge')}
           </Link>
         )}
         <section>

@@ -86,7 +86,8 @@
       "dispatch": "Dispatch board",
       "trips": "Trips",
       "runs": "Runs",
-      "scheduling": "Repeating plans"
+      "scheduling": "Repeating plans",
+      "charges": "Trip charges"
     }
   },
   "account": {
@@ -182,7 +183,11 @@
     "authorization_used_up": "All trips of this authorization are used.",
     "plan_changed": "Another person has just added a run with the same name. Try again.",
     "runs_changed": "These runs have just been changed. Check the list and try again.",
-    "already_resolved": "Another person has already resolved this problem."
+    "already_resolved": "Another person has already resolved this problem.",
+    "no_payer": "This trip has no payer. Add one to the trip first.",
+    "no_rate": "The payer has no rate schedule. Choose one for the payer first.",
+    "nothing_to_charge": "Only a finished trip has a price.",
+    "charge_changed": "The prices or the trip have just changed. Check the new total and save again."
   },
   "fieldErrors": {
     "invalid": "Check this value.",
@@ -218,7 +223,8 @@
     "dropoff_before_pickup": "The drop-off must be after the pickup.",
     "future_time": "This time has not come yet.",
     "cannot_dispatch": "One of these people has no access to dispatch.",
-    "not_near_trip_day": "This time is too far from the day of the trip."
+    "not_near_trip_day": "This time is too far from the day of the trip.",
+    "unlikely_miles": "This distance looks wrong. Check it."
   },
   "recordSections": {
     "identity": "Identity",
@@ -582,7 +588,13 @@
     "tripId": "Trip",
     "pickedUpAt": "Picked up",
     "droppedOffAt": "Dropped off",
-    "noShowReasonId": "No-show reason"
+    "noShowReasonId": "No-show reason",
+    "loadedMiles": "Miles with passenger",
+    "deadheadMiles": "Empty miles",
+    "waitMinutes": "Waiting (minutes)",
+    "total": "Total",
+    "rateName": "Rate schedule",
+    "notBilledReason": "Not billed because"
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
@@ -778,7 +790,8 @@
       "created_trips": "Trips from standing orders",
       "created_runs": "Runs from schedules",
       "cancelled_trips": "Cancelled trips of a standing order",
-      "scheduled_run": "Run updated from its schedule"
+      "scheduled_run": "Run updated from its schedule",
+      "trip_charge": "Trip charge"
     },
     "reason": "Reason: {reason}"
   },
@@ -829,7 +842,7 @@
       "costs": "Running costs",
       "payers": "Payers and rates",
       "authorizations": "Authorizations",
-      "invoices": "Invoices",
+      "invoices": "Trip charges and invoices",
       "facilities": "Facilities",
       "reference": "Service lists",
       "reports": "Reports",
@@ -972,7 +985,8 @@
       "short": "Done outside"
     },
     "corrected": "Corrected",
-    "detailsCorrected": "Details corrected"
+    "detailsCorrected": "Details corrected",
+    "charge": "Price of this trip"
   },
   "dispatch": {
     "title": "Dispatch board",
@@ -1213,5 +1227,83 @@
       "title": "Start with your own company",
       "text": "One form creates it. You can invite your team afterwards."
     }
+  },
+  "charges": {
+    "title": "Trip charges",
+    "text": "The price of every finished trip. Enter the miles, and the rest comes from the rates of the payer.",
+    "one": "Price of trip {number}",
+    "state": "Show",
+    "states": {
+      "TODO": "Need a price",
+      "CHARGED": "With a price",
+      "ALL": "All finished trips"
+    },
+    "periods": {
+      "all": "Any day",
+      "thisMonth": "This month",
+      "lastMonth": "Last month",
+      "week": "Last 7 days"
+    },
+    "sum": "{amount} in total",
+    "doneTitle": "Every trip has a price",
+    "doneText": "New finished trips will appear here.",
+    "emptyTitle": "No trips here",
+    "emptyText": "Choose another period or another list.",
+    "day": "Date",
+    "miles": "Miles",
+    "price": "Price",
+    "noPayer": "No payer",
+    "notBilled": "Not billed",
+    "check": "Check again",
+    "from": "From",
+    "stop": "Stop",
+    "to": "To",
+    "ride": "Ride",
+    "rideTimes": "{from} to {to}",
+    "reason": "Reason",
+    "payer": "Payer",
+    "rate": "Rate schedule",
+    "fields": {
+      "loadedMiles": "Miles with passenger",
+      "deadheadMiles": "Empty miles",
+      "waitMinutes": "Waiting (minutes)"
+    },
+    "milesFrom": "Taken from the same route on {day}.",
+    "freeWait": "{count, plural, =0 {Every minute is paid.} one {The first minute is free.} other {The first # minutes are free.}}",
+    "useNewRates": "Use the prices of today. They have changed since this price was saved.",
+    "outdated": "The trip was corrected after its price was saved ({amount}). Check the price and save it again.",
+    "problem": {
+      "no_payer": "This trip has no payer, so it has no price yet.",
+      "no_rate": "The payer has no rate schedule, so the trip has no price yet."
+    },
+    "problemLink": {
+      "no_payer": "Open the trip",
+      "no_rate": "Open payers and rates"
+    },
+    "notBilledReason": {
+      "payer_does_not_pay": "Not billed: this payer does not pay for no-shows.",
+      "reason_not_billable": "Not billed: this no-show reason is not billed.",
+      "no_arrival": "Not billed: no arrival of the driver was saved, and this payer asks for it.",
+      "needs_approval": "Not billed: no arrival of the driver was saved. This payer pays only with an approval, and approvals are not available yet.",
+      "arrived_late": "Not billed: the driver arrived later than this payer allows.",
+      "waited_too_short": "Not billed: the driver waited less than the payer or the company asks for.",
+      "proof_needed": "Not billed: this payer asks for proof of the location or of a call. That will come with the driver app.",
+      "cancelled": "The trip was corrected to cancelled, so it costs nothing. Save to remove the old price."
+    },
+    "lines": {
+      "BASE": "Base fare",
+      "LOADED_MILES": "Miles with passenger",
+      "DEADHEAD_MILES": "Empty miles",
+      "MINIMUM": "Added up to the lowest fare",
+      "WAIT": "Paid waiting minutes",
+      "ESCORT": "Escorts",
+      "NO_SHOW": "No-show fee",
+      "LATE_CANCEL": "Late cancel fee"
+    },
+    "total": "Total",
+    "saved": "Saved {time} by {name}.",
+    "save": "Save",
+    "saveAndNext": "Save and open next",
+    "close": "Close"
   }
 }

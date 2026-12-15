@@ -9,6 +9,7 @@ import {
   IdCard,
   LayoutDashboard,
   ListChecks,
+  ReceiptText,
   Repeat,
   Route,
   Settings,
@@ -29,6 +30,7 @@ import { NAVIGATION, type PageName } from './navigation';
 const ICONS: Readonly<Record<PageName, LucideIcon>> = {
   dashboard: LayoutDashboard,
   dispatch: SquareKanban,
+  charges: ReceiptText,
   trips: Route,
   runs: CalendarClock,
   scheduling: Repeat,

@@ -44,7 +44,7 @@ function useRefreshTrips() {
     client.invalidateQueries({
       predicate: ({ queryKey: [key] }) =>
         typeof key === 'string' &&
-        [path('trips'), path('board')].some((url) => key.startsWith(url)),
+        [path('trips'), path('board'), path('charges')].some((url) => key.startsWith(url)),
     });
 }
 
