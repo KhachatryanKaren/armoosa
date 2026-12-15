@@ -32,4 +32,7 @@ const dark: Colors = {
   warningSoft: '#3a2b10',
 };
 
+/** The font of the phone. */
+export const FONT: string | undefined = undefined;
+
 export const useColors = (): Colors => (useColorScheme() === 'dark' ? dark : light);

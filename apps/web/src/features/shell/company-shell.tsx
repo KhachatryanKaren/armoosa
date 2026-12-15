@@ -11,6 +11,7 @@ import { EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { RouteMark } from '@/components/route-mark';
 import { Sheet } from '@/components/sheet';
 import { CompanyContext, useSession, type CompanyContextValue } from '@/features/auth/session';
+import { DriverPage } from '@/features/driver/driver-page';
 import { ApiError } from '@/lib/api-client';
 import { useErrorText } from '@/lib/use-error-text';
 import { AccountMenu } from './account-menu';
@@ -61,10 +62,12 @@ export function CompanyShell({ slug, children }: CompanyShellProps) {
   if (session.data === undefined || signedOut) {
     return <Skeleton rows={6} />;
   }
-  if (context === null || context.company.role === 'DRIVER') {
-    const reason = context === null ? 'noCompany' : 'driver';
+  if (context?.company.role === 'DRIVER') {
+    return <DriverPage user={context.user} company={context.company} />;
+  }
+  if (context === null) {
     return (
-      <EmptyState title={t(`${reason}.title`)} text={t(`${reason}.text`)}>
+      <EmptyState title={t('noCompany.title')} text={t('noCompany.text')}>
         <Link href="/companies" className="text-accent font-medium underline">
           {t('toCompanies')}
         </Link>

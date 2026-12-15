@@ -1,8 +1,9 @@
 import type { DriverWork } from '@armoosa/contracts';
-import { useEffect, useState } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import type { Account } from '../lib/account';
-import { record, sendFirst, sendPositions, type RecordingStatus } from './recorder';
+import { record, recordingStatus, sendFirst, sendPositions } from './recorder';
+import type { TrackingStatus } from './tracking';
 import type { WorkSnapshot, WorkStore } from './work-store';
 
 export const openShiftOf = (work: DriverWork | null) =>
@@ -13,8 +14,7 @@ export function useRecording(
   account: Account,
   snapshot: WorkSnapshot,
   store: WorkStore,
-): RecordingStatus | null {
-  const [status, setStatus] = useState<RecordingStatus | null>(null);
+): TrackingStatus | null {
   const { isReady, isOffline, work } = snapshot;
   const run = openShiftOf(work);
   const runId = run?.id;
@@ -24,28 +24,20 @@ export function useRecording(
     if (!isReady) {
       return;
     }
-    let isCurrent = true;
-    const apply = async () => {
-      const next = await record(
+    const apply = () =>
+      void record(
         runId === undefined || startedAt === undefined
           ? null
           : { account, runId, startedAt: Date.parse(startedAt) },
       );
-      if (isCurrent) {
-        setStatus(next);
-      }
-    };
-    void apply();
+    apply();
     // The driver may come back from the settings with a new permission.
     const returned = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
-        void apply();
+        apply();
       }
     });
-    return () => {
-      isCurrent = false;
-      returned.remove();
-    };
+    return () => returned.remove();
   }, [isReady, account, runId, startedAt]);
 
   // Positions that are left from before, for example from a shift that ended without internet.
@@ -63,5 +55,5 @@ export function useRecording(
     };
   }, [store]);
 
-  return status;
+  return useSyncExternalStore(recordingStatus.subscribe, recordingStatus.get, recordingStatus.get);
 }

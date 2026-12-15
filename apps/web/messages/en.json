@@ -56,10 +56,6 @@
     "noCompany": {
       "title": "You cannot open this company",
       "text": "The address is wrong, or your access was removed."
-    },
-    "driver": {
-      "title": "This is the office app",
-      "text": "Drivers use the driver app on their phone. Sign in there with the same email and password."
     }
   },
   "navigation": {
@@ -869,7 +865,7 @@
     "access": "Access",
     "actions": "Actions",
     "everything": "Everything",
-    "driverApp": "Driver app only: {name}",
+    "driverApp": "Driver: {name}",
     "rights": "{count, plural, =0 {No rights} one {# right} other {# rights}}",
     "change": "Change access",
     "waiting": "Waiting invitations",
@@ -913,7 +909,7 @@
       "team": "Team",
       "settings": "Settings"
     },
-    "driverText": "Drivers use only the driver app, so they have no office rights. They sign in there with the same email and password.",
+    "driverText": "Drivers see only their own runs and trips, on this website or in the driver app. They have no office rights.",
     "createLink": "Create invitation link",
     "save": "Save",
     "cancel": "Cancel",
@@ -925,9 +921,9 @@
     "linkHint": "It works once, for 24 hours. You will not see it again.",
     "copy": "Copy link",
     "copied": "Copied",
-    "noDriver": "Driver app only, but no driver chosen",
+    "noDriver": "Driver, but no driver record chosen",
     "driver": "Driver record",
-    "driverHint": "The driver app shows the runs of this driver."
+    "driverHint": "This person sees the runs of this driver."
   },
   "trips": {
     "title": "Trips",

@@ -11,6 +11,7 @@ const config: ExpoConfig = {
   name: 'Armoosa Driver',
   slug: 'armoosa-driver',
   version: '0.1.0',
+  platforms: ['ios', 'android'],
   orientation: 'portrait',
   userInterfaceStyle: 'automatic',
   ios: {
@@ -24,7 +25,6 @@ const config: ExpoConfig = {
     allowBackup: false,
     permissions: ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION'],
   },
-  web: { bundler: 'metro', output: 'single' },
   plugins: [
     'expo-secure-store',
     'expo-task-manager',

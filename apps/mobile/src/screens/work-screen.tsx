@@ -1,15 +1,15 @@
 import type { DriverRun, DriverTrip } from '@armoosa/contracts';
 import type { InspectionPhase } from '@armoosa/domain';
-import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Linking, Platform, ScrollView, View } from 'react-native';
 import type { Account } from '../lib/account';
 import { formatDay, formatTime } from '../lib/format';
+import { randomId } from '../lib/random-id';
 import { useColors } from '../theme';
 import { errorText, texts } from '../texts';
 import { Button, Label, Notice } from '../ui';
 import type { StepAction } from '../work/actions';
-import type { RecordingStatus } from '../work/recorder';
+import type { TrackingStatus } from '../work/tracking';
 import { openShiftOf, useRecording } from '../work/use-recording';
 import { useWork } from '../work/use-work';
 import type { WorkSnapshot, WorkStore } from '../work/work-store';
@@ -61,7 +61,7 @@ export function WorkScreen({ account, onEnded, onSignOut }: WorkScreenProps) {
         work={work}
         onBack={() => setOpenedId(null)}
         onStep={(step: Omit<StepAction, 'id' | 'kind' | 'runId' | 'tripId'>) =>
-          store.add({ ...step, id: randomUUID(), kind: 'step', runId: run.id, tripId: trip.id })
+          store.add({ ...step, id: randomId(), kind: 'step', runId: run.id, tripId: trip.id })
         }
       />
     );
@@ -77,7 +77,7 @@ export function WorkScreen({ account, onEnded, onSignOut }: WorkScreenProps) {
         onSave={(result) => {
           store.add({
             ...result,
-            id: randomUUID(),
+            id: randomId(),
             kind: 'inspect',
             runId: inspecting.runId,
             phase: inspecting.phase,
@@ -136,7 +136,7 @@ export function WorkScreen({ account, onEnded, onSignOut }: WorkScreenProps) {
                   onOpen={setOpenedId}
                   onInspect={(phase) => setInspecting({ runId: run.id, phase })}
                   onShift={(kind, odometer) => {
-                    store.add({ id: randomUUID(), kind, runId: run.id, at: Date.now(), odometer });
+                    store.add({ id: randomId(), kind, runId: run.id, at: Date.now(), odometer });
                   }}
                 />
               ))}
@@ -147,7 +147,7 @@ export function WorkScreen({ account, onEnded, onSignOut }: WorkScreenProps) {
 }
 
 /** The driver always sees whether the phone records the way. */
-function RecordingNotice({ status }: { readonly status: RecordingStatus }) {
+function RecordingNotice({ status }: { readonly status: TrackingStatus }) {
   if (status === 'refused') {
     return (
       <Notice tone="warning">
@@ -190,14 +190,22 @@ interface HeaderProps {
 function Header({ account, snapshot, store, onSignOut }: HeaderProps) {
   const { waiting, isOffline, refusals } = snapshot;
   const [asks, setAsks] = useState(false);
+  const [hasFailed, setHasFailed] = useState(false);
   const isLeaving = useRef(false);
   const keeps = waiting > 0 || refusals.length > 0;
 
   const leave = async () => {
     if (!isLeaving.current) {
       isLeaving.current = true;
+      setHasFailed(false);
       await store.saved();
-      await onSignOut(keeps);
+      try {
+        await onSignOut(keeps);
+      } catch {
+        // The website cannot delete its login without the server.
+        setHasFailed(true);
+      }
+      isLeaving.current = false;
     }
   };
   const status = isOffline
@@ -220,6 +228,7 @@ function Header({ account, snapshot, store, onSignOut }: HeaderProps) {
           onPress={() => (waiting > 0 ? setAsks(true) : void leave())}
         />
       </View>
+      {hasFailed && <Notice tone="danger">{texts.errors.unreachable}</Notice>}
       {asks && waiting > 0 && (
         <Notice tone="warning">
           <Label tone="warning">{texts.signOut.waits(waiting)}</Label>

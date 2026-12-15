@@ -1,7 +1,7 @@
 import type { DriverRun, DriverTrip } from '@armoosa/contracts';
 import { isOpenForDriver, type InspectionPhase } from '@armoosa/domain';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import { formatClock, formatTime } from '../lib/format';
 import { useColors } from '../theme';
 import { texts } from '../texts';
@@ -54,7 +54,7 @@ export function RunCard(props: RunCardProps) {
       {shift === null && canStart && vehicleName !== null && !hasOtherShift && (
         <>
           <Label size="small" tone="muted">
-            {texts.runs.whyLocation}
+            {Platform.OS === 'web' ? texts.runs.whyLocationWeb : texts.runs.whyLocation}
           </Label>
           <ShiftStep kind="start" least={0} onShift={onShift} />
         </>

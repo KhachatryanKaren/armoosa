@@ -8,7 +8,7 @@ import {
   type TextInputProps,
   type TextProps,
 } from 'react-native';
-import { useColors, type Colors } from './theme';
+import { FONT, useColors, type Colors } from './theme';
 
 type Tone = keyof Pick<Colors, 'ink' | 'muted' | 'accent' | 'accentInk' | 'danger' | 'warning'>;
 const SIZES = { small: 14, normal: 17, large: 21, title: 28 } as const;
@@ -31,7 +31,12 @@ export function Label({
     <NativeText
       {...rest}
       style={[
-        { color: colors[tone], fontSize: SIZES[size], lineHeight: SIZES[size] * 1.35 },
+        {
+          color: colors[tone],
+          fontFamily: FONT,
+          fontSize: SIZES[size],
+          lineHeight: SIZES[size] * 1.35,
+        },
         strong && { fontWeight: '600' },
         style,
       ]}
@@ -146,6 +151,7 @@ export function Input({ label, error = null, ...rest }: InputProps) {
           borderRadius: 12,
           paddingHorizontal: 14,
           paddingVertical: 10,
+          fontFamily: FONT,
           fontSize: 17,
           color: colors.ink,
           backgroundColor: colors.surface,

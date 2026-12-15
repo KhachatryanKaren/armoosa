@@ -26,7 +26,21 @@ const nextConfig: NextConfig = {
     Promise.resolve([
       { source: `${BROWSER_API_PATH}/:path*`, destination: `${serverApiUrl()}/:path*` },
     ]),
+  // The screens of the driver app are written once, for phones and for this website.
+  transpilePackages: ['@armoosa/mobile'],
   turbopack: {
+    resolveAlias: { 'react-native': './node_modules/react-native-web' },
+    resolveExtensions: [
+      '.web.tsx',
+      '.web.ts',
+      '.web.js',
+      '.tsx',
+      '.ts',
+      '.jsx',
+      '.js',
+      '.mjs',
+      '.json',
+    ],
     rules: {
       '*.css': {
         loaders: ['@tailwindcss/turbopack'],

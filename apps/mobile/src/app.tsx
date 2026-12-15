@@ -2,13 +2,13 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { accountSchema, storageName, type Account } from './lib/account';
+import { accountSchema, type Account } from './lib/account';
 import { hasLogin, signOut } from './lib/api';
-import { forget, forgetAccount, load, save } from './lib/storage';
+import { load } from './lib/storage';
 import { LoginScreen } from './screens/login-screen';
 import { WorkScreen } from './screens/work-screen';
 import { useColors } from './theme';
-import { leaveRecording } from './work/recorder';
+import { enter, leave } from './work/stay';
 
 type Login =
   | { readonly step: 'loading' }
@@ -31,24 +31,11 @@ export function App() {
   }, []);
 
   const signedIn = async (account: Account) => {
-    const previous = await load('account', accountSchema);
-    if (previous !== null && previous.userId !== account.userId) {
-      // The steps of the other driver wait for their next login. Their plan does not.
-      await forget(storageName(previous, 'work'));
-    }
-    await save('account', account);
+    await enter(account);
     setLogin({ step: 'signed-in', account });
   };
-  /** Steps and positions that are not sent yet stay on the phone for the next login. */
-  const leave = async (account: Account, hasSteps: boolean) => {
-    const hasPositions = await leaveRecording(account);
-    await signOut();
-    await forget('account');
-    if (hasSteps || hasPositions) {
-      await forget(storageName(account, 'work'));
-    } else {
-      await forgetAccount(account);
-    }
+  const signedOut = async (account: Account, keeps: boolean) => {
+    await leave(account, keeps, signOut);
     setLogin({ step: 'signed-out', hasEnded: false });
   };
 
@@ -68,7 +55,7 @@ export function App() {
           <WorkScreen
             account={login.account}
             onEnded={() => setLogin({ step: 'signed-out', hasEnded: true })}
-            onSignOut={(keeps) => leave(login.account, keeps)}
+            onSignOut={(keeps) => signedOut(login.account, keeps)}
           />
         )}
       </SafeAreaView>

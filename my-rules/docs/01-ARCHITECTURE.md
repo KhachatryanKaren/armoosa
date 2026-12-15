@@ -45,6 +45,7 @@ Apps depend on packages, never the other way round.
 - The phone sends how many seconds ago a step happened, so a wrong clock does not matter. The API saves it as `happenedAt` of the trip event.
 - A step that the server refuses stays visible for the driver until they confirm it.
 - The plan and the waiting steps are encrypted with a key from the Keychain or Keystore, because they contain patient data.
+- The website shows the same screens to a driver who signs in there (`@armoosa/mobile/web`). A file `name.web.ts` replaces `name.ts` on the website: the login is the cookie of the website, the key for saved data is in IndexedDB, and the location works only while the page is open.
 - `pnpm run dev:mobile` starts it. In development it finds the API on the same computer. A build for phones needs `DRIVER_API_URL` from the build service.
 
 ## Database connection

@@ -52,6 +52,8 @@ export const texts = {
     tripsOpen: 'You can finish the shift when all trips are finished.',
     otherShift: 'Finish your other shift first.',
     noVehicleStart: 'Ask the office to choose a vehicle for this run.',
+    whyLocationWeb:
+      'While you are on shift and this page is open, it saves where you are. The office sees it. Nothing is saved after you finish the shift.',
     whyLocation:
       'From the start to the end of your shift the app saves where you are, also when the phone is locked. The office sees it. Nothing is saved after you finish the shift.',
   },

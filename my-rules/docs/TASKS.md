@@ -95,6 +95,7 @@ The items marked done were tested with an in-memory database. They start working
 
 ## 4. Driver app
 
+- [x] The same driver screens on the website: a driver who signs in there sees them instead of the office
 - [x] App start, login, driver connected to a user (chosen on the Team page)
 - [x] Shift, trip steps, signature
 - [ ] Try the app on a real Android phone and a real iPhone, most of all GPS with a locked screen. This needs a development build, because Expo Go gives no location in the background

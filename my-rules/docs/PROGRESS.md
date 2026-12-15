@@ -26,6 +26,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - Adjustments of reports: a figure corrected by hand stays next to the calculated one
 - Driver app: login, shift, trip steps, signature, work without internet. Checked in a browser preview and bundled for Android and iPhone, but not tried on a real phone
 - Vehicle checks before and after the shift, with a page for the office
+- The driver screens also work on the website, for drivers without the app and for checking them
 - GPS recording during the shift, with the last position on the board. The background part is not proven yet, because it needs a real phone
 - Next: alerts
 

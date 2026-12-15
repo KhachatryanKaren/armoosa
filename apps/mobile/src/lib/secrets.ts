@@ -1,12 +1,13 @@
-/**
- * Browser preview for development. A browser has no safe place for secrets,
- * so they live only as long as the tab. The real app uses `secrets.native.ts`.
- */
+import * as SecureStore from 'expo-secure-store';
+
+/** Keychain on iPhone, Keystore on Android. Nothing is copied to another phone. */
+const OPTIONS = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
+
 export const readSecret = (name: string): Promise<string | null> =>
-  Promise.resolve(sessionStorage.getItem(name));
+  SecureStore.getItemAsync(name, OPTIONS);
 
 export const saveSecret = (name: string, value: string): Promise<void> =>
-  Promise.resolve(sessionStorage.setItem(name, value));
+  SecureStore.setItemAsync(name, value, OPTIONS);
 
 export const deleteSecret = (name: string): Promise<void> =>
-  Promise.resolve(sessionStorage.removeItem(name));
+  SecureStore.deleteItemAsync(name, OPTIONS);

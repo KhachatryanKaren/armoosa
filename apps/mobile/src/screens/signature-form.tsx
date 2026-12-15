@@ -2,11 +2,11 @@ import type { Signature } from '@armoosa/contracts';
 import { SIGNATURE_SIZE, SIGNERS, type Signer } from '@armoosa/domain';
 import { useRef, useState } from 'react';
 import { ScrollView, View, type GestureResponderEvent } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
 import { useColors } from '../theme';
 import { texts } from '../texts';
 import { Button, Choice, Input, Label } from '../ui';
 import { MOST_POINTS, toPath, toPoint, type Line } from '../work/drawing';
+import { DrawingView } from './drawing-view';
 
 interface SignatureFormProps {
   readonly passengerName: string;
@@ -116,20 +116,7 @@ function DrawingField({ lines, onChange, onDrawing }: DrawingFieldProps) {
       >
         {/* The finger must hit the field and not a line, or the place would be measured wrong. */}
         <View pointerEvents="none" style={{ flex: 1 }}>
-          <Svg
-            width="100%"
-            height="100%"
-            viewBox={`0 0 ${SIGNATURE_SIZE.width} ${SIGNATURE_SIZE.height}`}
-          >
-            <Path
-              d={toPath(lines)}
-              fill="none"
-              stroke={colors.ink}
-              strokeWidth={7}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </Svg>
+          <DrawingView path={toPath(lines)} color={colors.ink} />
         </View>
       </View>
       <Button
