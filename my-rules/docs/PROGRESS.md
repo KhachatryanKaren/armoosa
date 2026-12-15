@@ -22,7 +22,8 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - Trip charges with the saved rate
 - Invoices for a payer and a period: draft, number, payments, void, and PDF through the browser
 - Approval of a no-show without a recorded arrival by a second person
-- Next: reports with Excel export
+- Reports with Excel export. The Excel file is made in the browser, without a library
+- Next: adjustments of reports, or the first decision below
 
 ## Waiting for
 

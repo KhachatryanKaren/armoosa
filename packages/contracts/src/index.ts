@@ -14,3 +14,4 @@ export * from './schedules.js';
 export * from './settings.js';
 export * from './team.js';
 export * from './trips.js';
+export * from './reports.js';

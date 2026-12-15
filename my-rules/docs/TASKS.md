@@ -16,7 +16,7 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 | 4. Driver app | Not started |
 | 5. Billing | Payers, rates, authorizations, trip charges and invoices work. Proof of no-shows and miles from a map are missing |
 | 6. Claims | Not started |
-| 7. Insight | Only the overview and expiring documents |
+| 7. Insight | The overview, expiring documents and reports work. Alerts and maps are missing |
 | 8. Extras | Not started |
 
 ## 1. Foundation
@@ -124,7 +124,8 @@ The items marked done were tested with an in-memory database. They start working
 ## 7. Insight
 
 - [~] Overview: counters, today's trips and documents. The movable widgets are missing
-- [ ] Reports with Excel export, adjustments
+- [x] Reports with Excel export: trips, trips not done, runs, drivers, revenue, vehicle and member lists
+- [ ] Adjustments: correcting a figure of a report by hand, with a reason, next to the calculated one
 - [ ] Analytics maps
 - [ ] Alerts and notifications
 

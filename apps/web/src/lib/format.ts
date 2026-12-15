@@ -43,6 +43,7 @@ export function useFormat() {
     const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
     const amount = new Intl.NumberFormat(locale, { style: 'currency', currency });
     const number = new Intl.NumberFormat(locale);
+    const decimal = new Intl.NumberFormat(locale, { minimumFractionDigits: 2 });
     return {
       today: todayIn(timezone),
       day: (value: string) => day.format(new Date(value)),
@@ -64,6 +65,10 @@ export function useFormat() {
           : new Intl.NumberFormat(locale, { style: 'currency', currency: code })
         ).format(Number(value)),
       number: (value: number) => number.format(value),
+      decimal: (value: string) => decimal.format(Number(value)),
+      /** For example `$`. */
+      currencySign:
+        amount.formatToParts(0).find(({ type }) => type === 'currency')?.value ?? currency,
     };
   }, [locale, timezone, currency]);
 }

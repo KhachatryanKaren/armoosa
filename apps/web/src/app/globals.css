@@ -109,6 +109,9 @@
   .data-table td {
     @apply border-line border-b px-4 py-3 align-top;
   }
+  .data-table tfoot td {
+    @apply border-t border-b-0;
+  }
   .data-table tbody tr:last-child td {
     @apply border-b-0;
   }
@@ -117,7 +120,7 @@
     .data-table thead {
       @apply sr-only;
     }
-    .data-table tbody tr {
+    .data-table :is(tbody, tfoot) tr {
       @apply border-line block border-b px-4 py-3 last:border-b-0;
     }
     .data-table td {

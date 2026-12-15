@@ -10,6 +10,7 @@ export type PageName =
   | 'trips'
   | 'charges'
   | 'invoices'
+  | 'reports'
   | 'team'
   | 'settings'
   | 'audit';
@@ -52,6 +53,7 @@ export const NAVIGATION: readonly NavigationGroup[] = [
   {
     name: 'company',
     items: [
+      { name: 'reports', permission: 'reports:view' },
       { name: 'team', permission: 'team:view' },
       record('reference'),
       { name: 'settings', permission: 'settings:view' },

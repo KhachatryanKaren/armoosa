@@ -88,7 +88,8 @@
       "runs": "Runs",
       "scheduling": "Repeating plans",
       "charges": "Trip charges",
-      "invoices": "Invoices"
+      "invoices": "Invoices",
+      "reports": "Reports"
     }
   },
   "account": {
@@ -200,7 +201,8 @@
     "approval_not_needed": "This no-show does not need an approval now.",
     "approval_asked": "Another person has just asked for this approval.",
     "approval_answered": "This question is already answered.",
-    "approval_own": "Another person has to answer your question."
+    "approval_own": "Another person has to answer your question.",
+    "report_too_long": "This file would have more than 20,000 rows. Choose a shorter period."
   },
   "fieldErrors": {
     "invalid": "Check this value.",
@@ -238,7 +240,8 @@
     "cannot_dispatch": "One of these people has no access to dispatch.",
     "not_near_trip_day": "This time is too far from the day of the trip.",
     "unlikely_miles": "This distance looks wrong. Check it.",
-    "more_than_balance": "This is more than the balance due."
+    "more_than_balance": "This is more than the balance due.",
+    "period_too_long": "Choose at most 92 days."
   },
   "recordSections": {
     "identity": "Identity",
@@ -619,7 +622,9 @@
     "billingPhone": "Phone on invoices",
     "billingEmail": "Email on invoices",
     "taxId": "Tax ID",
-    "paymentInstructions": "How to pay"
+    "paymentInstructions": "How to pay",
+    "report": "Report",
+    "exported": "Saved as an Excel file"
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
@@ -828,7 +833,8 @@
       "trip_charge": "Trip charge",
       "invoice": "Invoice",
       "payment": "Payment",
-      "no_show_approval": "No-show approval"
+      "no_show_approval": "No-show approval",
+      "report": "Report"
     },
     "reason": "Reason: {reason}"
   },
@@ -1458,5 +1464,126 @@
     "cancelPayment": "Cancel payment",
     "cancelQuestion": "Why is this payment wrong?",
     "cancelledBecause": "Cancelled: {reason}"
+  },
+  "reports": {
+    "title": "Reports",
+    "report": "Report",
+    "names": {
+      "trips": "Trips",
+      "notPerformed": "Trips not done",
+      "runs": "Runs",
+      "drivers": "Drivers",
+      "revenue": "Revenue",
+      "vehicles": "Vehicle list",
+      "members": "Member list"
+    },
+    "texts": {
+      "trips": "Every trip of the period, with its times, crew, miles and price.",
+      "notPerformed": "No-shows and cancelled trips: why, how long the driver waited, and what was billed.",
+      "runs": "Planned hours, trips and revenue of every run.",
+      "drivers": "Work and revenue of every driver. A trip counts for the person who really did it.",
+      "revenue": "Checked prices of finished trips, also when they are not invoiced yet.",
+      "vehicles": "All vehicles as they are now.",
+      "members": "All members as they are now, without medical or private notes."
+    },
+    "periods": {
+      "week": "Last 7 days",
+      "thisMonth": "This month",
+      "lastMonth": "Last month",
+      "own": "Own period"
+    },
+    "from": "From",
+    "to": "To",
+    "groupBy": "Group by",
+    "groups": {
+      "payer": "By payer",
+      "levelOfService": "By level of service",
+      "day": "By day"
+    },
+    "export": "Save as Excel",
+    "none": "Not set",
+    "total": "Total",
+    "emptyTitle": "Nothing in this report",
+    "emptyText": "Choose another period.",
+    "firstRows": "The page shows the first {count} rows. The totals and the Excel file have all of them.",
+    "withoutPrice": "{count, plural, one {# finished trip has no checked price yet, so it is not in the miles and revenue.} other {# finished trips have no checked price yet, so they are not in the miles and revenue.}}",
+    "toCharges": "Open trip charges",
+    "notBilled": {
+      "payer_does_not_pay": "Payer does not pay for no-shows",
+      "reason_not_billable": "Reason is not billed",
+      "no_arrival": "No arrival saved",
+      "needs_approval": "No approval",
+      "arrived_late": "Driver came late",
+      "waited_too_short": "Driver waited too short",
+      "proof_needed": "No proof",
+      "cancelled": "Cancelled"
+    },
+    "columns": {
+      "tripNumber": "Trip",
+      "day": "Date",
+      "passenger": "Passenger",
+      "status": "Status",
+      "payer": "Payer",
+      "levelOfService": "Level of service",
+      "from": "From",
+      "to": "To",
+      "plannedPickup": "Planned pickup",
+      "pickedUpAt": "Picked up",
+      "droppedOffAt": "Dropped off",
+      "driver": "Driver",
+      "vehicle": "Vehicle",
+      "run": "Run",
+      "loadedMiles": "Miles with passenger",
+      "deadheadMiles": "Empty miles",
+      "price": "Price",
+      "isOutside": "Done outside",
+      "isCorrected": "Corrected",
+      "reason": "Reason",
+      "arrivedAt": "Driver arrived",
+      "arrivalBy": "Arrival saved by",
+      "waitMinutes": "Minutes waited",
+      "markedBy": "Marked by",
+      "notBilled": "Not billed because",
+      "start": "Start",
+      "end": "End",
+      "plannedHours": "Planned hours",
+      "trips": "Trips",
+      "completed": "Completed",
+      "noShows": "No-shows",
+      "cancelled": "Cancelled",
+      "lateCancels": "Late cancels",
+      "withoutPrice": "Without a price",
+      "revenue": "Revenue",
+      "revenuePerMile": "Revenue per mile",
+      "runs": "Runs",
+      "fleetNumber": "Fleet number",
+      "plate": "Plate",
+      "make": "Make",
+      "model": "Model",
+      "year": "Year",
+      "vin": "VIN",
+      "group": "Group",
+      "garage": "Garage",
+      "ambulatorySeats": "Seats",
+      "wheelchairPositions": "Wheelchair positions",
+      "stretcherPositions": "Stretcher positions",
+      "hasLift": "Has a lift",
+      "fuelType": "Fuel type",
+      "odometer": "Odometer",
+      "insuranceExpiresOn": "Insurance ends",
+      "registrationExpiresOn": "Registration ends",
+      "inspectionDueOn": "Inspection due",
+      "lastName": "Last name",
+      "firstName": "First name",
+      "memberNumber": "Member ID",
+      "birthDate": "Date of birth",
+      "phone": "Phone",
+      "mobile": "Mobile phone",
+      "street": "Street",
+      "city": "City",
+      "state": "State",
+      "zip": "ZIP code",
+      "policyNumber": "Policy number"
+    }
   }
 }
