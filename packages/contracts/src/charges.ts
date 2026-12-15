@@ -1,11 +1,14 @@
-import { CHARGE_LINE_TYPES, NO_SHOW_PROBLEMS } from '@armoosa/domain';
+import { APPROVAL_STATUSES, CHARGE_LINE_TYPES, NO_SHOW_PROBLEMS } from '@armoosa/domain';
 import { z } from 'zod';
-import { idSchema } from './common.js';
+import { idSchema, optionalTextSchema, textSchema } from './common.js';
 import { miles, wholeNumber } from './records/fields.js';
 import { tripSchema } from './trips.js';
 
-/** `TODO`: without a charge, or corrected after it was charged. */
-export const CHARGE_STATES = ['TODO', 'CHARGED', 'ALL'] as const;
+/**
+ * `TODO`: without a charge, or corrected after it was charged.
+ * `APPROVAL`: a no-show that waits for the answer of a second person.
+ */
+export const CHARGE_STATES = ['TODO', 'APPROVAL', 'CHARGED', 'ALL'] as const;
 
 export const chargeQuerySchema = z.object({
   from: z.iso.date().optional(),
@@ -36,6 +39,8 @@ export const chargePageSchema = z.object({
   pageSize: z.int(),
   /** Sum of the saved charges that need no check, over all pages. */
   sum: amount,
+  /** No-shows that this person can approve or refuse now. */
+  toApprove: z.int(),
 });
 export type ChargePage = z.infer<typeof chargePageSchema>;
 
@@ -85,6 +90,19 @@ export const openedChargeSchema = z.object({
       savedAt: z.iso.datetime(),
     })
     .nullable(),
+  /** The last question about billing this no-show, and its answer. */
+  approval: z
+    .object({
+      status: z.enum(APPROVAL_STATUSES).exclude(['EXPIRED']),
+      reason: z.string(),
+      askedBy: z.string(),
+      askedAt: z.iso.datetime(),
+      /** Nobody can answer their own question. */
+      isOwn: z.boolean(),
+      answeredBy: z.string().nullable(),
+      answer: z.string().nullable(),
+    })
+    .nullable(),
   /** The invoice with this trip. Only a draft still lets the price change. */
   invoice: z
     .object({ id: idSchema, number: z.string().nullable(), isLocked: z.boolean() })
@@ -110,3 +128,13 @@ export const saveChargeSchema = z.object({
   expectedTotal: amount,
 });
 export type SaveChargeInput = z.infer<typeof saveChargeSchema>;
+
+export const askApprovalSchema = z.object({ reason: textSchema(300) });
+
+export const answerApprovalSchema = z
+  .object({ approve: z.boolean(), answer: optionalTextSchema(300) })
+  .refine(({ approve, answer }) => approve || answer !== null, {
+    path: ['answer'],
+    message: 'missing',
+  });
+export type AnswerApprovalInput = z.infer<typeof answerApprovalSchema>;

@@ -107,6 +107,7 @@ model Company {
   runs              Run[]
   trips             Trip[]
   tripEvents        TripEvent[]
+  noShowApprovals   NoShowApproval[]
   tripStops         TripStop[]
   driverDispatchers DriverDispatcher[]
   tripDispatchers   TripDispatcher[]
@@ -843,6 +844,7 @@ model Trip {
   dispatchers     TripDispatcher[]
   incidents       Incident[]
   charge          TripCharge?
+  approvals       NoShowApproval[]
 
   @@unique([companyId, id])
   @@unique([companyId, number])
@@ -977,6 +979,32 @@ model TripChargeLine {
 
   @@id([companyId, chargeId, position])
   @@map("trip_charge_line")
+}
+
+/// A question to a second person: may this no-show be billed without a saved arrival?
+/// The newest one counts. Old ones stay as history.
+model NoShowApproval {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  companyId      String   @map("company_id") @db.Uuid
+  tripId         String   @map("trip_id") @db.Uuid
+  /// Checked by `APPROVAL_STATUSES`.
+  status         String
+  reason         String
+  askedById      String   @map("asked_by_id") @db.Uuid
+  askedByName    String   @map("asked_by_name")
+  answeredById   String?  @map("answered_by_id") @db.Uuid
+  answeredByName String?  @map("answered_by_name")
+  answer         String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  trip    Trip    @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, tripId])
+  @@index([companyId, status])
+  @@map("no_show_approval")
 }
 
 /// Trips of one payer in one period.

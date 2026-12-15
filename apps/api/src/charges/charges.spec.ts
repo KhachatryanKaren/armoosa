@@ -334,6 +334,70 @@ describe('charges', () => {
       expect((await open(never)).notBilledReason).toBe('payer_does_not_pay');
     });
 
+    it('bills a no-show without an arrival only after another person approved it', async () => {
+      const careful = await payer('Careful', { noShowWithoutArrival: 'WITH_APPROVAL' });
+      // The driver never pressed "arrived", and the trip was corrected later.
+      const tripId = await driven(['CANCELLED'], careful);
+      const correct = (from: string, to: string) =>
+        owner
+          .post(path(`trips/${tripId}/correct`))
+          .send({ from, to, reason: 'x', noShowReasonId: to === 'NO_SHOW' ? ids.reason : null })
+          .expect(200);
+      const ask = (by = owner, id = tripId) =>
+        by.post(path(`charges/${id}/approval`)).send({ reason: 'The clinic confirmed it' });
+      const answer = (by: Browser, body: object) =>
+        by.post(path(`charges/${tripId}/approval/answer`)).send(body);
+      const boss = await employee(['invoices:view', 'tripCorrections:edit']);
+
+      expect(codeOf((await ask().expect(409)).body)).toBe('approval_not_needed');
+      await correct('LATE_CANCEL', 'NO_SHOW');
+      expect(await open(tripId)).toMatchObject({
+        notBilledReason: 'needs_approval',
+        approval: null,
+      });
+      await save(tripId, '0.00');
+      expect(codeOf((await answer(boss, { approve: true }).expect(409)).body)).toBe(
+        'approval_answered',
+      );
+      await ask(boss).expect(403);
+      await ask().expect(204);
+      expect(codeOf((await ask().expect(409)).body)).toBe('approval_asked');
+      expect(await list('state=APPROVAL')).toMatchObject({ total: 1, toApprove: 0 });
+      const forBoss = await boss.get(path('charges')).expect(200);
+      expect(chargePageSchema.parse(forBoss.body).toApprove).toBe(1);
+
+      expect(codeOf((await answer(owner, { approve: true }).expect(409)).body)).toBe(
+        'approval_own',
+      );
+      await answer(await employee(['invoices:edit']), { approve: true }).expect(403);
+      expect((await answer(boss, { approve: false }).expect(400)).body).toHaveProperty([
+        'error',
+        'fields',
+        'answer',
+      ]);
+      await answer(boss, { approve: false, answer: 'No proof' }).expect(204);
+      expect(await open(tripId)).toMatchObject({
+        notBilledReason: 'needs_approval',
+        approval: { status: 'REFUSED', answer: 'No proof', answeredBy: 'Test Person', isOwn: true },
+      });
+
+      await ask().expect(204);
+      await answer(boss, { approve: true }).expect(204);
+      expect((await list()).items).toMatchObject([
+        { trip: { id: tripId }, charge: { isOutdated: true } },
+      ]);
+      expect((await open(tripId)).notBilledReason).toBeNull();
+      await save(tripId, '25.00');
+
+      // The approval was for the trip as it was then.
+      await correct('NO_SHOW', 'LATE_CANCEL');
+      await correct('LATE_CANCEL', 'NO_SHOW');
+      expect(await open(tripId)).toMatchObject({
+        notBilledReason: 'needs_approval',
+        approval: { status: 'REFUSED' },
+      });
+    });
+
     it('charges the fee of a late cancel, and nothing when it was not late', async () => {
       const late = await driven(['CANCELLED']);
       await save(late, '15.00');

@@ -1,6 +1,7 @@
 import {
   notBilledSchema,
   ratesSchema,
+  type AnswerApprovalInput,
   type ChargePage,
   type ChargeQuery,
   type NotBilledReason,
@@ -10,11 +11,13 @@ import {
 import type { Prisma, Transaction } from '@armoosa/database';
 import {
   calculateCharge,
+  can,
   CHARGED_STATUSES,
   isCharged,
   isFinished,
   noShowProblem,
   waitedMinutes,
+  type ApprovalStatus,
   type ChargeLineType,
   type Rates,
 } from '@armoosa/domain';
@@ -32,6 +35,7 @@ const CHARGED_INCLUDE = {
   noShowReason: true,
   payer: { include: { rateSchedule: true } },
   charge: { include: { lines: { orderBy: { position: 'asc' } }, invoice: true } },
+  approvals: { where: { status: { not: 'EXPIRED' } }, orderBy: { id: 'desc' }, take: 1 },
 } as const satisfies Prisma.TripInclude;
 type ChargedRow = Prisma.TripGetPayload<{ include: typeof CHARGED_INCLUDE }>;
 type ChargeRow = NonNullable<ChargedRow['charge']>;
@@ -110,6 +114,7 @@ export class ChargeService {
       AND: searchFilter(search),
       OR: {
         TODO: [missing, { charge: { isOutdated: true } }],
+        APPROVAL: [{ approvals: { some: { status: 'ASKED' } } }],
         CHARGED: [{ charge: { isOutdated: false } }],
         // A trip that was cancelled by a correction can still have its old charge.
         ALL: [missing, { charge: { isNot: null } }],
@@ -128,7 +133,13 @@ export class ChargeService {
         where: { companyId, isOutdated: false, trip: where },
         _sum: { total: true },
       });
+      const toApprove = can(member, 'tripCorrections:edit')
+        ? await tx.noShowApproval.count({
+            where: { companyId, status: 'ASKED', askedById: { not: member.userId } },
+          })
+        : 0;
       return {
+        toApprove,
         items: rows.map(({ charge, ...row }) => ({
           trip: toTrip(row),
           charge: charge && toSummary(charge),
@@ -150,6 +161,7 @@ export class ChargeService {
         entityId: tripId,
       });
       const { charge } = row;
+      const approval = row.approvals[0];
       const last = charge === null ? await this.lastOnSameRoute(tx, row) : null;
       return {
         trip: toTrip(row),
@@ -175,6 +187,18 @@ export class ChargeService {
           savedBy: charge.savedByName,
           savedAt: charge.updatedAt.toISOString(),
         },
+        approval:
+          approval === undefined
+            ? null
+            : {
+                status: approval.status as Exclude<ApprovalStatus, 'EXPIRED'>,
+                reason: approval.reason,
+                askedBy: approval.askedByName,
+                askedAt: approval.createdAt.toISOString(),
+                isOwn: approval.askedById === member.userId,
+                answeredBy: approval.answeredByName,
+                answer: approval.answer,
+              },
         invoice: charge?.invoice
           ? {
               id: charge.invoice.id,
@@ -277,6 +301,87 @@ export class ChargeService {
     });
   }
 
+  /** Only for a payer that pays with an approval when no arrival was saved. */
+  askApproval(member: Member, tripId: string, reason: string): Promise<void> {
+    const { companyId } = member;
+    return member.run(async (tx) => {
+      const row = await this.lock(tx, companyId, tripId);
+      const { notBilledReason } = await this.price(tx, row);
+      if (notBilledReason !== 'needs_approval') {
+        throw conflict('approval_not_needed', 'This no-show does not wait for an approval');
+      }
+      if (row.approvals[0]?.status === 'ASKED') {
+        throw conflict('approval_asked', 'Somebody has asked already');
+      }
+      const { id } = await tx.noShowApproval.create({
+        data: {
+          companyId,
+          tripId,
+          status: 'ASKED',
+          reason,
+          askedById: member.userId,
+          askedByName: member.actorName,
+        },
+      });
+      await this.audit.record(tx, member, {
+        action: 'CREATE',
+        entityType: 'no_show_approval',
+        entityId: id,
+        after: { tripId, status: 'ASKED' },
+        reason,
+      });
+    });
+  }
+
+  answerApproval(
+    member: Member,
+    tripId: string,
+    { approve, answer }: AnswerApprovalInput,
+  ): Promise<void> {
+    const { companyId } = member;
+    return member.run(async (tx) => {
+      const { approvals } = await this.lock(tx, companyId, tripId);
+      const [approval] = approvals;
+      if (approval?.status !== 'ASKED') {
+        throw conflict('approval_answered', 'There is no open question');
+      }
+      if (approval.askedById === member.userId) {
+        throw conflict('approval_own', 'Nobody can answer their own question');
+      }
+      const status = approve ? 'APPROVED' : 'REFUSED';
+      await tx.noShowApproval.update({
+        where: { id: approval.id, companyId },
+        data: {
+          status,
+          answer,
+          answeredById: member.userId,
+          answeredByName: member.actorName,
+        },
+      });
+      if (approve) {
+        // A price that was saved as zero before needs a check now.
+        await tx.tripCharge.updateMany({
+          where: { companyId, tripId },
+          data: { isOutdated: true },
+        });
+      }
+      await this.audit.record(tx, member, {
+        action: 'UPDATE',
+        entityType: 'no_show_approval',
+        entityId: approval.id,
+        before: { tripId, status: 'ASKED' },
+        after: { tripId, status },
+        ...(answer !== null && { reason: answer }),
+      });
+    });
+  }
+
+  /** Corrections, prices and approvals of the same trip wait for each other. */
+  private async lock(tx: Transaction, companyId: string, tripId: string): Promise<ChargedRow> {
+    await tx.$queryRaw`SELECT id FROM "trip" WHERE id = ${tripId}::uuid FOR UPDATE`;
+    return this.find(tx, companyId, tripId);
+  }
+
   private async find(tx: Transaction, companyId: string, tripId: string): Promise<ChargedRow> {
     const row = await tx.trip.findFirst({
       where: { id: tripId, companyId },
@@ -368,6 +473,7 @@ export class ChargeService {
           lateGraceMinutes: payer.noShowLateGraceMinutes,
           evidence: payer.noShowEvidence,
           withoutArrival: payer.noShowWithoutArrival,
+          isApproved: row.approvals[0]?.status === 'APPROVED',
         },
         { arrivedAt, leftAt: left?.createdAt ?? null, pickupAt, pickupUntil },
       ),

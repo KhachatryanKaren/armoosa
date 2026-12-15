@@ -59,7 +59,7 @@ export function ChargesPage() {
   if (!can('invoices:view')) {
     return <EmptyState title={records('noAccessTitle')} text={records('noAccessText')} />;
   }
-  const { items = [], total = 0, pageSize = 1, sum = '0' } = charges.data ?? {};
+  const { items = [], total = 0, pageSize = 1, sum = '0', toApprove = 0 } = charges.data ?? {};
   const pages = Math.max(1, Math.ceil(total / pageSize));
   // Saving the last charge of the last page leaves that page empty.
   if (charges.data !== undefined && !charges.isPlaceholderData && page > pages) {
@@ -117,12 +117,27 @@ export function ChargesPage() {
         </Select>
         {charges.data !== undefined && (
           <p role="status" className="text-muted ml-auto tabular-nums">
-            {state === 'TODO'
+            {state === 'TODO' || state === 'APPROVAL'
               ? records('total', { count: total })
               : `${records('total', { count: total })} · ${t('sum', { amount: format.money(sum) })}`}
           </p>
         )}
       </div>
+      {toApprove > 0 && state !== 'APPROVAL' && (
+        <div className="bg-warning-soft text-warning flex flex-wrap items-center justify-between gap-3 rounded-md px-3.5 py-2.5">
+          <p>{t('toApprove', { count: toApprove })}</p>
+          <Button
+            onClick={() => {
+              setState('APPROVAL');
+              setPeriod('all');
+              setSearch('');
+              setPage(1);
+            }}
+          >
+            {t('showToApprove')}
+          </Button>
+        </div>
+      )}
       {charges.isError && <Notice tone="danger">{errorText(charges.error)}</Notice>}
       <Panel className={classes('overflow-x-auto', charges.isPlaceholderData && 'opacity-70')}>
         {charges.isPending && <Skeleton />}

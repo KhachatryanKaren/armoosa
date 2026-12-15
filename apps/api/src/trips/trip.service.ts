@@ -529,6 +529,11 @@ export class TripService {
   private async askForNewCharge(tx: Transaction, companyId: string, tripId: string): Promise<void> {
     await refuseInvoiced(tx, companyId, tripId);
     await tx.tripCharge.updateMany({ where: { companyId, tripId }, data: { isOutdated: true } });
+    // Somebody approved the trip as it was before.
+    await tx.noShowApproval.updateMany({
+      where: { companyId, tripId, status: { in: ['ASKED', 'APPROVED'] } },
+      data: { status: 'EXPIRED' },
+    });
   }
 
   private async correctionRules(tx: Transaction, companyId: string) {

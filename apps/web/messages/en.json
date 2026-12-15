@@ -196,7 +196,11 @@
     "invoice_changed": "A price has just changed. Check the new total and try again.",
     "invoice_step_not_allowed": "This is not possible now. Another person may have just changed the invoice.",
     "invoice_has_payments": "This invoice has payments. Cancel them first.",
-    "payment_cancelled": "This payment is already cancelled."
+    "payment_cancelled": "This payment is already cancelled.",
+    "approval_not_needed": "This no-show does not need an approval now.",
+    "approval_asked": "Another person has just asked for this approval.",
+    "approval_answered": "This question is already answered.",
+    "approval_own": "Another person has to answer your question."
   },
   "fieldErrors": {
     "invalid": "Check this value.",
@@ -823,7 +827,8 @@
       "scheduled_run": "Run updated from its schedule",
       "trip_charge": "Trip charge",
       "invoice": "Invoice",
-      "payment": "Payment"
+      "payment": "Payment",
+      "no_show_approval": "No-show approval"
     },
     "reason": "Reason: {reason}"
   },
@@ -1267,6 +1272,7 @@
     "state": "Show",
     "states": {
       "TODO": "Need a price",
+      "APPROVAL": "Waiting for approval",
       "CHARGED": "With a price",
       "ALL": "All finished trips"
     },
@@ -1316,7 +1322,7 @@
       "payer_does_not_pay": "Not billed: this payer does not pay for no-shows.",
       "reason_not_billable": "Not billed: this no-show reason is not billed.",
       "no_arrival": "Not billed: no arrival of the driver was saved, and this payer asks for it.",
-      "needs_approval": "Not billed: no arrival of the driver was saved. This payer pays only with an approval, and approvals are not available yet.",
+      "needs_approval": "Not billed yet: no arrival of the driver was saved. This payer pays only when a second person approves it.",
       "arrived_late": "Not billed: the driver arrived later than this payer allows.",
       "waited_too_short": "Not billed: the driver waited less than the payer or the company asks for.",
       "proof_needed": "Not billed: this payer asks for proof of the location or of a call. That will come with the driver app.",
@@ -1339,7 +1345,23 @@
     "close": "Close",
     "invoiced": "The price cannot change, because the trip is on an issued invoice:",
     "inDraft": "This trip is on a draft invoice.",
-    "openDraft": "Open the draft"
+    "openDraft": "Open the draft",
+    "toApprove": "{count, plural, one {# no-show waits for your approval.} other {# no-shows wait for your approval.}}",
+    "showToApprove": "Show them",
+    "approval": {
+      "title": "Approval",
+      "asked": "{name} asked for an approval: {reason}",
+      "approved": "Approved by {name}.",
+      "refused": "Refused by {name}.",
+      "waiting": "Waiting for the answer of another person with the right \"Correct finished trips\".",
+      "reason": "Why should this no-show be billed?",
+      "reasonHint": "Another person decides, for example after a call with the clinic.",
+      "answer": "Your answer",
+      "answerHint": "Needed only when you refuse.",
+      "ask": "Ask for approval",
+      "approve": "Approve",
+      "refuse": "Refuse"
+    }
   },
   "invoices": {
     "title": "Invoices",

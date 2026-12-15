@@ -90,6 +90,7 @@ describe('a no-show', () => {
     paysNoShow: true,
     reasonBillable: true,
     minWaitMinutes: 10,
+    isApproved: false,
     waitFrom: 'WINDOW_OPEN',
     lateGraceMinutes: 5,
     evidence: 'NONE',

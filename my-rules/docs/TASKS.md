@@ -14,7 +14,7 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 | 2. Master data | Works. File uploads and nested member data are missing |
 | 3. Operations | Trips with stops, runs, dispatch board, units and repeating plans work. The route map is missing |
 | 4. Driver app | Not started |
-| 5. Billing | Payers, rates, authorizations, trip charges and invoices work. Approval and proof of no-shows are missing |
+| 5. Billing | Payers, rates, authorizations, trip charges and invoices work. Proof of no-shows and miles from a map are missing |
 | 6. Claims | Not started |
 | 7. Insight | Only the overview and expiring documents |
 | 8. Extras | Not started |
@@ -107,7 +107,7 @@ The items marked done were tested with an in-memory database. They start working
 - [x] Payers, rate schedules, authorizations
 - [x] Trip charges: miles by hand, the rest from the rate of the payer. The prices are saved with the trip, and a correction asks for a new check
 - [x] No-shows are charged by the rules of the payer
-- [ ] Approval of a no-show that the rules do not bill, by a second person
+- [x] Approval of a no-show without a recorded arrival by a second person, when the payer allows it
 - [ ] Proof of a no-show (needs the driver app)
 - [ ] Miles from a map (needs a maps provider)
 - [x] Trips of an authorization are counted when assigning, and the list shows how many are left

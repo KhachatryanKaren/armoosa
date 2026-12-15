@@ -121,6 +121,10 @@ export function waitedMinutes(
   return Math.max(0, Math.floor((leftAt.getTime() - start.getTime()) / 60_000));
 }
 
+/** `EXPIRED`: the trip was corrected afterwards, so the question has to be asked again. */
+export const APPROVAL_STATUSES = ['ASKED', 'APPROVED', 'REFUSED', 'EXPIRED'] as const;
+export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
+
 export const NO_SHOW_PROBLEMS = [
   'payer_does_not_pay',
   'reason_not_billable',
@@ -140,6 +144,8 @@ export interface NoShowRules {
   readonly lateGraceMinutes: number;
   readonly evidence: string;
   readonly withoutArrival: string;
+  /** A second person allowed billing this no-show without a saved arrival. */
+  readonly isApproved: boolean;
 }
 
 /** Checks the rules of the payer. `null` means that the no-show can be billed. */
@@ -157,7 +163,8 @@ export function noShowProblem(
   if (!rules.reasonBillable) return 'reason_not_billable';
   if (arrivedAt === null) {
     if (rules.withoutArrival === 'ALWAYS') return null;
-    return rules.withoutArrival === 'WITH_APPROVAL' ? 'needs_approval' : 'no_arrival';
+    if (rules.withoutArrival !== 'WITH_APPROVAL') return 'no_arrival';
+    return rules.isApproved ? null : 'needs_approval';
   }
   if (pickupUntil !== null && arrivedAt > addMinutes(pickupUntil, rules.lateGraceMinutes)) {
     return 'arrived_late';

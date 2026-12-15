@@ -1,13 +1,26 @@
 import {
+  answerApprovalSchema,
+  askApprovalSchema,
   chargeQuerySchema,
   idSchema,
   saveChargeSchema,
+  type AnswerApprovalInput,
   type ChargePage,
   type ChargeQuery,
   type OpenedCharge,
   type SaveChargeInput,
 } from '@armoosa/contracts';
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import { CurrentMember, Requires, type Member } from '../auth/access.js';
 import { ChargeService } from './charge.service.js';
 
@@ -42,5 +55,27 @@ export class ChargeController {
     @Body({ schema: saveChargeSchema }) input: SaveChargeInput,
   ): Promise<void> {
     return this.charges.save(member, tripId, input);
+  }
+
+  @Post('charges/:tripId/approval')
+  @Requires('invoices:edit')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  askApproval(
+    @CurrentMember() member: Member,
+    @Param('tripId', { schema: idSchema }) tripId: string,
+    @Body({ schema: askApprovalSchema }) { reason }: { reason: string },
+  ): Promise<void> {
+    return this.charges.askApproval(member, tripId, reason);
+  }
+
+  @Post('charges/:tripId/approval/answer')
+  @Requires('tripCorrections:edit')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  answerApproval(
+    @CurrentMember() member: Member,
+    @Param('tripId', { schema: idSchema }) tripId: string,
+    @Body({ schema: answerApprovalSchema }) input: AnswerApprovalInput,
+  ): Promise<void> {
+    return this.charges.answerApproval(member, tripId, input);
   }
 }

@@ -27,16 +27,31 @@ export function useOpenedCharge(tripId: string) {
   });
 }
 
-export function useSaveCharge(tripId: string) {
+/** Also after an error: the prices or the trip may have just changed. */
+function useRefresh() {
   const { path } = useCompany();
   const client = useQueryClient();
+  return () =>
+    client.invalidateQueries({
+      predicate: ({ queryKey: [key] }) =>
+        typeof key === 'string' && key.startsWith(path('charges')),
+    });
+}
+
+export function useSaveCharge(tripId: string) {
+  const { path } = useCompany();
   return useMutation({
     mutationFn: (input: SaveChargeInput) => api.send('PUT', path(`charges/${tripId}`), input),
-    // Also after an error: the prices or the trip may have just changed.
-    onSettled: () =>
-      client.invalidateQueries({
-        predicate: ({ queryKey: [key] }) =>
-          typeof key === 'string' && key.startsWith(path('charges')),
-      }),
+    onSettled: useRefresh(),
+  });
+}
+
+/** Asks for an approval, or answers with `/answer`. */
+export function useApproval(tripId: string) {
+  const { path } = useCompany();
+  return useMutation({
+    mutationFn: ({ rest, body }: { rest: string; body: object }) =>
+      api.send('POST', path(`charges/${tripId}/approval${rest}`), body),
+    onSettled: useRefresh(),
   });
 }

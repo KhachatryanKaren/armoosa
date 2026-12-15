@@ -15,6 +15,7 @@ import { placeOf, TripStatusBadge } from '@/features/trips/trip-status';
 import { ApiError } from '@/lib/api-client';
 import { toDecimal, useFormat } from '@/lib/format';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
+import { ApprovalBox } from './approval-box';
 import { useOpenedCharge, useSaveCharge } from './queries';
 
 interface ChargeSheetProps {
@@ -241,6 +242,7 @@ function ChargeForm({
         {notBilledReason !== null && (
           <Notice tone="warning">{t(`notBilledReason.${notBilledReason}`)}</Notice>
         )}
+        <ApprovalBox opened={opened} />
         <dl className="grid gap-x-6 gap-y-2.5 sm:grid-cols-[9rem_1fr]">
           {rows.map(
             ([label, value], index) =>
