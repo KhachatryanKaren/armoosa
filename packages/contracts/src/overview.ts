@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { idSchema } from './common.js';
+import { runProblemSchema } from './problems.js';
 
 const deadlineSchema = z.object({
   kind: z.enum(['vehicles', 'driverCredentials', 'drivers', 'authorizations']),
@@ -23,6 +24,8 @@ export const overviewSchema = z.object({
       completed: z.int(),
     })
     .optional(),
+  /** Reported on runs and still open, the most serious first. */
+  problems: z.array(runProblemSchema).optional(),
   activeMembers: z.int().optional(),
   activeVehicles: z.int().optional(),
   activeDrivers: z.int().optional(),

@@ -89,7 +89,7 @@ The items marked done were tested with an in-memory database. They start working
 - [x] Cancelling the created trips of a standing order together, for a period
 - [x] Vehicle or driver change during the day, with a reason
 - [x] Every finished trip keeps its driver, vehicle and real times
-- [ ] Problem report during the day
+- [x] Problem report during the day: creates an incident, shown on the board and the overview until it is resolved
 - [x] Responsible dispatchers of drivers and trips, and "Only my work" on the board
 - [ ] Route map
 

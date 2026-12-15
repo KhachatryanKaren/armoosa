@@ -9,6 +9,7 @@ import {
   ChevronRight,
   GripVertical,
   Plus,
+  Siren,
   TriangleAlert,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -29,6 +30,8 @@ import { api } from '@/lib/api-client';
 import { addDays, useFormat } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
 import { ChangeRun } from './change-run';
+import { ReportProblem } from './report-problem';
+import { RunProblems } from './run-problems';
 import { DropPanel, TripDragArea, useTripDrag } from './trip-drag';
 
 /** Until live updates exist, the board asks for news by itself. */
@@ -77,6 +80,7 @@ export function DispatchBoard() {
       isMyWork([], working(dispatcherIds), user.id) ||
       own.some((trip) => trip.dispatcherIds.includes(user.id)),
   );
+  const troubled = runs.filter(({ problems }) => problems.length > 0);
   const addRun = `/${company.slug}/runs?open=new`;
   const hrefOf = (id: string) => address({ open: id });
 
@@ -144,6 +148,19 @@ export function DispatchBoard() {
       {board.isPending && <Skeleton />}
       {board.data !== undefined && (
         <TripDragArea>
+          {troubled.length > 0 && (
+            <Notice tone="danger">
+              <span className="font-semibold">{t('problems')}</span>{' '}
+              {troubled.map(({ id, name }, index) => (
+                <span key={id}>
+                  {index > 0 && ', '}
+                  <a href={`#run-${id}`} className="underline">
+                    {name}
+                  </a>
+                </span>
+              ))}
+            </Notice>
+          )}
           <div className="grid items-start gap-5 xl:grid-cols-2">
             <Queue
               title={t('unassigned')}
@@ -184,7 +201,9 @@ export function DispatchBoard() {
             ) : (
               <div className="grid items-start gap-5 xl:grid-cols-2">
                 {runs.map((run) => (
-                  <RunCard key={run.id} run={run} board={board.data} hrefOf={hrefOf} />
+                  <div key={run.id} id={`run-${run.id}`} className="scroll-mt-4">
+                    <RunCard run={run} board={board.data} hrefOf={hrefOf} />
+                  </div>
                 ))}
               </div>
             )}
@@ -236,11 +255,13 @@ interface RunCardProps {
 
 function RunCard({ run, board, hrefOf }: RunCardProps) {
   const t = useTranslations('dispatch');
+  const problems = useTranslations('problems');
   const format = useFormat();
   const { company, can } = useCompany();
   const namesOf = useDispatcherNames();
   const responsible = namesOf(run.dispatcherIds);
   const [changing, setChanging] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const onBoard = run.trips.filter(({ status }) => status === 'ON_BOARD').length;
   const isOpen = run.status === 'PLANNED' || run.status === 'ACTIVE';
 
@@ -265,6 +286,7 @@ function RunCard({ run, board, hrefOf }: RunCardProps) {
           </span>
         </div>
         {changing && <ChangeRun run={run} onClose={() => setChanging(false)} />}
+        {reporting && <ReportProblem run={run} onClose={() => setReporting(false)} />}
         <p className="text-muted">
           {[
             ...(run.unitNumber === null ? [] : [t('unit', { number: run.unitNumber })]),
@@ -289,11 +311,18 @@ function RunCard({ run, board, hrefOf }: RunCardProps) {
             ))}
           </ul>
         )}
+        <RunProblems run={run} />
         {can('dispatch:edit') && isOpen && (
-          <Button className="mt-1 self-start" onClick={() => setChanging(true)}>
-            <ArrowLeftRight aria-hidden className="size-4" />
-            {t('change.open')}
-          </Button>
+          <div className="mt-1 flex flex-wrap gap-2">
+            <Button onClick={() => setChanging(true)}>
+              <ArrowLeftRight aria-hidden className="size-4" />
+              {t('change.open')}
+            </Button>
+            <Button onClick={() => setReporting(true)}>
+              <Siren aria-hidden className="size-4" />
+              {problems('open')}
+            </Button>
+          </div>
         )}
       </header>
       {run.trips.length === 0 ? (

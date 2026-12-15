@@ -20,6 +20,7 @@ import { classes } from '@/components/classes';
 import { Badge, EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { Page, Panel } from '@/components/layout';
 import { useCompany } from '@/features/auth/session';
+import { toneOf } from '@/features/dispatch/run-problems';
 import { useRecordText } from '@/features/records/use-record-text';
 import { api } from '@/lib/api-client';
 import { daysBetween, useFormat } from '@/lib/format';
@@ -66,6 +67,33 @@ export function Dashboard() {
       {overview.isPending && <Skeleton />}
       {overview.data !== undefined && (
         <>
+          {overview.data.problems !== undefined && overview.data.problems.length > 0 && (
+            <Panel>
+              <h2 className="border-line border-b px-4 py-3 font-semibold">{t('problems')}</h2>
+              <ul className="divide-line divide-y">
+                {overview.data.problems.map((problem) => (
+                  <li
+                    key={problem.id}
+                    className="hover:bg-canvas/60 relative flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3"
+                  >
+                    <Badge tone={toneOf(problem.severity)}>{text.choice(problem.type)}</Badge>
+                    <Link
+                      href={`/${company.slug}/dispatch?date=${problem.day}`}
+                      className="font-medium after:absolute after:inset-0"
+                    >
+                      {problem.runName}
+                    </Link>
+                    {problem.description !== text.choice(problem.type) && (
+                      <span className="text-muted min-w-0 flex-1 truncate">
+                        {problem.description}
+                      </span>
+                    )}
+                    <span className="ml-auto tabular-nums">{format.day(problem.day)}</span>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
           {overview.data.today !== undefined && (
             <Counters title={t('today.title')} className="lg:grid-cols-5">
               {TODAY.map(({ name, icon }) => (

@@ -116,7 +116,8 @@
       "inProgress": "On the way now",
       "completed": "Completed"
     },
-    "fleet": "People and fleet"
+    "fleet": "People and fleet",
+    "problems": "Open problems on runs"
   },
   "records": {
     "search": "Search",
@@ -180,7 +181,8 @@
     "authorization_not_valid": "The authorization is not valid on this day.",
     "authorization_used_up": "All trips of this authorization are used.",
     "plan_changed": "Another person has just added a run with the same name. Try again.",
-    "runs_changed": "These runs have just been changed. Check the list and try again."
+    "runs_changed": "These runs have just been changed. Check the list and try again.",
+    "already_resolved": "Another person has already resolved this problem."
   },
   "fieldErrors": {
     "invalid": "Check this value.",
@@ -574,7 +576,9 @@
     "stops": "Stops on the way",
     "dropoffTime": "Drop-off time",
     "isOutside": "Done outside",
-    "dispatchers": "Responsible dispatchers"
+    "dispatchers": "Responsible dispatchers",
+    "runId": "Run",
+    "tripId": "Trip"
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
@@ -683,7 +687,11 @@
     "TIMED": "At a fixed time",
     "COMPLETED": "Completed",
     "NO_SHOW": "No-show",
-    "LATE_CANCEL": "Late cancel"
+    "LATE_CANCEL": "Late cancel",
+    "BREAKDOWN": "Vehicle breakdown",
+    "MEDICAL_EMERGENCY": "Medical emergency",
+    "DRIVER_ABSENT": "Driver ill or absent",
+    "DELAY": "Delay"
   },
   "settings": {
     "title": "Settings",
@@ -1008,7 +1016,8 @@
     "onlyMineText": "Work without a responsible dispatcher stays visible",
     "responsible": "Dispatcher: {names}",
     "noRunsOfMine": "No runs of yours on this day",
-    "noRunsOfMineText": "Turn off \"Only my work\" to see the runs of other dispatchers."
+    "noRunsOfMineText": "Turn off \"Only my work\" to see the runs of other dispatchers.",
+    "problems": "Open problems:"
   },
   "schedules": {
     "weekdayGroups": {
@@ -1080,5 +1089,20 @@
     "noAccess": "{name} (no access to dispatch now)",
     "save": "Save dispatchers",
     "back": "Back"
+  },
+  "problems": {
+    "open": "Report a problem",
+    "title": "{name}: report a problem",
+    "type": "What happened?",
+    "note": "Note",
+    "noteHint": "Optional. Do not write medical details here.",
+    "about": "Who is affected?",
+    "wholeRun": "The whole run",
+    "affected": "{count, plural, =0 {No unfinished trips on this run} one {# unfinished trip on this run} other {# unfinished trips on this run}}",
+    "release": "{count, plural, one {Move the trip that has not started back to \"Not assigned\"} other {Move the # trips that have not started back to \"Not assigned\"}}",
+    "resolve": "Resolve",
+    "actionTaken": "What was done?",
+    "cancel": "Cancel",
+    "close": "Close"
   }
 }

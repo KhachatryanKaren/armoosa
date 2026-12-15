@@ -1,6 +1,7 @@
 import { FINISHED_STATUSES, TRIP_STATUSES } from '@armoosa/domain';
 import { z } from 'zod';
 import { idSchema, optionalTextSchema as optionalText, textSchema as text } from './common.js';
+import { problemSchema } from './problems.js';
 import { clockTime, date, optionalReference, optionalTime, pastDate } from './records/fields.js';
 import { checkAppointment, checkReturn, RETURN_TRIPS, rideFields } from './records/ride.js';
 
@@ -240,6 +241,8 @@ export const boardRunSchema = z.object({
   vehicleId: idSchema.nullable(),
   vehicleName: z.string().nullable(),
   warnings: z.array(z.string()),
+  /** Still open, the most serious first. */
+  problems: z.array(problemSchema),
   trips: z.array(tripSchema),
 });
 export type BoardRun = z.infer<typeof boardRunSchema>;

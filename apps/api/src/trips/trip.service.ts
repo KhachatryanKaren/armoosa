@@ -15,6 +15,7 @@ import { isReferenceViolation, type Prisma, type Transaction } from '@armoosa/da
 import {
   assignmentBlockers,
   authorizationProblem,
+  bySeverity,
   AUTHORIZED_STATUSES,
   can,
   canAssignTrip,
@@ -35,6 +36,7 @@ import { Injectable } from '@nestjs/common';
 import { AuditService, changedValues } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
 import { conflict, forbidden, invalid, notFound } from '../common/app-error.js';
+import { toProblem } from '../problems/problem.service.js';
 import {
   crewOf,
   hideNotes,
@@ -472,7 +474,11 @@ export class TripService {
       const rules = await this.rules(tx, companyId);
       const runs = await tx.run.findMany({
         where: { companyId, serviceDate },
-        include: { ...RUN_INCLUDE, driver: { include: { dispatchers: true } } },
+        include: {
+          ...RUN_INCLUDE,
+          driver: { include: { dispatchers: true } },
+          incidents: { where: { status: 'OPEN' }, orderBy: { id: 'asc' } },
+        },
         orderBy: [{ startTime: 'asc' }, { name: 'asc' }],
         take: BOARD_LIMIT,
       });
@@ -503,6 +509,7 @@ export class TripService {
             vehicleId: run.vehicleId,
             vehicleName: run.vehicle && vehicleName(run.vehicle),
             warnings: this.warnings(run, own, rules),
+            problems: run.incidents.map(toProblem).sort(bySeverity),
             trips: own.map(toTrip),
           };
         }),

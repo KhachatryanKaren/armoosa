@@ -13,6 +13,8 @@ import { DispatcherController } from './dispatchers/dispatcher.controller.js';
 import { DispatcherService } from './dispatchers/dispatcher.service.js';
 import { HealthController } from './health/health.controller.js';
 import { OverviewController } from './overview/overview.controller.js';
+import { ProblemController } from './problems/problem.controller.js';
+import { ProblemService } from './problems/problem.service.js';
 import { recordControllers } from './records/record.controller.js';
 import { RecordService } from './records/record.service.js';
 import { ScheduleController } from './schedules/schedule.controller.js';
@@ -41,6 +43,7 @@ import { TripService } from './trips/trip.service.js';
     TripController,
     ScheduleController,
     DispatcherController,
+    ProblemController,
     ...recordControllers,
   ],
   providers: [
@@ -54,6 +57,7 @@ import { TripService } from './trips/trip.service.js';
     RunUpdateService,
     ScheduleService,
     DispatcherService,
+    ProblemService,
   ],
 })
 export class AppModule {}

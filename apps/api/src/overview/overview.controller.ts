@@ -1,11 +1,13 @@
-import type { Deadline, Overview } from '@armoosa/contracts';
+import type { Deadline, Overview, RunProblem } from '@armoosa/contracts';
 import type { Transaction } from '@armoosa/database';
-import { can, isCancelled, toLocal, type TripStatus } from '@armoosa/domain';
+import { bySeverity, can, isCancelled, toLocal, type TripStatus } from '@armoosa/domain';
 import { Controller, Get } from '@nestjs/common';
 import { CurrentMember, RequiresOffice, type Member } from '../auth/access.js';
+import { toProblem } from '../problems/problem.service.js';
 
 const DEADLINE_DAYS = 30;
 const DEADLINE_COUNT = 20;
+const PROBLEM_COUNT = 50;
 
 const VEHICLE_DATES = ['insuranceExpiresOn', 'registrationExpiresOn', 'inspectionDueOn'] as const;
 
@@ -25,6 +27,29 @@ async function tripsToday(tx: Transaction, companyId: string): Promise<Overview[
     inProgress: count((status) => ['EN_ROUTE', 'ARRIVED', 'ON_BOARD'].includes(status)),
     completed: count((status) => status === 'COMPLETED'),
   };
+}
+
+/** Open problems of every day, so one from yesterday is not forgotten. */
+async function openProblems(tx: Transaction, companyId: string): Promise<RunProblem[]> {
+  const incidents = await tx.incident.findMany({
+    where: { companyId, status: 'OPEN', runId: { not: null } },
+    include: { run: true },
+    orderBy: { id: 'desc' },
+    take: PROBLEM_COUNT,
+  });
+  return incidents
+    .flatMap(({ run, ...incident }) =>
+      run === null
+        ? []
+        : [
+            {
+              ...toProblem(incident),
+              runName: run.name,
+              day: run.serviceDate.toISOString().slice(0, 10),
+            },
+          ],
+    )
+    .sort(bySeverity);
 }
 
 async function vehicleDeadlines(tx: Transaction, companyId: string, until: Date) {
@@ -88,6 +113,9 @@ export class OverviewController {
 
       if (can(member, 'trips:view')) {
         overview.today = await tripsToday(tx, companyId);
+      }
+      if (can(member, 'dispatch:view')) {
+        overview.problems = await openProblems(tx, companyId);
       }
       if (can(member, 'members:view')) {
         overview.activeMembers = await tx.member.count({ where: active });

@@ -672,17 +672,24 @@ model Incident {
   status      String
   vehicleId   String?  @map("vehicle_id") @db.Uuid
   driverId    String?  @map("driver_id") @db.Uuid
+  /// Filled when it was reported from the dispatch board.
+  runId       String?  @map("run_id") @db.Uuid
+  tripId      String?  @map("trip_id") @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   company Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
   vehicle Vehicle? @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   driver  Driver?  @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  run     Run?     @relation(fields: [companyId, runId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  trip    Trip?    @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([companyId, id])
   @@index([companyId, happenedOn])
   @@index([companyId, vehicleId])
   @@index([companyId, driverId])
+  @@index([companyId, runId])
+  @@index([companyId, tripId])
   @@map("incident")
 }
 
@@ -736,6 +743,7 @@ model Run {
   unit        Unit?        @relation(fields: [companyId, unitId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   runSchedule RunSchedule? @relation(fields: [companyId, runScheduleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   trips       Trip[]
+  incidents   Incident[]
 
   @@unique([companyId, id])
   @@unique([companyId, id, serviceDate])
@@ -817,6 +825,7 @@ model Trip {
   events          TripEvent[]
   stops           TripStop[]
   dispatchers     TripDispatcher[]
+  incidents       Incident[]
 
   @@unique([companyId, id])
   @@unique([companyId, number])

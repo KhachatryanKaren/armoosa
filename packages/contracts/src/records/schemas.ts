@@ -1,3 +1,4 @@
+import { SEVERITIES } from '@armoosa/domain';
 import { z } from 'zod';
 import { optionalTextSchema as optionalText, textSchema as text } from '../common.js';
 import {
@@ -334,13 +335,17 @@ export const incidentSchema = z.object({
   driverId: optionalReference,
   type: choice([
     'COLLISION',
+    'BREAKDOWN',
+    'MEDICAL_EMERGENCY',
     'PASSENGER_INJURY',
     'VEHICLE_DAMAGE',
+    'DRIVER_ABSENT',
+    'DELAY',
     'COMPLAINT',
     'EQUIPMENT_FAILURE',
     'OTHER',
   ]),
-  severity: choice(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']),
+  severity: choice(SEVERITIES),
   description: text(NOTES),
   actionTaken: notes,
   reportedTo: optionalText(),
