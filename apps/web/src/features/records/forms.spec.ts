@@ -1,4 +1,5 @@
 import { RECORD_KINDS, recordDefinition } from '@armoosa/contracts';
+import { WEEKDAYS } from '@armoosa/domain';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import messages from '../../../messages/en.json';
@@ -24,6 +25,9 @@ describe.each(RECORD_KINDS)('form of %s', (kind) => {
       const schema = shape[name];
       return schema instanceof z.ZodEnum ? schema.options.map(String) : [];
     });
+    if (fields.some(({ type }) => type === 'weekdays')) {
+      choices.push(...WEEKDAYS);
+    }
     const missing = [
       ...RECORD_FORMS[kind].sections.filter(({ title }) => !(title in messages.recordSections)),
       ...fields.filter(({ name }) => !(name in messages.fields)),
@@ -73,6 +77,12 @@ describe('form values', () => {
     expect(
       fromFormValues('vehicleConfigurations', toFormValues('vehicleConfigurations', item)),
     ).toMatchObject(item);
+  });
+
+  it('keeps the chosen weekdays', () => {
+    expect(toFormValues('runSchedules').weekdays).toEqual([]);
+    const values = toFormValues('runSchedules', { weekdays: ['MON', 'FRI'] });
+    expect(fromFormValues('runSchedules', values).weekdays).toEqual(['MON', 'FRI']);
   });
 
   it('does not turn a wrong number into an empty value', () => {

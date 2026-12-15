@@ -24,6 +24,7 @@ interface CompanyShellProps {
 /** Frame of every company page. The API checks access again on each request. */
 export function CompanyShell({ slug, children }: CompanyShellProps) {
   const t = useTranslations('shell');
+  const roles = useTranslations('companies.roles');
   const errorText = useErrorText();
   const router = useRouter();
   const session = useSession();
@@ -73,23 +74,30 @@ export function CompanyShell({ slug, children }: CompanyShellProps) {
 
   return (
     <CompanyContext value={context}>
-      <div className="min-h-dvh md:grid md:grid-cols-[15rem_1fr]">
+      <div className="min-h-dvh md:grid md:grid-cols-[16rem_1fr]">
         <div className="border-line flex items-center justify-between gap-3 border-b px-4 py-2 md:hidden">
           <span className="truncate font-semibold">{context.company.name}</span>
-          <Button variant="quiet" className="-mr-2 px-2.5" onClick={() => setMenuOpen(true)}>
+          <Button variant="quiet" className="-mr-2" onClick={() => setMenuOpen(true)}>
             <Menu aria-hidden className="size-5" />
             {t('menu')}
           </Button>
         </div>
-        <aside className="border-line sticky top-0 hidden h-dvh flex-col justify-between gap-6 overflow-y-auto [scrollbar-width:thin] border-r p-5 md:flex">
-          <div className="flex flex-col gap-7">
-            <p className="flex items-center gap-2.5 font-semibold">
-              <RouteMark className="text-accent size-5 shrink-0" />
-              <span className="truncate">{context.company.name}</span>
-            </p>
+        <aside className="border-line bg-surface sticky top-0 hidden h-dvh flex-col border-r md:flex">
+          <div className="flex items-center gap-3 px-4 pt-5 pb-4">
+            <span className="bg-accent text-accent-ink grid size-9 shrink-0 place-items-center rounded-lg">
+              <RouteMark className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate font-semibold">{context.company.name}</p>
+              <p className="text-muted truncate text-xs">{roles(context.company.role)}</p>
+            </div>
+          </div>
+          <div className="flex-1 [scrollbar-color:var(--line)_transparent] overflow-y-auto [scrollbar-width:thin] px-3 pb-4">
             <NavigationMenu />
           </div>
-          <AccountMenu />
+          <div className="border-line border-t p-3">
+            <AccountMenu />
+          </div>
         </aside>
         {menuOpen && (
           <Sheet
@@ -97,7 +105,7 @@ export function CompanyShell({ slug, children }: CompanyShellProps) {
             closeLabel={t('closeMenu')}
             onClose={() => setMenuOpen(false)}
           >
-            <div className="flex flex-1 flex-col justify-between gap-6 overflow-y-auto p-5">
+            <div className="flex flex-1 flex-col justify-between gap-6 overflow-y-auto p-4">
               <NavigationMenu onNavigate={() => setMenuOpen(false)} />
               <AccountMenu />
             </div>

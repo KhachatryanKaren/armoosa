@@ -1,12 +1,16 @@
 import {
   assignTripSchema,
   boardQuerySchema,
+  changeRunSchema,
+  correctTripSchema,
   idSchema,
   newTripSchema,
   tripInputSchema,
   tripQuerySchema,
   tripStepSchema,
   type Board,
+  type ChangeRunInput,
+  type CorrectTripInput,
   type NewTripInput,
   type OpenedTrip,
   type Trip,
@@ -98,5 +102,27 @@ export class TripController {
     @Body({ schema: assignTripSchema }) { runId }: { runId: string | null },
   ): Promise<Trip> {
     return this.trips.assign(member, id, runId);
+  }
+
+  @Post('trips/:id/correct')
+  @Requires('tripCorrections:edit')
+  @HttpCode(HttpStatus.OK)
+  correct(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: correctTripSchema }) input: CorrectTripInput,
+  ): Promise<Trip> {
+    return this.trips.correct(member, id, input);
+  }
+
+  @Put('runs/:id/crew')
+  @Requires('dispatch:edit')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  changeRun(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: changeRunSchema }) input: ChangeRunInput,
+  ): Promise<void> {
+    return this.trips.changeRun(member, id, input);
   }
 }

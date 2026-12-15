@@ -1,3 +1,4 @@
+import { WEEKDAYS } from '@armoosa/domain';
 import { z } from 'zod';
 
 const nothingToNull = <T>(value: T | null | undefined): T | null => value ?? null;
@@ -52,6 +53,19 @@ export const birthDate = z.iso
   })
   .nullish()
   .transform(nothingToNull);
+
+/** Clock time in the company's timezone. */
+export const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+export const optionalTime = z
+  .union([z.literal(''), clockTime])
+  .nullish()
+  .transform((value) => value || null);
+
+/** Always saved from Monday to Sunday, each day once. */
+export const weekdays = z
+  .array(z.enum(WEEKDAYS))
+  .refine((days) => days.length > 0, { message: 'no_weekday' })
+  .transform((days) => WEEKDAYS.filter((day) => days.includes(day)));
 
 export const reference = z.uuid();
 export const optionalReference = z

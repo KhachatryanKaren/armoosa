@@ -1,5 +1,7 @@
 import type {
   Board,
+  ChangeRunInput,
+  CorrectTripInput,
   NewTripInput,
   OpenedTrip,
   Trip,
@@ -12,12 +14,15 @@ import { isReferenceViolation, type Prisma, type Transaction } from '@armoosa/da
 import {
   assignmentBlockers,
   authorizationProblem,
+  can,
   canAssignTrip,
   cancelStatus,
   canEditTrip,
+  correctedStatuses,
   isCancelled,
   isFinished,
   nextSteps,
+  PLANNED_STATUSES,
   runWarnings,
   type RunWarning,
   type TripStatus,
@@ -25,11 +30,12 @@ import {
 import { Injectable } from '@nestjs/common';
 import { AuditService, changedValues, type AuditValues } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
-import { conflict, invalid, notFound } from '../common/app-error.js';
+import { conflict, forbidden, invalid, notFound } from '../common/app-error.js';
 import {
   plannedTimes,
   RUN_INCLUDE,
   toPlannedTrip,
+  toReturnInput,
   toRunFacts,
   toTrip,
   toTripAudit,
@@ -37,6 +43,7 @@ import {
   toTripInput,
   TRIP_INCLUDE,
   type CompanyRules,
+  type RunRow,
   type TripRow,
 } from './trip-data.js';
 
@@ -47,6 +54,13 @@ const BY_TIME: Prisma.TripOrderByWithRelationInput[] = [{ pickupAt: 'asc' }, { n
 
 const changedMeanwhile = () =>
   conflict('changed_meanwhile', 'Another person has just changed this trip');
+
+/** Driver and vehicle of a run in one short text. */
+const crewOf = ({ driver, vehicle }: RunRow) =>
+  [
+    driver === null ? '–' : `${driver.firstName} ${driver.lastName}`,
+    vehicle === null ? '–' : `${vehicle.fleetNumber} ${vehicle.plate}`,
+  ].join(', ');
 
 @Injectable()
 export class TripService {
@@ -91,7 +105,7 @@ export class TripService {
   open(member: Member, id: string): Promise<OpenedTrip> {
     const { companyId } = member;
     return member.run(async (tx) => {
-      const { timezone } = await this.rules(tx, companyId);
+      const { timezone, allowFinishedTripCorrection } = await this.rules(tx, companyId);
       const row = await tx.trip.findFirst({
         where: { id, companyId },
         include: {
@@ -121,6 +135,7 @@ export class TripService {
         trip,
         input: toTripInput(row, timezone),
         names: Object.fromEntries(names),
+        canCorrect: allowFinishedTripCorrection && can(member, 'tripCorrections:edit'),
         events: row.events.map(({ id: eventId, createdAt, ...event }) => ({
           id: eventId,
           fromStatus: event.fromStatus,
@@ -145,18 +160,7 @@ export class TripService {
         const back = await this.insert(
           tx,
           member,
-          {
-            ...input,
-            willCall: returnTrip === 'WILL_CALL',
-            pickupTime: returnTime,
-            appointmentTime: null,
-            pickupFacilityId: input.dropoffFacilityId,
-            pickupLabel: input.dropoffLabel,
-            pickupAddress: input.dropoffAddress,
-            dropoffFacilityId: input.pickupFacilityId,
-            dropoffLabel: input.pickupLabel,
-            dropoffAddress: input.pickupAddress,
-          },
+          toReturnInput(input, returnTrip, returnTime),
           rules,
           outbound.id,
         );
@@ -299,6 +303,107 @@ export class TripService {
     });
   }
 
+  /** Changes how a finished trip ended. What was saved before stays in the history. */
+  correct(member: Member, id: string, input: CorrectTripInput): Promise<Trip> {
+    const { companyId } = member;
+    const { from, to, reason, noShowReasonId } = input;
+    return this.saving(() =>
+      member.run(async (tx) => {
+        const { allowFinishedTripCorrection } = await this.rules(tx, companyId);
+        if (!allowFinishedTripCorrection) {
+          throw forbidden('The company does not allow correcting finished trips');
+        }
+        const row = await this.lock(tx, companyId, id);
+        if (row.status !== from) {
+          throw changedMeanwhile();
+        }
+        if (!correctedStatuses(row.status).includes(to)) {
+          throw conflict('step_not_allowed', `${row.status} cannot be corrected to ${to}`);
+        }
+        const updated = await tx.trip.update({
+          where: { id, companyId },
+          data: { status: to, noShowReasonId: to === 'NO_SHOW' ? noShowReasonId : null },
+          include: TRIP_INCLUDE,
+        });
+        await this.addEvent(tx, member, id, from, to, reason);
+        await this.audit.record(tx, member, {
+          action: 'UPDATE',
+          entityType: 'trip',
+          entityId: id,
+          before: { status: from },
+          after: { status: to },
+          reason,
+        });
+        return toTrip(updated);
+      }),
+    );
+  }
+
+  /** Gives a run another driver or vehicle. Its unfinished trips remember the change. */
+  changeRun(member: Member, id: string, input: ChangeRunInput): Promise<void> {
+    const { companyId } = member;
+    const { reason, ...next } = input;
+    return this.saving(() =>
+      member.run(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "run" WHERE id = ${id}::uuid FOR UPDATE`;
+        const run = await tx.run.findFirst({ where: { id, companyId }, include: RUN_INCLUDE });
+        if (run === null) {
+          throw notFound();
+        }
+        if (run.status !== 'PLANNED' && run.status !== 'ACTIVE') {
+          throw conflict('run_closed', 'The run is finished or cancelled');
+        }
+        const changes = changedValues({ driverId: run.driverId, vehicleId: run.vehicleId }, next);
+        if (changes === null) {
+          return;
+        }
+        const updated = await tx.run.update({
+          where: { id, companyId },
+          data: next,
+          include: RUN_INCLUDE,
+        });
+        // Only a new choice is checked, so a vehicle can be changed while the driver is on leave.
+        if ('driverId' in changes.after && updated.driver && updated.driver.status !== 'ACTIVE') {
+          throw conflict('driver_not_active', 'The driver is not active');
+        }
+        if (
+          'vehicleId' in changes.after &&
+          updated.vehicle &&
+          updated.vehicle.status !== 'ACTIVE'
+        ) {
+          throw conflict('vehicle_not_active', 'The vehicle is not active');
+        }
+
+        const open = await tx.trip.findMany({
+          where: {
+            companyId,
+            runId: id,
+            status: { in: [...PLANNED_STATUSES, 'EN_ROUTE', 'ARRIVED', 'ON_BOARD'] },
+          },
+        });
+        await tx.tripEvent.createMany({
+          data: open.map(({ id: tripId, status }) => ({
+            companyId,
+            tripId,
+            // The same status twice: only the driver or vehicle has changed.
+            fromStatus: status,
+            toStatus: status,
+            actorId: member.userId,
+            actorName: member.actorName,
+            note: `${crewOf(run)} → ${crewOf(updated)}. ${reason}`,
+          })),
+        });
+        await this.audit.record(tx, member, {
+          action: 'UPDATE',
+          entityType: 'run',
+          entityId: id,
+          ...changes,
+          reason,
+        });
+      }),
+    );
+  }
+
   /** Everything a dispatcher needs for one day. */
   board(member: Member, date: string): Promise<Board> {
     const { companyId } = member;
@@ -330,8 +435,11 @@ export class TripService {
             status: run.status,
             startTime: run.startTime,
             endTime: run.endTime,
+            unitNumber: run.unit?.number ?? null,
+            driverId: run.driverId,
             driverName: run.driver && `${run.driver.firstName} ${run.driver.lastName}`,
             driverPhone: run.driver?.phone ?? null,
+            vehicleId: run.vehicleId,
             vehicleName: run.vehicle && `${run.vehicle.fleetNumber} ${run.vehicle.plate}`,
             warnings: this.warnings(run, own, rules),
             trips: own.map(toTrip),
@@ -477,7 +585,7 @@ export class TripService {
     });
   }
 
-  private rules(tx: Transaction, companyId: string): Promise<CompanyRules> {
+  private rules(tx: Transaction, companyId: string) {
     return tx.companySettings.findUniqueOrThrow({ where: { companyId } });
   }
 

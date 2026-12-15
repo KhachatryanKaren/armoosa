@@ -84,10 +84,33 @@ export const RECORDS = {
     input: schemas.expenseSchema,
     references: { vehicleId: 'vehicles', driverId: 'drivers' },
   },
+  units: {
+    area: 'runs',
+    input: schemas.unitSchema,
+    references: { driverId: 'drivers', vehicleId: 'vehicles', garageId: 'garages' },
+  },
   runs: {
     area: 'runs',
     input: schemas.runSchema,
-    references: { driverId: 'drivers', vehicleId: 'vehicles' },
+    references: { unitId: 'units', driverId: 'drivers', vehicleId: 'vehicles' },
+  },
+  standingOrders: {
+    area: 'schedules',
+    input: schemas.standingOrderSchema,
+    references: {
+      memberId: 'members',
+      pickupFacilityId: 'facilities',
+      dropoffFacilityId: 'facilities',
+      levelOfServiceId: 'levelsOfService',
+      payerId: 'payers',
+      authorizationId: 'authorizations',
+    },
+    secret: ['notes'],
+  },
+  runSchedules: {
+    area: 'schedules',
+    input: schemas.runScheduleSchema,
+    references: { unitId: 'units', driverId: 'drivers', vehicleId: 'vehicles' },
   },
 } as const satisfies Record<string, RecordDefinition>;
 

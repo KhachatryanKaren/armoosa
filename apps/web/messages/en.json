@@ -85,7 +85,8 @@
       "audit": "Change history",
       "dispatch": "Dispatch board",
       "trips": "Trips",
-      "runs": "Runs"
+      "runs": "Runs",
+      "scheduling": "Repeating plans"
     }
   },
   "account": {
@@ -106,7 +107,16 @@
     },
     "deadlines": "Documents that need attention",
     "noDeadlines": "All documents are up to date",
-    "noDeadlinesText": "Documents appear here 30 days before they end."
+    "noDeadlinesText": "Documents appear here 30 days before they end.",
+    "today": {
+      "title": "Today",
+      "trips": "Trips",
+      "unassigned": "Not assigned",
+      "willCalls": "Will-calls",
+      "inProgress": "On the way now",
+      "completed": "Completed"
+    },
+    "fleet": "People and fleet"
   },
   "records": {
     "search": "Search",
@@ -168,7 +178,8 @@
     "authorization_other_member": "The authorization belongs to another member.",
     "authorization_other_payer": "The authorization belongs to another payer.",
     "authorization_not_valid": "The authorization is not valid on this day.",
-    "authorization_used_up": "All trips of this authorization are used."
+    "authorization_used_up": "All trips of this authorization are used.",
+    "plan_changed": "Another person has just added a run with the same name. Try again."
   },
   "fieldErrors": {
     "invalid": "Check this value.",
@@ -197,7 +208,10 @@
     "already_member": "This person is already in the company.",
     "appointment_before_pickup": "The appointment must be after the pickup.",
     "return_before_pickup": "The way back must be after the first pickup.",
-    "return_before_appointment": "The way back must be after the appointment."
+    "return_before_appointment": "The way back must be after the appointment.",
+    "past_date": "This date is over.",
+    "no_weekday": "Choose at least one day.",
+    "too_far_ahead": "Choose a day within the next 31 days."
   },
   "recordSections": {
     "identity": "Identity",
@@ -213,7 +227,14 @@
     "address": "Address",
     "noShow": "No-show rules",
     "prices": "Prices",
-    "billingCodes": "Billing codes"
+    "billingCodes": "Billing codes",
+    "who": "Passenger",
+    "days": "Days",
+    "when": "Time",
+    "pickup": "Pickup",
+    "dropoff": "Drop-off",
+    "back": "Way back",
+    "usual": "Usual driver and vehicle"
   },
   "recordKinds": {
     "members": {
@@ -359,6 +380,30 @@
       "text": "One working day of a driver and a vehicle.",
       "emptyTitle": "No runs yet",
       "emptyText": "Add a run, then put trips on it from the dispatch board."
+    },
+    "units": {
+      "title": "Units",
+      "one": "Unit",
+      "add": "Add unit",
+      "text": "Permanent dispatch numbers, each with its usual driver and vehicle.",
+      "emptyTitle": "No units yet",
+      "emptyText": "Add a unit, then choose it for a run to fill in the driver and vehicle."
+    },
+    "standingOrders": {
+      "title": "Standing orders",
+      "one": "Standing order",
+      "add": "Add standing order",
+      "text": "Trips that repeat every week, for example to dialysis. Changing an order does not change trips that were already created.",
+      "emptyTitle": "No standing orders yet",
+      "emptyText": "Add a passenger who rides on the same weekdays, then create the trips."
+    },
+    "runSchedules": {
+      "title": "Run schedules",
+      "one": "Run schedule",
+      "add": "Add run schedule",
+      "text": "Runs that repeat every week. Changing a schedule does not change runs that were already created.",
+      "emptyTitle": "No run schedules yet",
+      "emptyText": "Add the usual working days of a driver, then create the runs."
     }
   },
   "fields": {
@@ -516,7 +561,11 @@
     "dropoffAddress": "Drop-off address",
     "authorizationId": "Authorization",
     "returnTrip": "Way back",
-    "returnTime": "Pickup time of the way back"
+    "returnTime": "Pickup time of the way back",
+    "unitId": "Dispatch unit",
+    "weekdays": "Weekdays",
+    "until": "Until",
+    "from": "From"
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
@@ -533,7 +582,12 @@
     "escorts": "They can be billed.",
     "maxOccupancy": "Including attendants.",
     "endTime": "An end before the start means the next day.",
-    "attendants": "Each of them uses one seat."
+    "attendants": "Each of them uses one seat.",
+    "unitId": "Fills in its usual driver and vehicle.",
+    "windowMinutes": "Leave empty to use the company setting.",
+    "pickupLabel": "Use a neutral name such as Home or Clinic.",
+    "dropoffLabel": "Use a neutral name such as Home or Clinic.",
+    "returnTime": "Only for a way back at a fixed time."
   },
   "choices": {
     "ACTIVE": "Active",
@@ -608,7 +662,19 @@
     "FINES": "Fines",
     "PLANNED": "Planned",
     "FINISHED": "Finished",
-    "CANCELLED": "Cancelled"
+    "CANCELLED": "Cancelled",
+    "MON": "Monday",
+    "TUE": "Tuesday",
+    "WED": "Wednesday",
+    "THU": "Thursday",
+    "FRI": "Friday",
+    "SAT": "Saturday",
+    "SUN": "Sunday",
+    "WILL_CALL": "When the clinic calls",
+    "TIMED": "At a fixed time",
+    "COMPLETED": "Completed",
+    "NO_SHOW": "No-show",
+    "LATE_CANCEL": "Late cancel"
   },
   "settings": {
     "title": "Settings",
@@ -684,8 +750,15 @@
       "incident": "Incident",
       "expense": "Expense",
       "run": "Run",
-      "trip": "Trip"
-    }
+      "trip": "Trip",
+      "unit": "Unit",
+      "standing_order": "Standing order",
+      "run_schedule": "Run schedule",
+      "created_trips": "Trips from standing orders",
+      "created_runs": "Runs from schedules",
+      "cancelled_trips": "Cancelled trips of a standing order"
+    },
+    "reason": "Reason: {reason}"
   },
   "team": {
     "title": "Team",
@@ -842,6 +915,15 @@
       "clinic": "Clinic",
       "hospital": "Hospital",
       "pharmacy": "Pharmacy"
+    },
+    "standingOrder": "Created from a standing order",
+    "changed": "Driver or vehicle changed",
+    "correct": {
+      "open": "Correct status",
+      "text": "The old status and your reason stay in the history.",
+      "to": "How the trip really ended",
+      "why": "Reason for the correction",
+      "save": "Save correction"
     }
   },
   "dispatch": {
@@ -878,6 +960,54 @@
       "too_many_at_once": "Too many people at once",
       "trip_outside_hours": "A trip is outside the hours",
       "closed_with_open_trips": "The run is closed but has open trips"
+    },
+    "unit": "Unit {number}",
+    "change": {
+      "open": "Change driver or vehicle",
+      "title": "{name}: change driver or vehicle",
+      "text": "For this day only. Trips that are not finished go on with the new driver and vehicle.",
+      "reason": "Reason",
+      "reasonHint": "For example: flat tire, driver is ill.",
+      "save": "Save change",
+      "cancel": "Cancel",
+      "close": "Close"
+    }
+  },
+  "schedules": {
+    "weekdayGroups": {
+      "work": "Monday to Friday",
+      "odd": "Mon, Wed, Fri",
+      "even": "Tue, Thu, Sat"
+    },
+    "standingOrders": {
+      "open": "Create trips",
+      "title": "Create trips",
+      "text": "Creates the trips of all active standing orders from today. Days that were already created are left out, also when a trip was cancelled.",
+      "result": "{count, plural, =0 {No new trips. Everything until this day was already created.} one {# trip created.} other {# trips created.}}"
+    },
+    "runSchedules": {
+      "open": "Create runs",
+      "title": "Create runs",
+      "text": "Creates the runs of all active schedules from today. Days that were already created are left out, also when a run was deleted.",
+      "result": "{count, plural, =0 {No new runs. Everything until this day was already created.} one {# run created.} other {# runs created.}}"
+    },
+    "untilHint": "Up to 31 days ahead.",
+    "skipped": "Left out",
+    "reasons": {
+      "member_not_active": "{name}: this member is not active.",
+      "name_taken": "{name}, {day}: another run already has this name."
+    },
+    "close": "Close",
+    "cancelTrips": {
+      "open": "Cancel its planned trips",
+      "title": "Cancel planned trips",
+      "text": "For example during a hospital stay. Only trips that have not started are cancelled. They are not created again.",
+      "from": "From",
+      "untilHint": "Leave empty for all later days.",
+      "note": "Note",
+      "confirm": "Cancel trips",
+      "back": "Back to the order",
+      "result": "{count, plural, =0 {There were no planned trips in this period.} one {# trip cancelled.} other {# trips cancelled.}}"
     }
   }
 }

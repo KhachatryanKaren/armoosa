@@ -1,8 +1,9 @@
 'use client';
 
 import type { OpenedTrip } from '@armoosa/contracts';
-import { canEditTrip, nextSteps, type TripStatus } from '@armoosa/domain';
+import { canEditTrip, isFinished, nextSteps, type TripStatus } from '@armoosa/domain';
 import { useTranslations } from 'next-intl';
+import Link from 'next/link';
 import { useState } from 'react';
 import { Button } from '@/components/button';
 import { Notice } from '@/components/feedback';
@@ -13,6 +14,7 @@ import { useRecordText } from '@/features/records/use-record-text';
 import { ApiError } from '@/lib/api-client';
 import { useFormat } from '@/lib/format';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
+import { CorrectTrip } from './correct-trip';
 import { useTripStep } from './queries';
 import { companionsOf, placeOf, TripStatusBadge } from './trip-status';
 
@@ -24,14 +26,18 @@ interface TripDetailsProps {
 /** Steps that need one more answer before they are saved. */
 const ASKS = new Set<TripStatus>(['NO_SHOW', 'CANCELLED', 'SCHEDULED']);
 
-export function TripDetails({ opened: { trip, input, events }, onEdit }: TripDetailsProps) {
+export function TripDetails({
+  opened: { trip, input, events, canCorrect },
+  onEdit,
+}: TripDetailsProps) {
   const t = useTranslations('trips');
   const text = useRecordText();
   const format = useFormat();
   const errorText = useErrorText();
-  const { can } = useCompany();
+  const { can, company } = useCompany();
   const step = useTripStep(trip.id);
   const [asking, setAsking] = useState<TripStatus | null>(null);
+  const [correcting, setCorrecting] = useState(false);
 
   const steps = can('dispatch:edit') ? nextSteps(trip.status) : [];
   const companions = companionsOf(trip);
@@ -78,13 +84,23 @@ export function TripDetails({ opened: { trip, input, events }, onEdit }: TripDet
               ),
           )}
         </dl>
+        {trip.standingOrderId !== null && can('schedules:view') && (
+          <Link
+            href={`/${company.slug}/scheduling?open=${trip.standingOrderId}`}
+            className="text-accent self-start font-medium hover:underline"
+          >
+            {t('standingOrder')}
+          </Link>
+        )}
         <section>
           <h3 className="mb-2 font-semibold">{t('history')}</h3>
           <ol className="border-line flex flex-col gap-3 border-l-2 pl-4">
             {events.map(({ id, fromStatus, toStatus, note, actorName, createdAt }) => (
               <li key={id}>
                 <p>
-                  {fromStatus === null ? t('created') : t(`status.${toStatus}`)}
+                  {fromStatus === null && t('created')}
+                  {fromStatus === toStatus && t('changed')}
+                  {fromStatus !== null && fromStatus !== toStatus && t(`status.${toStatus}`)}
                   {note !== null && <span className="text-muted">{`: ${note}`}</span>}
                 </p>
                 <p className="text-muted text-xs">{`${format.moment(createdAt)}, ${actorName}`}</p>
@@ -94,12 +110,16 @@ export function TripDetails({ opened: { trip, input, events }, onEdit }: TripDet
         </section>
       </div>
       <footer className="border-line border-t px-5 py-3.5">
-        {asking === null ? (
+        {correcting && <CorrectTrip trip={trip} onDone={() => setCorrecting(false)} />}
+        {!correcting && asking === null && (
           <div className="flex flex-wrap justify-end gap-2">
             {can('trips:edit') && canEditTrip(trip.status) && (
               <Button className="mr-auto" onClick={onEdit}>
                 {t('edit')}
               </Button>
+            )}
+            {canCorrect && isFinished(trip.status) && (
+              <Button onClick={() => setCorrecting(true)}>{t('correct.open')}</Button>
             )}
             {[...steps].reverse().map((to) => (
               <Button
@@ -114,7 +134,8 @@ export function TripDetails({ opened: { trip, input, events }, onEdit }: TripDet
               </Button>
             ))}
           </div>
-        ) : (
+        )}
+        {asking !== null && (
           <StepQuestion
             to={asking}
             error={step.error}

@@ -1,6 +1,6 @@
 import type { Deadline, Overview } from '@armoosa/contracts';
 import type { Transaction } from '@armoosa/database';
-import { can } from '@armoosa/domain';
+import { can, isCancelled, toLocal, type TripStatus } from '@armoosa/domain';
 import { Controller, Get } from '@nestjs/common';
 import { CurrentMember, RequiresOffice, type Member } from '../auth/access.js';
 
@@ -8,6 +8,24 @@ const DEADLINE_DAYS = 30;
 const DEADLINE_COUNT = 20;
 
 const VEHICLE_DATES = ['insuranceExpiresOn', 'registrationExpiresOn', 'inspectionDueOn'] as const;
+
+async function tripsToday(tx: Transaction, companyId: string): Promise<Overview['today']> {
+  const { timezone } = await tx.companySettings.findUniqueOrThrow({ where: { companyId } });
+  const groups = await tx.trip.groupBy({
+    by: ['status'],
+    where: { companyId, serviceDate: new Date(toLocal(new Date(), timezone).day) },
+    _count: true,
+  });
+  const count = (isCounted: (status: TripStatus) => boolean) =>
+    groups.reduce((sum, { status, _count }) => (isCounted(status) ? sum + _count : sum), 0);
+  return {
+    trips: count((status) => !isCancelled(status)),
+    unassigned: count((status) => status === 'SCHEDULED'),
+    willCalls: count((status) => status === 'WILL_CALL'),
+    inProgress: count((status) => ['EN_ROUTE', 'ARRIVED', 'ON_BOARD'].includes(status)),
+    completed: count((status) => status === 'COMPLETED'),
+  };
+}
 
 async function vehicleDeadlines(tx: Transaction, companyId: string, until: Date) {
   const vehicles = await tx.vehicle.findMany({
@@ -68,6 +86,9 @@ export class OverviewController {
       const overview: Overview = { deadlines: [] };
       const deadlines: (Omit<Deadline, 'date'> & { date: Date | null })[] = [];
 
+      if (can(member, 'trips:view')) {
+        overview.today = await tripsToday(tx, companyId);
+      }
       if (can(member, 'members:view')) {
         overview.activeMembers = await tx.member.count({ where: active });
       }

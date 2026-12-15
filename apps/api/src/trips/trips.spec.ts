@@ -2,6 +2,7 @@ import {
   boardSchema,
   createdInvitationSchema,
   openedTripSchema,
+  overviewSchema,
   recordSchema,
   tripPageSchema,
   tripSchema,
@@ -362,6 +363,128 @@ describe('trips', () => {
       expect(codeOf(moved.body)).toBe('used_elsewhere');
       expect(codeOf((await owner.delete(url).expect(409)).body)).toBe('in_use');
     });
+  });
+
+  describe('correcting a finished trip', () => {
+    const correct = (tripId: string, body: object, by = owner) =>
+      by.post(path(`trips/${tripId}/correct`)).send({ reason: 'Wrong button', ...body });
+
+    it('changes how it ended and keeps the old status in the history', async () => {
+      const { id } = await createTrip();
+      await step(id, 'SCHEDULED', 'CANCELLED').expect(200);
+      await correct(id, { from: 'CANCELLED', to: 'COMPLETED', reason: ' ' }).expect(400);
+      await correct(id, { from: 'CANCELLED', to: 'NO_SHOW' }).expect(400);
+      await correct(id, { from: 'CANCELLED', to: 'COMPLETED' }).expect(200);
+      expect(codeOf((await correct(id, { from: 'CANCELLED', to: 'COMPLETED' })).body)).toBe(
+        'changed_meanwhile',
+      );
+
+      const opened = openedTripSchema.parse((await owner.get(path(`trips/${id}`))).body);
+      expect(opened).toMatchObject({ canCorrect: true, trip: { status: 'COMPLETED' } });
+      expect(opened.events.at(-1)).toMatchObject({
+        fromStatus: 'CANCELLED',
+        toStatus: 'COMPLETED',
+        note: 'Wrong button',
+      });
+      const event = await api.client.auditEvent.findFirstOrThrow({
+        where: { entityId: id, action: 'UPDATE' },
+      });
+      expect(event).toMatchObject({ reason: 'Wrong button', before: { status: 'CANCELLED' } });
+    });
+
+    it('is only for finished trips, for people with the right, and when the company allows it', async () => {
+      const { id } = await createTrip();
+      expect(codeOf((await correct(id, { from: 'SCHEDULED', to: 'COMPLETED' })).body)).toBe(
+        'step_not_allowed',
+      );
+      await step(id, 'SCHEDULED', 'CANCELLED').expect(200);
+      const body = { from: 'CANCELLED', to: 'COMPLETED' };
+      const dispatcher = await employee(['dispatch:edit', 'trips:edit']);
+      await correct(id, body, dispatcher).expect(403);
+      const seen = await dispatcher.get(path(`trips/${id}`)).expect(200);
+      expect(openedTripSchema.parse(seen.body).canCorrect).toBe(false);
+
+      await api.client.companySettings.update({
+        where: { companyId },
+        data: { allowFinishedTripCorrection: false },
+      });
+      await correct(id, body).expect(403);
+    });
+  });
+
+  describe('another driver or vehicle during the day', () => {
+    const change = (runId: string, body: object, by = owner) =>
+      by.put(path(`runs/${runId}/crew`)).send({ reason: 'Flat tire', ...body });
+
+    it('changes the run and writes it into its unfinished trips', async () => {
+      const [first, second] = [await createVehicle('1'), await createVehicle('2')];
+      const runId = await createRun('Morning', { vehicleId: first });
+      const done = await createTrip();
+      const open = await createTrip();
+      await assign(done.id, runId).expect(200);
+      await assign(open.id, runId).expect(200);
+      await step(done.id, 'ASSIGNED', 'CANCELLED').expect(200);
+
+      await change(runId, { vehicleId: second, reason: '' }).expect(400);
+      await change(runId, { vehicleId: second }).expect(204);
+      expect((await board()).runs[0]).toMatchObject({ vehicleId: second, vehicleName: '2 P2' });
+
+      const lastEvent = async (id: string) =>
+        openedTripSchema.parse((await owner.get(path(`trips/${id}`))).body).events.at(-1);
+      expect(await lastEvent(open.id)).toMatchObject({
+        fromStatus: 'ASSIGNED',
+        toStatus: 'ASSIGNED',
+        note: '–, 1 P1 → –, 2 P2. Flat tire',
+      });
+      expect((await lastEvent(done.id))?.toStatus).toBe('CANCELLED');
+      // Saving the same choice again changes nothing.
+      const count = () => api.client.tripEvent.count({ where: { tripId: open.id } });
+      const before = await count();
+      await change(runId, { vehicleId: second }).expect(204);
+      expect(await count()).toBe(before);
+    });
+
+    it('refuses a vehicle that is not active, a closed run and a stranger', async () => {
+      const broken = await createVehicle('1', { status: 'OUT_OF_SERVICE' });
+      const runId = await createRun('Morning');
+      const closed = await createRun('Old', { status: 'FINISHED' });
+      expect(codeOf((await change(runId, { vehicleId: broken }).expect(409)).body)).toBe(
+        'vehicle_not_active',
+      );
+      expect((await board()).runs[0]?.vehicleId).toBeNull();
+      const vehicleId = await createVehicle('2');
+      expect(codeOf((await change(closed, { vehicleId }).expect(409)).body)).toBe('run_closed');
+      await change(runId, { vehicleId }, await employee(['dispatch:view'])).expect(403);
+      const other = await api.createCompany(`crew-${companyNumber}`);
+      const stranger = await api.join(other.token);
+      await stranger
+        .put(path(`runs/${runId}/crew`, other.companyId))
+        .send({ reason: 'x' })
+        .expect(404);
+    });
+  });
+
+  it('counts the trips of today in the overview', async () => {
+    await api.client.companySettings.update({
+      where: { companyId },
+      data: { timezone: 'America/Los_Angeles' },
+    });
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format();
+    await createTrip({ serviceDate: today });
+    await createTrip({ serviceDate: today, willCall: true });
+    const cancelled = await createTrip({ serviceDate: today });
+    await step(cancelled.id, 'SCHEDULED', 'CANCELLED').expect(200);
+    await createTrip();
+    const overview = async (by: Browser) =>
+      overviewSchema.parse((await by.get(path('overview')).expect(200)).body).today;
+    expect(await overview(owner)).toEqual({
+      trips: 2,
+      unassigned: 1,
+      willCalls: 1,
+      inProgress: 0,
+      completed: 0,
+    });
+    expect(await overview(await employee(['vehicles:view']))).toBeUndefined();
   });
 
   it('filters trips by day, status and name', async () => {

@@ -5,6 +5,8 @@ export * from './health.js';
 export * from './overview.js';
 export * from './permissions.js';
 export * from './records/index.js';
+export { RETURN_TRIPS, type ReturnTrip } from './records/ride.js';
+export * from './schedules.js';
 export * from './settings.js';
 export * from './team.js';
 export * from './trips.js';

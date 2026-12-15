@@ -7,6 +7,8 @@ loadRootEnv();
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // The bottom left corner belongs to the account buttons.
+  devIndicators: { position: 'bottom-right' },
   headers: () =>
     Promise.resolve([
       {

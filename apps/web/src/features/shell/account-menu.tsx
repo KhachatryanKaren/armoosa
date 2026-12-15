@@ -1,6 +1,6 @@
 'use client';
 
-import { LogOut, Moon, Repeat, Sun } from 'lucide-react';
+import { ArrowLeftRight, LogOut, Moon, Sun } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { Button } from '@/components/button';
@@ -14,38 +14,44 @@ export function AccountMenu() {
   const { user } = useCompany();
   const severalCompanies = (useSession().data?.companies.length ?? 0) > 1;
   const nextTheme = theme === 'dark' ? 'light' : 'dark';
+  const ThemeIcon = theme === 'dark' ? Sun : Moon;
 
   return (
-    <div className="border-line border-t pt-4">
-      <p className="truncate font-medium">{`${user.firstName} ${user.lastName}`}</p>
-      <p className="text-muted truncate text-xs">{user.email}</p>
-      <div className="mt-2 -ml-2 flex">
-        <Button
-          variant="quiet"
-          className="px-2.5"
-          title={t(`theme.${nextTheme}`)}
-          aria-label={t(`theme.${nextTheme}`)}
-          onClick={() => setTheme(nextTheme)}
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-3 px-1">
+        <span
+          aria-hidden
+          className="bg-accent-soft text-accent grid size-9 shrink-0 place-items-center rounded-full font-semibold"
         >
-          {theme === 'dark' ? (
-            <Sun aria-hidden className="size-4" />
-          ) : (
-            <Moon aria-hidden className="size-4" />
-          )}
+          {`${user.firstName.charAt(0)}${user.lastName.charAt(0)}`.toUpperCase()}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate font-medium">{`${user.firstName} ${user.lastName}`}</p>
+          <p className="text-muted truncate text-xs">{user.email}</p>
+        </div>
+      </div>
+      <div className="flex gap-2">
+        <Button className="flex-1" onClick={() => void signOut()}>
+          <LogOut aria-hidden className="size-4" />
+          {t('signOut')}
         </Button>
         {severalCompanies && (
           <Link
             href="/"
             title={t('switch')}
             aria-label={t('switch')}
-            className="text-muted hover:bg-accent-soft hover:text-ink inline-flex min-h-9 items-center rounded-md px-2.5"
+            className="border-line bg-surface hover:bg-canvas grid size-9 shrink-0 place-items-center rounded-md border transition-colors"
           >
-            <Repeat aria-hidden className="size-4" />
+            <ArrowLeftRight aria-hidden className="size-4" />
           </Link>
         )}
-        <Button variant="quiet" className="px-2.5" onClick={() => void signOut()}>
-          <LogOut aria-hidden className="size-4" />
-          {t('signOut')}
+        <Button
+          iconOnly
+          title={t(`theme.${nextTheme}`)}
+          aria-label={t(`theme.${nextTheme}`)}
+          onClick={() => setTheme(nextTheme)}
+        >
+          <ThemeIcon aria-hidden className="size-4" />
         </Button>
       </div>
     </div>

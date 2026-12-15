@@ -33,7 +33,12 @@ type TableName = Extract<
   | 'incident'
   | 'expense'
   | 'run'
+  | 'unit'
+  | 'runSchedule'
+  | 'standingOrder'
 >;
+
+type Direction = 'asc' | 'desc';
 
 interface Storage {
   readonly table: TableName;
@@ -43,7 +48,8 @@ interface Storage {
   readonly label: readonly string[];
   /** Columns to search. `driver.lastName` searches in a connected record. */
   readonly search: readonly string[];
-  readonly orderBy: readonly Readonly<Record<string, 'asc' | 'desc'>>[];
+  /** `{ member: { lastName: 'asc' } }` orders by a connected record. */
+  readonly orderBy: readonly Readonly<Record<string, Direction | Record<string, Direction>>>[];
   /** Field to blame when a value that must be unique already exists. */
   readonly unique?: readonly string[];
   /** Opening a record or a list is written to the audit history. */
@@ -190,6 +196,30 @@ export const STORAGE: Readonly<Record<RecordKind, Storage>> = {
     label: ['name'],
     search: ['name', 'driver.firstName', 'driver.lastName', ...VEHICLE_SEARCH],
     orderBy: [{ serviceDate: 'desc' }, { startTime: 'asc' }],
+    unique: ['name'],
+  },
+  units: {
+    table: 'unit',
+    entityType: 'unit',
+    label: ['number'],
+    search: ['number', 'driver.firstName', 'driver.lastName', ...VEHICLE_SEARCH],
+    orderBy: [{ number: 'asc' }],
+    unique: ['number'],
+  },
+  standingOrders: {
+    table: 'standingOrder',
+    entityType: 'standing_order',
+    label: ['pickupTime', 'dropoffAddress'],
+    search: ['member.firstName', 'member.lastName', 'pickupAddress', 'dropoffAddress'],
+    orderBy: [{ member: { lastName: 'asc' } }, { pickupTime: 'asc' }],
+    logReads: true,
+  },
+  runSchedules: {
+    table: 'runSchedule',
+    entityType: 'run_schedule',
+    label: ['name'],
+    search: ['name', 'unit.number', 'driver.firstName', 'driver.lastName', ...VEHICLE_SEARCH],
+    orderBy: [{ name: 'asc' }],
     unique: ['name'],
   },
 };

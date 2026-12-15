@@ -3,12 +3,13 @@
 import { recordDefinition, type OpenedRecord, type RecordKind } from '@armoosa/contracts';
 import { useTranslations } from 'next-intl';
 import { useState, type ReactNode } from 'react';
-import { Controller, type Control, type UseFormRegister } from 'react-hook-form';
+import { Controller, useWatch, type Control, type UseFormRegister } from 'react-hook-form';
 import { z } from 'zod';
 import { Button } from '@/components/button';
 import { Notice } from '@/components/feedback';
 import { Checkbox, Field, fieldAria, Input, Select, Textarea } from '@/components/field';
 import { Question } from '@/components/question';
+import { Weekdays } from '@/components/weekdays';
 import { useCompany } from '@/features/auth/session';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { useZodForm } from '@/lib/use-zod-form';
@@ -21,6 +22,7 @@ import {
 } from './forms';
 import { useDeleteRecord, useSaveRecord } from './queries';
 import { ReferencePicker } from './reference-picker';
+import { useFilling } from './use-filling';
 import { useRecordText } from './use-record-text';
 
 interface RecordFormProps {
@@ -54,6 +56,7 @@ export function RecordForm({
   const fieldError = useFieldErrorText();
   const { can } = useCompany();
   const [asksToDelete, setAsksToDelete] = useState(false);
+  const [names, setNames] = useState<Readonly<Record<string, string>>>(opened?.names ?? {});
 
   const id = opened?.item.id ?? null;
   const { area, input: schema } = recordDefinition(kind);
@@ -65,6 +68,22 @@ export function RecordForm({
     defaultValues: toFormValues(kind, opened?.item),
     prepare: (values) => fromFormValues(kind, values),
   });
+  const filling = useFilling({
+    form,
+    onNames: (more) => setNames((known) => ({ ...known, ...more })),
+  });
+  const onPick = (name: string, value: string) => {
+    onDirtyChange(true);
+    if (name === 'unitId') {
+      void filling.fromUnit(value);
+    } else if (kind === 'standingOrders') {
+      if (name === 'memberId') {
+        void filling.fromMember(value);
+      } else if (name === 'pickupFacilityId' || name === 'dropoffFacilityId') {
+        void filling.fromFacility(name === 'pickupFacilityId' ? 'pickup' : 'dropoff', value);
+      }
+    }
+  };
   const save = useSaveRecord(kind, id);
   const remove = useDeleteRecord(kind, id);
   const errors = form.formState.errors as Partial<Record<string, { message?: string }>>;
@@ -143,8 +162,8 @@ export function RecordForm({
                   error={fieldError(errors[spec.name]?.message)}
                   register={form.register}
                   control={form.control}
-                  names={opened?.names ?? {}}
-                  onPick={() => onDirtyChange(true)}
+                  names={names}
+                  onPick={onPick}
                 />
               ))}
             </div>
@@ -165,7 +184,7 @@ interface RecordFieldProps {
   readonly register: UseFormRegister<FormValues>;
   readonly control: Control<FormValues, unknown, Record<string, unknown>>;
   readonly names: Readonly<Record<string, string>>;
-  readonly onPick: () => void;
+  readonly onPick: (name: string, value: string) => void;
 }
 
 function RecordField({ kind, spec, error, register, control, names, onPick }: RecordFieldProps) {
@@ -178,8 +197,32 @@ function RecordField({ kind, spec, error, register, control, names, onPick }: Re
   const hint = text.hint(name);
   const aria = fieldAria(id, error, hint);
 
+  // An authorization can be used only for its own member.
+  const memberId = useWatch({ control, name: 'memberId' });
+  const ofMember = name === 'authorizationId' && typeof memberId === 'string' && memberId !== '';
+
   if (type === 'check') {
     return <Checkbox label={label} className="self-end" {...register(name)} />;
+  }
+  if (type === 'weekdays') {
+    return (
+      <Controller
+        name={name}
+        control={control}
+        render={({ field }) => (
+          <Weekdays
+            id={id}
+            label={label}
+            value={Array.isArray(field.value) ? field.value : []}
+            error={error}
+            onChange={(days) => {
+              field.onChange(days);
+              onPick(name, '');
+            }}
+          />
+        )}
+      />
+    );
   }
 
   let input: ReactNode;
@@ -216,9 +259,10 @@ function RecordField({ kind, spec, error, register, control, names, onPick }: Re
               value={String(field.value)}
               savedName={names[String(field.value)] ?? ''}
               required={required}
+              {...(ofMember && { memberId })}
               onChange={(value) => {
                 field.onChange(value);
-                onPick();
+                onPick(name, value);
               }}
             />
           )}

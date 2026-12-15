@@ -3,8 +3,10 @@ import { viewPermission, type Section } from '@/features/records/sections';
 
 const record = (name: Section) => ({ name, permission: viewPermission(name) });
 
+export type PageName = Section | 'dashboard' | 'dispatch' | 'trips' | 'team' | 'settings' | 'audit';
+
 interface NavigationItem {
-  readonly name: Section | 'dashboard' | 'dispatch' | 'trips' | 'team' | 'settings' | 'audit';
+  readonly name: PageName;
   /** Missing when everybody in the office may open the page. */
   readonly permission?: Permission;
 }
@@ -23,6 +25,7 @@ export const NAVIGATION: readonly NavigationGroup[] = [
       { name: 'dispatch', permission: 'dispatch:view' },
       { name: 'trips', permission: 'trips:view' },
       record('runs'),
+      record('scheduling'),
       record('members'),
       record('facilities'),
     ],

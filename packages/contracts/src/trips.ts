@@ -1,60 +1,26 @@
-import { TRIP_STATUSES } from '@armoosa/domain';
+import { FINISHED_STATUSES, TRIP_STATUSES } from '@armoosa/domain';
 import { z } from 'zod';
 import { idSchema, optionalTextSchema as optionalText, textSchema as text } from './common.js';
-import {
-  date,
-  optionalReference,
-  optionalWholeNumber,
-  reference,
-  wholeNumber,
-} from './records/fields.js';
+import { date, optionalReference, optionalTime } from './records/fields.js';
+import { checkAppointment, checkReturn, RETURN_TRIPS, rideFields } from './records/ride.js';
 
 export const tripStatusSchema = z.enum(TRIP_STATUSES);
 
-/** Clock time in the company's timezone. */
-export const clockTimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
-const optionalTime = z
-  .union([z.literal(''), clockTimeSchema])
-  .nullish()
-  .transform((value) => value || null);
-
 const tripFields = z.object({
-  memberId: reference,
+  ...rideFields,
   serviceDate: date,
   /** The clinic calls when the passenger is ready, so there is no pickup time yet. */
   willCall: z.boolean(),
   pickupTime: optionalTime,
-  /** Empty: the company setting. */
-  windowMinutes: optionalWholeNumber(0, 240),
-  appointmentTime: optionalTime,
-  pickupFacilityId: optionalReference,
-  pickupLabel: optionalText(60),
-  pickupAddress: text(300),
-  dropoffFacilityId: optionalReference,
-  dropoffLabel: optionalText(60),
-  dropoffAddress: text(300),
-  levelOfServiceId: reference,
-  payerId: optionalReference,
-  authorizationId: optionalReference,
-  escorts: wholeNumber(0, 10),
-  careAttendants: wholeNumber(0, 10),
-  notes: optionalText(2000),
 });
 
 type TripTimes = Pick<z.infer<typeof tripFields>, 'willCall' | 'pickupTime' | 'appointmentTime'>;
 
 function checkTimes(trip: TripTimes, context: z.RefinementCtx): void {
-  const { willCall, pickupTime, appointmentTime } = trip;
-  if (!willCall && pickupTime === null) {
+  if (!trip.willCall && trip.pickupTime === null) {
     context.addIssue({ code: 'custom', path: ['pickupTime'], message: 'invalid_type' });
   }
-  if (pickupTime !== null && appointmentTime !== null && appointmentTime <= pickupTime) {
-    context.addIssue({
-      code: 'custom',
-      path: ['appointmentTime'],
-      message: 'appointment_before_pickup',
-    });
-  }
+  checkAppointment(trip, context);
 }
 
 export const tripInputSchema = tripFields.superRefine(checkTimes);
@@ -63,25 +29,12 @@ export type TripInput = z.infer<typeof tripInputSchema>;
 export const newTripSchema = tripFields
   .extend({
     /** Also creates the way back, with the two addresses exchanged. */
-    returnTrip: z.enum(['NONE', 'WILL_CALL', 'TIMED']),
+    returnTrip: z.enum(RETURN_TRIPS),
     returnTime: optionalTime,
   })
   .superRefine((trip, context) => {
     checkTimes(trip, context);
-    if (trip.returnTrip !== 'TIMED') {
-      return;
-    }
-    if (trip.returnTime === null) {
-      context.addIssue({ code: 'custom', path: ['returnTime'], message: 'invalid_type' });
-    } else if (trip.pickupTime !== null && trip.returnTime <= trip.pickupTime) {
-      context.addIssue({ code: 'custom', path: ['returnTime'], message: 'return_before_pickup' });
-    } else if (trip.appointmentTime !== null && trip.returnTime <= trip.appointmentTime) {
-      context.addIssue({
-        code: 'custom',
-        path: ['returnTime'],
-        message: 'return_before_appointment',
-      });
-    }
+    checkReturn(trip, context);
   });
 export type NewTripInput = z.infer<typeof newTripSchema>;
 
@@ -109,6 +62,8 @@ export const tripSchema = z.object({
   payerName: z.string().nullable(),
   runId: idSchema.nullable(),
   runName: z.string().nullable(),
+  /** The repeating plan that created this trip. */
+  standingOrderId: idSchema.nullable(),
 });
 export type Trip = z.infer<typeof tripSchema>;
 
@@ -146,6 +101,8 @@ export const openedTripSchema = z.object({
     notes: z.string().nullable(),
   }),
   names: z.record(z.string(), z.string()),
+  /** The person has the right, and the company allows it. */
+  canCorrect: z.boolean(),
   events: z.array(tripEventSchema),
 });
 export type OpenedTrip = z.infer<typeof openedTripSchema>;
@@ -186,6 +143,29 @@ export const tripStepSchema = z
   });
 export type TripStep = z.infer<typeof tripStepSchema>;
 
+/** Changes how a finished trip ended. The old status stays in the history. */
+export const correctTripSchema = z
+  .object({
+    from: tripStatusSchema,
+    to: z.enum(FINISHED_STATUSES),
+    noShowReasonId: optionalReference,
+    reason: text(300),
+  })
+  .superRefine(({ to, noShowReasonId }, context) => {
+    if (to === 'NO_SHOW' && noShowReasonId === null) {
+      context.addIssue({ code: 'custom', path: ['noShowReasonId'], message: 'invalid_type' });
+    }
+  });
+export type CorrectTripInput = z.infer<typeof correctTripSchema>;
+
+/** Another driver or vehicle for the rest of the day. */
+export const changeRunSchema = z.object({
+  driverId: optionalReference,
+  vehicleId: optionalReference,
+  reason: text(300),
+});
+export type ChangeRunInput = z.infer<typeof changeRunSchema>;
+
 /** `null` takes the trip off its run. */
 export const assignTripSchema = z.object({ runId: idSchema.nullable() });
 
@@ -197,8 +177,11 @@ export const boardRunSchema = z.object({
   status: z.string(),
   startTime: z.string(),
   endTime: z.string(),
+  unitNumber: z.string().nullable(),
+  driverId: idSchema.nullable(),
   driverName: z.string().nullable(),
   driverPhone: z.string().nullable(),
+  vehicleId: idSchema.nullable(),
   vehicleName: z.string().nullable(),
   warnings: z.array(z.string()),
   trips: z.array(tripSchema),

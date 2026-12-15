@@ -12,7 +12,7 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 |---|---|
 | 1. Foundation | Works. Two-step login, email and password reset are missing |
 | 2. Master data | Works. File uploads and nested member data are missing |
-| 3. Operations | Trips, runs and dispatch board are coded, tested and applied to the development database |
+| 3. Operations | Trips, runs, dispatch board, units and repeating plans work. Stops, corrections and the route map are missing |
 | 4. Driver app | Not started |
 | 5. Billing | Only payers, rates and authorizations |
 | 6. Claims | Not started |
@@ -79,12 +79,16 @@ The items marked done were tested with an in-memory database. They start working
 - [~] Ride length is assumed to be 60 minutes when there is no appointment (needs a maps provider)
 - [~] Updates from other dispatchers come every 15 seconds. Instant updates are missing
 - [ ] Extra stops on the way
-- [ ] Correcting finished trips, recording an outside trip
-- [ ] Moving trips by dragging
-- [ ] Units
-- [ ] Standing orders (repeating trips)
-- [ ] Run schedules (repeating runs)
-- [ ] Vehicle or driver change during the day, problem report
+- [~] Correcting how a finished trip ended, with a reason. Missing: correcting its times and other details
+- [ ] Recording an outside trip
+- [x] Moving trips by dragging onto a run or back to "Not assigned"
+- [x] Units: usual driver, vehicle and garage. Choosing a unit fills them in a run
+- [x] Standing orders (repeating trips), also with the way back. "Create trips" never creates a day twice
+- [~] Run schedules (repeating runs). "Create runs" works by hand. Missing: automatic creation two weeks ahead (needs the worker), and updating created runs when the schedule changes
+- [x] Cancelling the created trips of a standing order together, for a period
+- [x] Vehicle or driver change during the day, with a reason
+- [ ] Saving which driver and vehicle did each finished trip (now only in the trip history)
+- [ ] Problem report during the day
 - [ ] Responsible dispatchers
 - [ ] Route map
 
@@ -113,7 +117,7 @@ The items marked done were tested with an in-memory database. They start working
 
 ## 7. Insight
 
-- [~] Overview: counters and documents. Trip counters and the movable widgets are missing
+- [~] Overview: counters, today's trips and documents. The movable widgets are missing
 - [ ] Reports with Excel export, adjustments
 - [ ] Analytics maps
 - [ ] Alerts and notifications

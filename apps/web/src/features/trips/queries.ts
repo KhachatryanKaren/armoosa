@@ -69,12 +69,22 @@ export function useTripStep(id: string) {
   });
 }
 
-export function useAssignTrip(id: string) {
+export function useCorrectTrip(id: string) {
   const { path } = useCompany();
   const refresh = useRefreshTrips();
   return useMutation({
-    mutationFn: (runId: string | null) =>
-      api.submit('PUT', path(`trips/${id}/run`), { runId }, tripSchema),
+    mutationFn: (input: Readonly<Record<string, string>>) =>
+      api.submit('POST', path(`trips/${id}/correct`), input, tripSchema),
+    onSettled: refresh,
+  });
+}
+
+export function useAssignTrip() {
+  const { path } = useCompany();
+  const refresh = useRefreshTrips();
+  return useMutation({
+    mutationFn: ({ tripId, runId }: { tripId: string; runId: string | null }) =>
+      api.submit('PUT', path(`trips/${tripId}/run`), { runId }, tripSchema),
     onSettled: refresh,
   });
 }

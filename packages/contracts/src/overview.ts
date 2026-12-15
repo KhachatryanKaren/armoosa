@@ -13,6 +13,16 @@ export type Deadline = z.infer<typeof deadlineSchema>;
 
 /** Parts that the person may not see are missing. */
 export const overviewSchema = z.object({
+  /** Trips of today in the timezone of the company. Cancelled trips are not counted. */
+  today: z
+    .object({
+      trips: z.int(),
+      unassigned: z.int(),
+      willCalls: z.int(),
+      inProgress: z.int(),
+      completed: z.int(),
+    })
+    .optional(),
   activeMembers: z.int().optional(),
   activeVehicles: z.int().optional(),
   activeDrivers: z.int().optional(),

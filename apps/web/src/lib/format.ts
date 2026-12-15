@@ -1,4 +1,4 @@
-import { toLocal } from '@armoosa/domain';
+import { toLocal, WEEKDAYS, type Weekday } from '@armoosa/domain';
 import { useLocale } from 'next-intl';
 import { useMemo } from 'react';
 import { useCompany } from '@/features/auth/session';
@@ -31,6 +31,7 @@ export function useFormat() {
     });
     const time = new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone: timezone });
     const plainTime = new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone: 'UTC' });
+    const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
     const amount = new Intl.NumberFormat(locale, { style: 'currency', currency });
     const number = new Intl.NumberFormat(locale);
     return {
@@ -40,6 +41,9 @@ export function useFormat() {
       time: (value: string) => time.format(new Date(value)),
       /** A saved clock time, for example `14:00`. */
       clockTime: (value: string) => plainTime.format(new Date(`1970-01-01T${value}Z`)),
+      /** Short name of a weekday. The first day of 2024 was a Monday. */
+      weekday: (value: Weekday) =>
+        weekday.format(new Date(Date.UTC(2024, 0, 1 + WEEKDAYS.indexOf(value)))),
       /** The time now, as a time field needs it. */
       clock: () => toLocal(new Date(), timezone).time,
       money: (value: string) => amount.format(Number(value)),

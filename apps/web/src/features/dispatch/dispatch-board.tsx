@@ -3,11 +3,18 @@
 import { boardSchema, type Board, type BoardRun, type Trip } from '@armoosa/contracts';
 import { isFinished, isLate, nextSteps, type TripStatus } from '@armoosa/domain';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Plus, TriangleAlert } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  ChevronLeft,
+  ChevronRight,
+  GripVertical,
+  Plus,
+  TriangleAlert,
+} from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { Button } from '@/components/button';
 import { Badge, EmptyState, Notice, Skeleton } from '@/components/feedback';
@@ -20,6 +27,8 @@ import { placeOf, TripStatusBadge } from '@/features/trips/trip-status';
 import { api } from '@/lib/api-client';
 import { addDays, useFormat } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
+import { ChangeRun } from './change-run';
+import { DropPanel, TripDragArea, useTripDrag } from './trip-drag';
 
 /** Until live updates exist, the board asks for news by itself. */
 const REFRESH_MS = 15_000;
@@ -64,7 +73,7 @@ export function DispatchBoard() {
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <Button
-            className="px-2.5"
+            iconOnly
             aria-label={t('previousDay')}
             onClick={() => router.push(address({ date: addDays(day, -1) }))}
           >
@@ -83,7 +92,7 @@ export function DispatchBoard() {
             />
           </div>
           <Button
-            className="px-2.5"
+            iconOnly
             aria-label={t('nextDay')}
             onClick={() => router.push(address({ date: addDays(day, 1) }))}
           >
@@ -107,9 +116,14 @@ export function DispatchBoard() {
       {board.isError && <Notice tone="danger">{errorText(board.error)}</Notice>}
       {board.isPending && <Skeleton />}
       {board.data !== undefined && (
-        <>
+        <TripDragArea>
           <div className="grid items-start gap-5 xl:grid-cols-2">
-            <Queue title={t('unassigned')} empty={t('noUnassigned')} trips={board.data.unassigned}>
+            <Queue
+              title={t('unassigned')}
+              takesTrips={can('dispatch:edit')}
+              empty={t('noUnassigned')}
+              trips={board.data.unassigned}
+            >
               {(trip) => (
                 <TripRow key={trip.id} trip={trip} board={board.data} href={hrefOf(trip.id)} />
               )}
@@ -141,7 +155,7 @@ export function DispatchBoard() {
               </div>
             )}
           </section>
-        </>
+        </TripDragArea>
       )}
       {opened !== null && (
         <TripSheet
@@ -159,12 +173,14 @@ interface QueueProps {
   readonly title: string;
   readonly empty: string;
   readonly trips: readonly Trip[];
+  /** Whether a trip dropped here is taken off its run. */
+  readonly takesTrips?: boolean;
   readonly children: (trip: Trip) => ReactNode;
 }
 
-function Queue({ title, empty, trips, children }: QueueProps) {
+function Queue({ title, empty, trips, takesTrips = false, children }: QueueProps) {
   return (
-    <Panel>
+    <DropPanel runId={null} enabled={takesTrips}>
       <h2 className="border-line flex items-center justify-between border-b px-4 py-3 font-semibold">
         {title}
         <span className="text-muted tabular-nums">{trips.length}</span>
@@ -174,7 +190,7 @@ function Queue({ title, empty, trips, children }: QueueProps) {
       ) : (
         <ul className="divide-line divide-y">{trips.map(children)}</ul>
       )}
-    </Panel>
+    </DropPanel>
   );
 }
 
@@ -188,10 +204,12 @@ function RunCard({ run, board, hrefOf }: RunCardProps) {
   const t = useTranslations('dispatch');
   const format = useFormat();
   const { company, can } = useCompany();
+  const [changing, setChanging] = useState(false);
   const onBoard = run.trips.filter(({ status }) => status === 'ON_BOARD').length;
+  const isOpen = run.status === 'PLANNED' || run.status === 'ACTIVE';
 
   return (
-    <Panel>
+    <DropPanel runId={run.id} enabled={can('dispatch:edit') && isOpen}>
       <header className="border-line flex flex-col gap-1.5 border-b px-4 py-3">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4">
           <h3 className="font-semibold">
@@ -210,8 +228,10 @@ function RunCard({ run, board, hrefOf }: RunCardProps) {
             })}
           </span>
         </div>
+        {changing && <ChangeRun run={run} onClose={() => setChanging(false)} />}
         <p className="text-muted">
           {[
+            ...(run.unitNumber === null ? [] : [t('unit', { number: run.unitNumber })]),
             run.driverName ?? t('noDriver'),
             run.vehicleName ?? t('noVehicle'),
             t('trips', { count: run.trips.length }),
@@ -230,6 +250,12 @@ function RunCard({ run, board, hrefOf }: RunCardProps) {
             ))}
           </ul>
         )}
+        {can('dispatch:edit') && isOpen && (
+          <Button className="mt-1 self-start" onClick={() => setChanging(true)}>
+            <ArrowLeftRight aria-hidden className="size-4" />
+            {t('change.open')}
+          </Button>
+        )}
       </header>
       {run.trips.length === 0 ? (
         <p className="text-muted px-4 py-5">{t('noTrips')}</p>
@@ -240,7 +266,7 @@ function RunCard({ run, board, hrefOf }: RunCardProps) {
           ))}
         </ul>
       )}
-    </Panel>
+    </DropPanel>
   );
 }
 
@@ -257,7 +283,7 @@ function TripRow({ trip, board, href }: TripRowProps) {
   const errorText = useErrorText();
   const format = useFormat();
   const { can } = useCompany();
-  const assign = useAssignTrip(trip.id);
+  const assign = useAssignTrip();
   const step = useTripStep(trip.id);
 
   const mayDispatch = can('dispatch:edit');
@@ -270,11 +296,15 @@ function TripRow({ trip, board, href }: TripRowProps) {
   );
   const openRuns = board.runs.filter(({ status }) => status === 'PLANNED' || status === 'ACTIVE');
   const canMove = trip.status === 'SCHEDULED' || trip.status === 'ASSIGNED';
+  const drag = useTripDrag(trip, mayDispatch && canMove);
   const canStep =
     next !== undefined && next !== 'CANCELLED' && next !== 'SCHEDULED' && !isFinished(trip.status);
 
   return (
-    <li className="hover:bg-canvas/60 relative flex flex-col gap-2 px-4 py-3">
+    <li {...drag} className="hover:bg-canvas/60 relative flex flex-col gap-2 px-4 py-3">
+      {drag.draggable && (
+        <GripVertical aria-hidden className="text-muted absolute top-3.5 left-0.5 size-3.5" />
+      )}
       <div className="flex flex-wrap items-start gap-x-4 gap-y-1">
         <span className="w-20 shrink-0 font-semibold tabular-nums">
           {trip.pickupAt === null ? '–' : format.time(trip.pickupAt)}
@@ -284,6 +314,8 @@ function TripRow({ trip, board, href }: TripRowProps) {
             href={href}
             scroll={false}
             prefetch={false}
+            // The row is dragged, not the address of the link.
+            draggable={false}
             className="font-medium after:absolute after:inset-0"
           >
             {trip.memberName}
@@ -309,7 +341,10 @@ function TripRow({ trip, board, href }: TripRowProps) {
               value={trip.runId ?? ''}
               disabled={assign.isPending}
               onChange={(event) =>
-                assign.mutate(event.target.value === '' ? null : event.target.value)
+                assign.mutate({
+                  tripId: trip.id,
+                  runId: event.target.value === '' ? null : event.target.value,
+                })
               }
             >
               <option value="">{trip.runId === null ? t('chooseRun') : t('takeOff')}</option>

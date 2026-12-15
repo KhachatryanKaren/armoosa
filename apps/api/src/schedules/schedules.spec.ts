@@ -1,0 +1,327 @@
+import {
+  auditPageSchema,
+  boardSchema,
+  createdInvitationSchema,
+  createdPlannedSchema,
+  openedTripSchema,
+  recordPageSchema,
+  recordSchema,
+  tripPageSchema,
+  type RecordKind,
+  type Trip,
+} from '@armoosa/contracts';
+import { scheduledDays, WEEKDAYS, type Permission } from '@armoosa/domain';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { startTestApi, type Browser, type TestApi } from '../testing.js';
+
+const DAY_MS = 86_400_000;
+/** Companies in the tests work in this timezone. */
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format();
+const inDays = (days: number) =>
+  new Date(Date.parse(today) + days * DAY_MS).toISOString().slice(0, 10);
+
+describe('repeating plans', () => {
+  let api: TestApi;
+  let owner: Browser;
+  let companyId: string;
+  let companyNumber = 0;
+  let memberId: string;
+  let levelOfServiceId: string;
+
+  const path = (rest: string, company = companyId) => `/api/v1/companies/${company}/${rest}`;
+
+  async function add(kind: RecordKind, fields: object): Promise<string> {
+    const response = await owner.post(path(`records/${kind}`)).send(fields);
+    expect(response.status, `${kind}: ${JSON.stringify(response.body)}`).toBe(201);
+    return recordSchema.parse(response.body).id;
+  }
+
+  const order = (change: object = {}) => ({
+    memberId,
+    weekdays: [...WEEKDAYS],
+    validFrom: inDays(1),
+    pickupTime: '09:00',
+    appointmentTime: '10:00',
+    returnTrip: 'WILL_CALL',
+    pickupLabel: 'Home',
+    pickupAddress: '1 Main St, Glendale',
+    dropoffLabel: 'Clinic',
+    dropoffAddress: '2 Oak Ave, Burbank',
+    levelOfServiceId,
+    escorts: 0,
+    careAttendants: 0,
+    notes: 'Gate code 1234',
+    status: 'ACTIVE',
+    ...change,
+  });
+  const schedule = (name: string, change: object = {}) => ({
+    name,
+    weekdays: [...WEEKDAYS],
+    startTime: '06:00',
+    endTime: '14:00',
+    validFrom: inDays(1),
+    attendants: 0,
+    status: 'ACTIVE',
+    ...change,
+  });
+
+  const create = async (what: 'trips' | 'runs', until: string) =>
+    createdPlannedSchema.parse(
+      (
+        await owner
+          .post(path(`schedules/${what}`))
+          .send({ until })
+          .expect(200)
+      ).body,
+    );
+  const trips = async (): Promise<Trip[]> =>
+    tripPageSchema.parse((await owner.get(path('trips')).expect(200)).body).items;
+  const runs = async () =>
+    recordPageSchema.parse((await owner.get(path('records/runs')).expect(200)).body).items;
+
+  async function employee(permissions: Permission[]): Promise<Browser> {
+    const response = await owner.post(path('team/invitations')).send({
+      email: `${crypto.randomUUID()}@example.com`,
+      firstName: 'New',
+      lastName: 'Person',
+      role: 'EMPLOYEE',
+      permissions,
+    });
+    return api.join(createdInvitationSchema.parse(response.body).token);
+  }
+
+  beforeAll(async () => {
+    api = await startTestApi();
+  });
+
+  afterAll(async () => {
+    await api.close();
+  });
+
+  beforeEach(async () => {
+    companyNumber += 1;
+    const company = await api.createCompany(`plans-${companyNumber}`);
+    companyId = company.companyId;
+    await api.client.companySettings.update({
+      where: { companyId },
+      data: { timezone: 'America/Los_Angeles' },
+    });
+    owner = await api.join(company.token);
+    levelOfServiceId = await add('levelsOfService', {
+      name: 'Ambulatory',
+      positionType: 'AMBULATORY',
+      capacityUnits: 1,
+      requiresLift: false,
+      requiresAttendant: false,
+      sortOrder: 0,
+      status: 'ACTIVE',
+    });
+    memberId = await add('members', {
+      firstName: 'Mary',
+      lastName: 'Stone',
+      sex: 'FEMALE',
+      requiresAttendant: false,
+      escorts: 0,
+      careAttendants: 0,
+      status: 'ACTIVE',
+    });
+  });
+
+  describe('standing orders', () => {
+    it('creates a trip with its way back on every chosen day', async () => {
+      const weekdays = ['MON', 'WED', 'FRI'];
+      const orderId = await add('standingOrders', order({ weekdays }));
+      const days = scheduledDays(
+        { weekdays, validFrom: inDays(1), validTo: null },
+        today,
+        inDays(14),
+      );
+      expect(await create('trips', inDays(14))).toEqual({ created: days.length * 2, skipped: [] });
+
+      const all = await trips();
+      expect(new Set(all.map(({ serviceDate }) => serviceDate))).toEqual(new Set(days));
+      expect(all.map(({ number }) => number).sort((a, b) => a - b)).toEqual(
+        Array.from({ length: days.length * 2 }, (_, index) => index + 1),
+      );
+      expect(all.every(({ standingOrderId }) => standingOrderId === orderId)).toBe(true);
+      const [there, back] = all;
+      expect(there).toMatchObject({ status: 'SCHEDULED', dropoffLabel: 'Clinic' });
+      expect(back).toMatchObject({ status: 'WILL_CALL', pickupAt: null, pickupLabel: 'Clinic' });
+
+      // The notes are encrypted again for the trip, so they can be read there.
+      const opened = await owner.get(path(`trips/${there?.id}`)).expect(200);
+      expect(opened.body).toHaveProperty(['input', 'notes'], 'Gate code 1234');
+      expect(opened.body).toHaveProperty(['input', 'pickupTime'], '09:00');
+      const rows = await api.client.standingOrder.findMany({ where: { companyId } });
+      expect(rows[0]?.notes).toMatch(/^v1\./);
+    });
+
+    it('never creates a day twice, also after a trip was moved or cancelled', async () => {
+      await add('standingOrders', order({ returnTrip: 'NONE' }));
+      expect((await create('trips', inDays(2))).created).toBe(2);
+      const [first] = await trips();
+      await owner
+        .post(path(`trips/${first?.id}/step`))
+        .send({ from: 'SCHEDULED', to: 'CANCELLED' })
+        .expect(200);
+      expect((await create('trips', inDays(2))).created).toBe(0);
+      expect((await create('trips', inDays(3))).created).toBe(1);
+    });
+
+    it('cancels the planned trips of a period together', async () => {
+      const orderId = await add('standingOrders', order());
+      await add('standingOrders', order({ pickupTime: '08:00', returnTrip: 'NONE' }));
+      await create('trips', inDays(4));
+      const cancel = (body: object, by = owner) =>
+        by.post(path(`schedules/orders/${orderId}/cancel`)).send(body);
+
+      await cancel({ from: inDays(3), until: inDays(2) }).expect(400);
+      await cancel({ from: today }, await employee(['schedules:view'])).expect(403);
+      const body = { from: inDays(2), until: inDays(3), note: 'In hospital' };
+      expect((await cancel(body).expect(200)).body).toEqual({ cancelled: 4 });
+      expect((await cancel(body).expect(200)).body).toEqual({ cancelled: 0 });
+
+      const cancelled = (await trips()).filter(({ status }) => status === 'CANCELLED');
+      expect(cancelled).toHaveLength(4);
+      expect(cancelled.every((trip) => trip.standingOrderId === orderId)).toBe(true);
+      const opened = await owner.get(path(`trips/${cancelled[0]?.id}`)).expect(200);
+      expect(openedTripSchema.parse(opened.body).events.at(-1)?.note).toBe('In hospital');
+      expect((await create('trips', inDays(4))).created).toBe(0);
+    });
+
+    it('creates every day once when several people ask at the same moment', async () => {
+      await add('standingOrders', order({ returnTrip: 'NONE' }));
+      const results = await Promise.all([1, 2, 3].map(() => create('trips', inDays(5))));
+      expect(results.reduce((sum, { created }) => sum + created, 0)).toBe(5);
+      expect(await trips()).toHaveLength(5);
+    });
+
+    it('leaves out inactive orders, inactive members and days outside the dates', async () => {
+      await add('standingOrders', order({ status: 'INACTIVE' }));
+      await add(
+        'standingOrders',
+        order({ validFrom: inDays(2), validTo: inDays(3), returnTrip: 'NONE' }),
+      );
+      const left = await add('members', {
+        firstName: 'Old',
+        lastName: 'Friend',
+        sex: 'MALE',
+        requiresAttendant: false,
+        escorts: 0,
+        careAttendants: 0,
+        status: 'INACTIVE',
+      });
+      await add('standingOrders', order({ memberId: left }));
+      expect(await create('trips', inDays(10))).toEqual({
+        created: 2,
+        skipped: [{ name: 'Old Friend', day: null, reason: 'member_not_active' }],
+      });
+    });
+
+    it('does not create a trip for a time that is already over', async () => {
+      await add(
+        'standingOrders',
+        order({ validFrom: today, validTo: today, pickupTime: '00:00', appointmentTime: '' }),
+      );
+      expect((await create('trips', today)).created).toBe(0);
+    });
+
+    it.each([
+      [{ weekdays: [] }, 'weekdays', 'no_weekday'],
+      [{ validTo: '2020-01-01' }, 'validTo', 'end_before_start'],
+      [{ returnTrip: 'TIMED' }, 'returnTime', 'invalid_type'],
+      [{ returnTrip: 'TIMED', returnTime: '09:30' }, 'returnTime', 'return_before_appointment'],
+      [{ appointmentTime: '08:00' }, 'appointmentTime', 'appointment_before_pickup'],
+    ])('refuses a wrong order: %o', async (change, field, code) => {
+      const response = await owner
+        .post(path('records/standingOrders'))
+        .send(order(change))
+        .expect(400);
+      expect(response.body).toHaveProperty(['error', 'fields', field], code);
+    });
+  });
+
+  describe('run schedules', () => {
+    it('creates runs with their unit and shows it on the board', async () => {
+      const unitId = await add('units', { number: '12', status: 'ACTIVE' });
+      await add('runSchedules', schedule('Morning', { unitId }));
+      expect(await create('runs', inDays(3))).toEqual({ created: 3, skipped: [] });
+      const board = await owner.get(path(`board?date=${inDays(1)}`)).expect(200);
+      expect(boardSchema.parse(board.body).runs).toMatchObject([
+        { name: 'Morning', unitNumber: '12', status: 'PLANNED' },
+      ]);
+    });
+
+    it('does not create a deleted run again', async () => {
+      await add('runSchedules', schedule('Morning'));
+      await create('runs', inDays(2));
+      const [run] = await runs();
+      await owner.delete(path(`records/runs/${run?.id}`)).expect(204);
+      expect((await create('runs', inDays(2))).created).toBe(0);
+      expect(await runs()).toHaveLength(1);
+    });
+
+    it('tells which days already have a run with this name', async () => {
+      await add('runs', {
+        name: 'Morning',
+        serviceDate: inDays(1),
+        startTime: '05:00',
+        endTime: '10:00',
+        attendants: 0,
+        status: 'PLANNED',
+      });
+      await add('runSchedules', schedule('Morning'));
+      expect(await create('runs', inDays(2))).toEqual({
+        created: 1,
+        skipped: [{ name: 'Morning', day: inDays(1), reason: 'name_taken' }],
+      });
+    });
+
+    it('keeps tonight for a night run', async () => {
+      await add(
+        'runSchedules',
+        schedule('Night', { validFrom: today, startTime: '22:00', endTime: '06:00' }),
+      );
+      expect((await create('runs', today)).created).toBe(1);
+    });
+  });
+
+  it.each([
+    [-1, 'past_date'],
+    [32, 'too_far_ahead'],
+  ])('refuses to plan until day %i', async (days, code) => {
+    for (const what of ['trips', 'runs']) {
+      const response = await owner
+        .post(path(`schedules/${what}`))
+        .send({ until: inDays(days) })
+        .expect(400);
+      expect(response.body).toHaveProperty(['error', 'fields', 'until'], code);
+    }
+  });
+
+  it('keeps companies apart, checks rights and writes the history', async () => {
+    await add('standingOrders', order({ returnTrip: 'NONE' }));
+    const body = { until: inDays(2) };
+    const viewer = await employee(['schedules:view']);
+    await viewer.get(path('records/standingOrders')).expect(200);
+    await viewer.post(path('schedules/trips')).send(body).expect(403);
+
+    const other = await api.createCompany(`plans-other-${companyNumber}`);
+    const stranger = await api.join(other.token);
+    await stranger.post(path('schedules/trips')).send(body).expect(404);
+    const own = await stranger
+      .post(path('schedules/trips', other.companyId))
+      .send(body)
+      .expect(200);
+    expect(own.body).toEqual({ created: 0, skipped: [] });
+
+    await create('trips', inDays(2));
+    const history = auditPageSchema.parse((await owner.get(path('audit')).expect(200)).body);
+    expect(history.items[0]).toMatchObject({
+      action: 'CREATE',
+      entityType: 'created_trips',
+      after: { count: 2, until: inDays(2) },
+    });
+    expect(JSON.stringify(history)).not.toContain('Gate code');
+  });
+});

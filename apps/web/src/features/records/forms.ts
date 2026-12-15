@@ -10,7 +10,8 @@ export type FieldType =
   | 'choice'
   | 'check'
   | 'reference'
-  | 'color';
+  | 'color'
+  | 'weekdays';
 
 export interface FieldSpec {
   readonly name: string;
@@ -45,6 +46,8 @@ const date = of('date');
 const choice = of('choice');
 const check = of('check');
 const reference = of('reference');
+const time = of('time');
+const weekdays = of('weekdays');
 const deadline = (...names: string[]): FieldSpec[] =>
   names.map((name) => ({ name, type: 'date', deadline: true }));
 const section = (title: string, ...fields: FieldSpec[][]): FormSection => ({
@@ -362,19 +365,82 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
     ],
   },
   runs: {
-    columns: ['name', 'serviceDate', 'startTime', 'endTime', 'driverId', 'vehicleId', 'status'],
+    columns: [
+      'name',
+      'unitId',
+      'serviceDate',
+      'startTime',
+      'endTime',
+      'driverId',
+      'vehicleId',
+      'status',
+    ],
     defaults: { status: 'PLANNED', attendants: '0', startTime: '06:00', endTime: '14:00' },
     sections: [
       section(
         'details',
         text('name'),
         date('serviceDate'),
-        of('time')('startTime', 'endTime'),
+        time('startTime', 'endTime'),
         choice('status'),
       ),
       section(
         'assignment',
-        reference('driverId', 'vehicleId'),
+        reference('unitId', 'driverId', 'vehicleId'),
+        number('attendants'),
+        area('notes'),
+      ),
+    ],
+  },
+  units: {
+    columns: ['number', 'driverId', 'vehicleId', 'garageId', 'status'],
+    defaults: ACTIVE,
+    sections: [
+      section('details', text('number'), choice('status')),
+      section('usual', reference('driverId', 'vehicleId', 'garageId'), area('notes')),
+    ],
+  },
+  standingOrders: {
+    columns: [
+      'memberId',
+      'weekdays',
+      'pickupTime',
+      'dropoffLabel',
+      'returnTrip',
+      'validTo',
+      'status',
+    ],
+    defaults: { ...ACTIVE, returnTrip: 'NONE', escorts: '0', careAttendants: '0' },
+    sections: [
+      section('who', reference('memberId'), choice('status')),
+      section('days', weekdays('weekdays'), date('validFrom'), deadline('validTo')),
+      section('when', time('pickupTime', 'appointmentTime'), number('windowMinutes')),
+      section('back', choice('returnTrip'), time('returnTime')),
+      section('pickup', reference('pickupFacilityId'), text('pickupLabel', 'pickupAddress')),
+      section('dropoff', reference('dropoffFacilityId'), text('dropoffLabel', 'dropoffAddress')),
+      section(
+        'coverage',
+        reference('levelOfServiceId', 'payerId', 'authorizationId'),
+        number('escorts', 'careAttendants'),
+        area('notes'),
+      ),
+    ],
+  },
+  runSchedules: {
+    columns: ['name', 'weekdays', 'startTime', 'endTime', 'unitId', 'driverId', 'status'],
+    defaults: { ...ACTIVE, attendants: '0', startTime: '06:00', endTime: '14:00' },
+    sections: [
+      section('details', text('name'), choice('status')),
+      section(
+        'days',
+        weekdays('weekdays'),
+        date('validFrom'),
+        deadline('validTo'),
+        time('startTime', 'endTime'),
+      ),
+      section(
+        'assignment',
+        reference('unitId', 'driverId', 'vehicleId'),
         number('attendants'),
         area('notes'),
       ),
@@ -400,7 +466,7 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
 export const fieldsOf = (kind: RecordKind): FieldSpec[] =>
   RECORD_FORMS[kind].sections.flatMap(({ fields }) => fields);
 
-export type FormValues = Record<string, string | boolean>;
+export type FormValues = Record<string, string | boolean | string[]>;
 
 /** Texts for the form. Missing values become empty fields. */
 export function toFormValues(
@@ -412,6 +478,8 @@ export function toFormValues(
     const value = item === undefined ? RECORD_FORMS[kind].defaults[name] : item[name];
     if (type === 'check') {
       values[name] = value === true;
+    } else if (type === 'weekdays') {
+      values[name] = Array.isArray(value) ? value.map(String) : [];
     } else {
       values[name] = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
     }
@@ -424,6 +492,9 @@ export function fromFormValues(kind: RecordKind, values: FormValues): Record<str
   return Object.fromEntries(
     fieldsOf(kind).map(({ name, type }): [string, unknown] => {
       const value = values[name];
+      if (Array.isArray(value)) {
+        return [name, value];
+      }
       if (typeof value !== 'string') {
         return [name, value === true];
       }

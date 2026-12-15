@@ -93,7 +93,7 @@ function useShownValue(): (value: unknown) => string {
   const t = useTranslations('records');
   const choices = useTranslations('choices');
   const roles = useTranslations('companies.roles');
-  return (value) => {
+  const show = (value: unknown): string => {
     if (value === null || value === undefined || value === '') {
       return '–';
     }
@@ -108,10 +108,11 @@ function useShownValue(): (value: unknown) => string {
       return value;
     }
     if (Array.isArray(value)) {
-      return value.length === 0 ? '–' : value.join(', ');
+      return value.length === 0 ? '–' : value.map(show).join(', ');
     }
     return JSON.stringify(value);
   };
+  return show;
 }
 
 function AuditRow({ event }: { event: AuditEvent }) {
@@ -163,6 +164,9 @@ function AuditRow({ event }: { event: AuditEvent }) {
                 ))}
               </tbody>
             </table>
+          )}
+          {event.reason !== null && (
+            <p className="mb-2 break-words">{t('reason', { reason: event.reason })}</p>
           )}
           <p className="text-muted text-xs break-all">
             {t('origin', { ip: event.ip ?? '–', browser: event.userAgent ?? '–' })}

@@ -1,4 +1,4 @@
-import type { OpenedTrip, Trip, TripInput } from '@armoosa/contracts';
+import type { OpenedTrip, ReturnTrip, Trip, TripInput } from '@armoosa/contracts';
 import type { Prisma } from '@armoosa/database';
 import {
   addMinutes,
@@ -20,6 +20,7 @@ export const TRIP_INCLUDE = {
 export type TripRow = Prisma.TripGetPayload<{ include: typeof TRIP_INCLUDE }>;
 
 export const RUN_INCLUDE = {
+  unit: true,
   driver: true,
   vehicle: true,
 } as const satisfies Prisma.RunInclude;
@@ -53,6 +54,26 @@ export function plannedTimes(
   return {
     pickupAt,
     pickupUntil: addMinutes(pickupAt, windowMinutes ?? rules.pickupWindowMinutes),
+  };
+}
+
+/** The way back: the two places exchanged, with its own time or as a will-call. */
+export function toReturnInput(
+  there: TripInput,
+  returnTrip: Exclude<ReturnTrip, 'NONE'>,
+  returnTime: string | null,
+): TripInput {
+  return {
+    ...there,
+    willCall: returnTrip === 'WILL_CALL',
+    pickupTime: returnTime,
+    appointmentTime: null,
+    pickupFacilityId: there.dropoffFacilityId,
+    pickupLabel: there.dropoffLabel,
+    pickupAddress: there.dropoffAddress,
+    dropoffFacilityId: there.pickupFacilityId,
+    dropoffLabel: there.pickupLabel,
+    dropoffAddress: there.pickupAddress,
   };
 }
 
@@ -122,6 +143,7 @@ export function toTrip(row: TripRow): Trip {
     payerName: row.payer?.name ?? null,
     runId: row.runId,
     runName: row.run?.name ?? null,
+    standingOrderId: row.standingOrderId,
   };
 }
 

@@ -1,13 +1,50 @@
 'use client';
 
+import {
+  Building2,
+  Bus,
+  CalendarClock,
+  FileCheck2,
+  History,
+  IdCard,
+  LayoutDashboard,
+  ListChecks,
+  Repeat,
+  Route,
+  Settings,
+  SquareKanban,
+  UserCog,
+  Users,
+  Wallet,
+  Wrench,
+  type LucideIcon,
+} from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { classes } from '@/components/classes';
 import { useCompany } from '@/features/auth/session';
-import { NAVIGATION } from './navigation';
+import { NAVIGATION, type PageName } from './navigation';
 
-/** The menu is drawn like a route: one line, and a stop for every page. */
+const ICONS: Readonly<Record<PageName, LucideIcon>> = {
+  dashboard: LayoutDashboard,
+  dispatch: SquareKanban,
+  trips: Route,
+  runs: CalendarClock,
+  scheduling: Repeat,
+  members: Users,
+  facilities: Building2,
+  drivers: IdCard,
+  vehicles: Bus,
+  costs: Wrench,
+  payers: Wallet,
+  authorizations: FileCheck2,
+  team: UserCog,
+  reference: ListChecks,
+  settings: Settings,
+  audit: History,
+};
+
 export function NavigationMenu({ onNavigate }: { onNavigate?: () => void }) {
   const t = useTranslations('navigation');
   const pathname = usePathname();
@@ -22,11 +59,12 @@ export function NavigationMenu({ onNavigate }: { onNavigate?: () => void }) {
     <nav aria-label={t('label')} className="flex flex-col gap-5">
       {groups.map(({ name, items }) => (
         <div key={name}>
-          <p className="text-muted mb-1.5 text-xs font-medium">{t(`groups.${name}`)}</p>
-          <ul className="before:bg-line relative before:absolute before:inset-y-4 before:left-1.5 before:w-0.5">
+          <p className="text-muted mb-1 px-3 text-xs font-medium">{t(`groups.${name}`)}</p>
+          <ul className="flex flex-col gap-0.5">
             {items.map(({ name: item }) => {
               const href = `/${company.slug}${item === 'dashboard' ? '' : `/${item}`}`;
               const active = pathname === href;
+              const Icon = ICONS[item];
               return (
                 <li key={item}>
                   <Link
@@ -34,18 +72,17 @@ export function NavigationMenu({ onNavigate }: { onNavigate?: () => void }) {
                     onClick={onNavigate}
                     aria-current={active ? 'page' : undefined}
                     className={classes(
-                      'group relative flex min-h-9 items-center gap-3 rounded-md pr-3',
-                      active ? 'font-semibold' : 'text-muted hover:text-ink',
+                      'flex min-h-9 items-center gap-3 rounded-lg px-3 font-medium transition-colors',
+                      active
+                        ? 'bg-accent text-accent-ink'
+                        : 'text-ink/80 hover:bg-accent-soft hover:text-ink',
                     )}
                   >
-                    <span
+                    <Icon
                       aria-hidden
-                      className={classes(
-                        'border-canvas z-10 size-3.5 shrink-0 rounded-full border-2 transition-colors',
-                        active ? 'bg-accent' : 'bg-line group-hover:bg-muted',
-                      )}
+                      className={classes('size-4.5 shrink-0', !active && 'text-muted')}
                     />
-                    {t(`items.${item}`)}
+                    <span className="truncate">{t(`items.${item}`)}</span>
                   </Link>
                 </li>
               );

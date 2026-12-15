@@ -1,6 +1,7 @@
 'use client';
 
 import type { RecordItem } from '@armoosa/contracts';
+import { WEEKDAYS } from '@armoosa/domain';
 import { useTranslations } from 'next-intl';
 import { Badge, type Tone } from '@/components/feedback';
 import { daysBetween, useFormat } from '@/lib/format';
@@ -42,6 +43,11 @@ export function RecordValue({ spec: { name, type, deadline }, item, names }: Rec
   }
   if (typeof value === 'number') {
     return <span className="tabular-nums">{format.number(value)}</span>;
+  }
+  if (type === 'weekdays' && Array.isArray(value)) {
+    return WEEKDAYS.filter((day) => value.includes(day))
+      .map(format.weekday)
+      .join(', ');
   }
   if (typeof value !== 'string') {
     return null;

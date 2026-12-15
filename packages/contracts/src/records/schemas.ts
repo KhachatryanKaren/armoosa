@@ -3,6 +3,7 @@ import { optionalTextSchema as optionalText, textSchema as text } from '../commo
 import {
   birthDate,
   choice,
+  clockTime,
   date,
   inOrder,
   money,
@@ -11,12 +12,15 @@ import {
   optionalMoney,
   optionalPhone,
   optionalReference,
+  optionalTime,
   optionalWholeNumber,
   pastDate,
   quantity,
   reference,
+  weekdays,
   wholeNumber,
 } from './fields.js';
+import { checkAppointment, checkReturn, RETURN_TRIPS, rideFields } from './ride.js';
 
 const NOTES = 2000;
 const activeStatus = choice(['ACTIVE', 'INACTIVE']);
@@ -343,20 +347,73 @@ export const incidentSchema = z.object({
   status: choice(['OPEN', 'RESOLVED']),
 });
 
-const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
-
 /** One working day of one driver and vehicle. An end before the start means the next day. */
 export const runSchema = z.object({
   name: text(60),
   serviceDate: date,
   startTime: clockTime,
   endTime: clockTime,
+  unitId: optionalReference,
   driverId: optionalReference,
   vehicleId: optionalReference,
   attendants: wholeNumber(0, 5),
   notes,
   status: choice(['PLANNED', 'ACTIVE', 'FINISHED', 'CANCELLED']),
 });
+
+/** Permanent number for dispatching, with the driver and vehicle that usually work under it. */
+export const unitSchema = z.object({
+  number: text(20),
+  driverId: optionalReference,
+  vehicleId: optionalReference,
+  garageId: optionalReference,
+  notes,
+  status: activeStatus,
+});
+
+const period = { validFrom: date, validTo: optionalDate };
+function checkPeriod(
+  { validFrom, validTo }: { validFrom: string; validTo: string | null },
+  context: z.RefinementCtx,
+): void {
+  if (!inOrder(validFrom, validTo)) {
+    context.addIssue({ code: 'custom', path: ['validTo'], message: 'end_before_start' });
+  }
+}
+
+/** Creates the same run on the chosen weekdays. */
+export const runScheduleSchema = z
+  .object({
+    name: text(60),
+    weekdays,
+    startTime: clockTime,
+    endTime: clockTime,
+    ...period,
+    unitId: optionalReference,
+    driverId: optionalReference,
+    vehicleId: optionalReference,
+    attendants: wholeNumber(0, 5),
+    notes,
+    status: activeStatus,
+  })
+  .superRefine(checkPeriod);
+
+/** Creates the same trip on the chosen weekdays, for example for dialysis. */
+export const standingOrderSchema = z
+  .object({
+    ...rideFields,
+    weekdays,
+    ...period,
+    pickupTime: clockTime,
+    returnTrip: choice(RETURN_TRIPS),
+    returnTime: optionalTime,
+    status: activeStatus,
+  })
+  .superRefine((order, context) => {
+    checkPeriod(order, context);
+    checkAppointment(order, context);
+    checkReturn(order, context);
+  });
 
 export const expenseSchema = z.object({
   spentOn: pastDate,

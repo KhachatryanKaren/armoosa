@@ -2,11 +2,10 @@
 
 import {
   newTripSchema,
-  openedRecordSchema,
+  RETURN_TRIPS,
   tripInputSchema,
   type NewTripInput,
   type OpenedTrip,
-  type RecordItem,
   type RecordKind,
   type TripInput,
 } from '@armoosa/contracts';
@@ -17,10 +16,9 @@ import { Button } from '@/components/button';
 import { Notice } from '@/components/feedback';
 import { Checkbox, Field, fieldAria, Input, Select, Textarea } from '@/components/field';
 import { Question } from '@/components/question';
-import { useCompany } from '@/features/auth/session';
 import { ReferencePicker } from '@/features/records/reference-picker';
+import { useFilling } from '@/features/records/use-filling';
 import { useRecordText } from '@/features/records/use-record-text';
-import { api } from '@/lib/api-client';
 import { useFormat } from '@/lib/format';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { useZodForm } from '@/lib/use-zod-form';
@@ -49,8 +47,6 @@ type TextField = (typeof TEXT_FIELDS)[number];
 
 type Values = Record<TextField | 'returnTrip' | 'returnTime', string> & { willCall: boolean };
 
-const RETURN_TRIPS = ['NONE', 'WILL_CALL', 'TIMED'] as const;
-
 function toValues(input: OpenedTrip['input'] | null, day: string): Values {
   const texts = Object.fromEntries(
     TEXT_FIELDS.map((name) => [name, String(input?.[name] ?? '')]),
@@ -64,25 +60,7 @@ function toValues(input: OpenedTrip['input'] | null, day: string): Values {
   };
 }
 
-/**
- * Neutral names for places. The real name of a facility can tell what illness a passenger has.
- * Everything that is not listed is a clinic.
- */
-const PLACE_OF_TYPE: Partial<Record<string, 'home' | 'hospital' | 'pharmacy'>> = {
-  RESIDENCE: 'home',
-  HOSPITAL: 'hospital',
-  PHARMACY: 'pharmacy',
-};
-
 const numberOf = (value: string) => (value.trim() === '' ? null : Number(value));
-
-const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
-
-/** One readable line from the address columns of a member or facility. */
-function addressOf({ street, unit, city, state, zip }: RecordItem): string {
-  const region = [state, zip].map(textOf).filter(Boolean).join(' ');
-  return [...[street, unit, city].map(textOf), region].filter(Boolean).join(', ');
-}
 
 interface TripFormProps {
   /** `null` for a new trip. */
@@ -111,11 +89,8 @@ export function TripForm({
   const errorText = useErrorText();
   const fieldError = useFieldErrorText();
   const format = useFormat();
-  const { path } = useCompany();
   const [names, setNames] = useState<Readonly<Record<string, string>>>(opened?.names ?? {});
   const [filled, setFilled] = useState(false);
-  /** What the chosen member filled in. It belongs to that member only. */
-  const [filledValues, setFilledValues] = useState<Partial<Record<TextField, string>>>({});
   const save = useSaveTrip(opened?.trip.id ?? null);
   const isNew = opened === null;
 
@@ -131,7 +106,7 @@ export function TripForm({
       careAttendants: numberOf(values.careAttendants),
     }),
   });
-  const { register, control, setValue, getValues } = form;
+  const { register, control } = form;
   const [memberId, willCall, returnTrip] = useWatch({
     control,
     name: ['memberId', 'willCall', 'returnTrip'],
@@ -140,57 +115,10 @@ export function TripForm({
   const problem = (name: string) => fieldError(errors[name]?.message);
   const hasFieldErrors = Object.keys(errors).length > 0;
 
-  const read = async (kind: RecordKind, id: string) => {
-    const record = await api.get(path(`records/${kind}/${id}`), openedRecordSchema);
-    setNames((known) => ({ ...known, ...record.names }));
-    return record.item;
-  };
-
-  /** Fills what is empty or came from the member before, so nothing typed by the person is lost. */
-  const fill = (values: Partial<Record<TextField, unknown>>) => {
-    const written = { ...filledValues };
-    for (const [name, value] of Object.entries(values) as [TextField, unknown][]) {
-      const current = getValues(name);
-      const nothing = name === 'escorts' || name === 'careAttendants' ? '0' : '';
-      if (current === '' || current === nothing || current === filledValues[name]) {
-        const next =
-          typeof value === 'string' || typeof value === 'number' ? String(value) : nothing;
-        written[name] = next;
-        setValue(name, next, { shouldDirty: true });
-      }
-    }
-    setFilledValues(written);
-  };
-
-  const onMember = async (id: string) => {
-    // An authorization belongs to one member.
-    setValue('authorizationId', '');
-    const member = await read('members', id);
-    if (getValues('memberId') !== id) {
-      // Another member was chosen while this one was loading.
-      return;
-    }
-    const home = addressOf(member);
-    fill({
-      pickupLabel: home === '' ? '' : t('places.home'),
-      pickupAddress: home,
-      levelOfServiceId: member.levelOfServiceId,
-      payerId: member.payerId,
-      escorts: member.escorts,
-      careAttendants: member.careAttendants,
-    });
-    setFilled(true);
-  };
-
-  const onFacility = async (side: 'pickup' | 'dropoff', id: string) => {
-    if (id !== '') {
-      const facility = await read('facilities', id);
-      setValue(`${side}Address`, addressOf(facility), { shouldDirty: true });
-      setValue(`${side}Label`, t(`places.${PLACE_OF_TYPE[textOf(facility.type)] ?? 'clinic'}`), {
-        shouldDirty: true,
-      });
-    }
-  };
+  const filling = useFilling({
+    form,
+    onNames: (more) => setNames((known) => ({ ...known, ...more })),
+  });
 
   const picker = (
     name:
@@ -226,8 +154,7 @@ export function TripForm({
                 setNames((known) => ({ ...known, [id]: label }));
                 field.onChange(id);
                 onDirtyChange(true);
-                // Filling is only a help: without access to the record the person types it.
-                void onPick?.(id).catch(() => undefined);
+                void onPick?.(id);
               }}
             />
           )}
@@ -261,7 +188,11 @@ export function TripForm({
         {save.isError && <Notice tone="danger">{errorText(save.error)}</Notice>}
         {hasFieldErrors && !save.isError && <Notice tone="danger">{records('checkFields')}</Notice>}
         <FormSection title={t('sections.who')}>
-          {picker('memberId', 'members', onMember)}
+          {picker('memberId', 'members', async (id) => {
+            if (await filling.fromMember(id)) {
+              setFilled(true);
+            }
+          })}
           {input('serviceDate', 'date', { required: true })}
           {filled && (
             <p role="status" className="text-muted text-xs sm:col-span-2">
@@ -277,7 +208,7 @@ export function TripForm({
         </FormSection>
         {(['pickup', 'dropoff'] as const).map((side) => (
           <FormSection key={side} title={t(`sections.${side}`)}>
-            {picker(`${side}FacilityId`, 'facilities', (id) => onFacility(side, id))}
+            {picker(`${side}FacilityId`, 'facilities', (id) => filling.fromFacility(side, id))}
             {input(`${side}Label`, 'text', { hint: t('labelHint') })}
             <div className="sm:col-span-2">
               {input(`${side}Address`, 'text', { required: true })}

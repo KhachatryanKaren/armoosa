@@ -32,12 +32,22 @@ export const nextSteps = (status: TripStatus): readonly TripStatus[] => NEXT_STE
 
 /** The plan can be changed only before the driver leaves. */
 export const canEditTrip = (status: TripStatus): boolean =>
-  status === 'WILL_CALL' || status === 'SCHEDULED' || status === 'ASSIGNED';
+  PLANNED_STATUSES.some((planned) => planned === status);
 
 export const canAssignTrip = (status: TripStatus): boolean =>
   status === 'SCHEDULED' || status === 'ASSIGNED';
 
 export const isFinished = (status: TripStatus): boolean => NEXT_STEPS[status].length === 0;
+
+export const FINISHED_STATUSES = ['COMPLETED', 'NO_SHOW', 'CANCELLED', 'LATE_CANCEL'] as const;
+export type FinishedStatus = (typeof FINISHED_STATUSES)[number];
+
+/** What a finished trip can be corrected to. Other trips go on with their usual steps. */
+export const correctedStatuses = (status: TripStatus): readonly FinishedStatus[] =>
+  isFinished(status) ? FINISHED_STATUSES.filter((other) => other !== status) : [];
+
+/** Not started and not finished, so it can still be cancelled together with others. */
+export const PLANNED_STATUSES = ['WILL_CALL', 'SCHEDULED', 'ASSIGNED'] as const;
 
 export const isCancelled = (status: TripStatus): boolean =>
   status === 'CANCELLED' || status === 'LATE_CANCEL';
