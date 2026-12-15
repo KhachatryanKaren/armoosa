@@ -22,6 +22,7 @@ import { Injectable } from '@nestjs/common';
 import { AuditService, changedValues, type AuditValues } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
 import { conflict, invalid, notFound } from '../common/app-error.js';
+import { refuseInvoiced } from '../invoices/locked-trips.js';
 import { isoOf, searchFilter, toTrip, TRIP_INCLUDE } from '../trips/trip-data.js';
 
 const PAGE_SIZE = 50;
@@ -30,7 +31,7 @@ const CHARGED_INCLUDE = {
   ...TRIP_INCLUDE,
   noShowReason: true,
   payer: { include: { rateSchedule: true } },
-  charge: { include: { lines: { orderBy: { position: 'asc' } } } },
+  charge: { include: { lines: { orderBy: { position: 'asc' } }, invoice: true } },
 } as const satisfies Prisma.TripInclude;
 type ChargedRow = Prisma.TripGetPayload<{ include: typeof CHARGED_INCLUDE }>;
 type ChargeRow = NonNullable<ChargedRow['charge']>;
@@ -51,7 +52,7 @@ const toRates = (row: RateRow): Rates => ({
   waitCode: row.waitCode,
 });
 
-const toSummary = (charge: Omit<ChargeRow, 'lines'>) => ({
+const toSummary = (charge: Omit<ChargeRow, 'lines' | 'invoice'>) => ({
   total: charge.total.toFixed(2),
   loadedMiles: charge.loadedMiles.toFixed(2),
   notBilledReason: notBilledSchema.nullable().parse(charge.notBilledReason),
@@ -174,6 +175,13 @@ export class ChargeService {
           savedBy: charge.savedByName,
           savedAt: charge.updatedAt.toISOString(),
         },
+        invoice: charge?.invoice
+          ? {
+              id: charge.invoice.id,
+              number: charge.invoice.number,
+              isLocked: charge.invoice.status !== 'DRAFT',
+            }
+          : null,
         suggestion: {
           loadedMiles: last?.loadedMiles.toFixed(2) ?? null,
           milesFrom: last?.trip.serviceDate.toISOString().slice(0, 10) ?? null,
@@ -188,6 +196,7 @@ export class ChargeService {
     return member.run(async (tx) => {
       // A correction of the same trip waits until the charge is saved.
       await tx.$queryRaw`SELECT id FROM "trip" WHERE id = ${tripId}::uuid FOR UPDATE`;
+      await refuseInvoiced(tx, companyId, tripId);
       const row = await this.find(tx, companyId, tripId);
       const { problem, notBilledReason, source, newRates } = await this.price(tx, row);
       if (source === null) {
@@ -231,10 +240,19 @@ export class ChargeService {
         savedByName: member.actorName,
       };
       const saved = row.charge;
+      const draft = saved?.invoice;
+      // A draft is for one payer, one period and one currency, and has no free trips.
+      const leavesDraft =
+        draft != null &&
+        (draft.payerId !== data.payerId ||
+          draft.currency !== currency ||
+          row.serviceDate < draft.periodFrom ||
+          row.serviceDate > draft.periodTo ||
+          Number(total) === 0);
       const { id } = await tx.tripCharge.upsert({
         where: { companyId_tripId: { companyId, tripId } },
         create: { ...data, companyId, tripId },
-        update: data,
+        update: { ...data, ...(leavesDraft && { invoiceId: null }) },
       });
       await tx.tripChargeLine.deleteMany({ where: { companyId, chargeId: id } });
       await tx.tripChargeLine.createMany({

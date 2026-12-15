@@ -5,6 +5,7 @@ import {
   Bus,
   CalendarClock,
   FileCheck2,
+  FileText,
   History,
   IdCard,
   LayoutDashboard,
@@ -31,6 +32,7 @@ const ICONS: Readonly<Record<PageName, LucideIcon>> = {
   dashboard: LayoutDashboard,
   dispatch: SquareKanban,
   charges: ReceiptText,
+  invoices: FileText,
   trips: Route,
   runs: CalendarClock,
   scheduling: Repeat,
@@ -65,7 +67,8 @@ export function NavigationMenu({ onNavigate }: { onNavigate?: () => void }) {
           <ul className="flex flex-col gap-0.5">
             {items.map(({ name: item }) => {
               const href = `/${company.slug}${item === 'dashboard' ? '' : `/${item}`}`;
-              const active = pathname === href;
+              const active =
+                pathname === href || (item !== 'dashboard' && pathname.startsWith(`${href}/`));
               const Icon = ICONS[item];
               return (
                 <li key={item}>

@@ -12,7 +12,7 @@ import { Input, Select } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
 import { useCompany } from '@/features/auth/session';
 import { TripStatusBadge } from '@/features/trips/trip-status';
-import { addDays, useFormat } from '@/lib/format';
+import { addDays, lastMonth, useFormat } from '@/lib/format';
 import { useDebounced } from '@/lib/use-debounced';
 import { useErrorText } from '@/lib/use-error-text';
 import { ChargeSheet } from './charge-sheet';
@@ -23,14 +23,13 @@ type Period = (typeof PERIODS)[number];
 
 function rangeOf(period: Period, today: string): { from: string; to: string } {
   const monthStart = `${today.slice(0, 7)}-01`;
-  const lastMonthEnd = addDays(monthStart, -1);
   switch (period) {
     case 'all':
       return { from: '', to: '' };
     case 'thisMonth':
       return { from: monthStart, to: today };
     case 'lastMonth':
-      return { from: `${lastMonthEnd.slice(0, 7)}-01`, to: lastMonthEnd };
+      return lastMonth(today);
     case 'week':
       return { from: addDays(today, -6), to: today };
   }

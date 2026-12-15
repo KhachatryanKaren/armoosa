@@ -14,6 +14,8 @@ import { DatabaseModule } from './database/database.module.js';
 import { DispatcherController } from './dispatchers/dispatcher.controller.js';
 import { DispatcherService } from './dispatchers/dispatcher.service.js';
 import { HealthController } from './health/health.controller.js';
+import { InvoiceController } from './invoices/invoice.controller.js';
+import { InvoiceService } from './invoices/invoice.service.js';
 import { OverviewController } from './overview/overview.controller.js';
 import { ProblemController } from './problems/problem.controller.js';
 import { ProblemService } from './problems/problem.service.js';
@@ -47,6 +49,7 @@ import { TripService } from './trips/trip.service.js';
     DispatcherController,
     ProblemController,
     ChargeController,
+    InvoiceController,
     ...recordControllers,
   ],
   providers: [
@@ -62,6 +65,7 @@ import { TripService } from './trips/trip.service.js';
     DispatcherService,
     ProblemService,
     ChargeService,
+    InvoiceService,
   ],
 })
 export class AppModule {}

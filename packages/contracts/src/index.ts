@@ -4,6 +4,7 @@ export * from './charges.js';
 export * from './common.js';
 export * from './dispatchers.js';
 export * from './health.js';
+export * from './invoices.js';
 export * from './overview.js';
 export * from './permissions.js';
 export * from './problems.js';

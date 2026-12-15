@@ -267,7 +267,7 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
         choice('status'),
         check('requiresAuthorization'),
       ),
-      section('contact', text('contact', 'phone', 'email')),
+      section('contact', text('contact', 'phone', 'email', 'mailingAddress')),
       section(
         'noShow',
         check('paysNoShow'),

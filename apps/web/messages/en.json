@@ -87,7 +87,8 @@
       "trips": "Trips",
       "runs": "Runs",
       "scheduling": "Repeating plans",
-      "charges": "Trip charges"
+      "charges": "Trip charges",
+      "invoices": "Invoices"
     }
   },
   "account": {
@@ -187,7 +188,15 @@
     "no_payer": "This trip has no payer. Add one to the trip first.",
     "no_rate": "The payer has no rate schedule. Choose one for the payer first.",
     "nothing_to_charge": "Only a finished trip has a price.",
-    "charge_changed": "The prices or the trip have just changed. Check the new total and save again."
+    "charge_changed": "The prices or the trip have just changed. Check the new total and save again.",
+    "trip_invoiced": "This trip is on an issued invoice. Void the invoice first, then change the trip.",
+    "invoice_empty": "There is nothing to bill. The trips need a price first, or they are already on another invoice.",
+    "invoice_too_long": "An invoice can have at most 2,000 trips. Choose a shorter period.",
+    "invoice_needs_check": "A trip was corrected after its price was saved. Check its price first.",
+    "invoice_changed": "A price has just changed. Check the new total and try again.",
+    "invoice_step_not_allowed": "This is not possible now. Another person may have just changed the invoice.",
+    "invoice_has_payments": "This invoice has payments. Cancel them first.",
+    "payment_cancelled": "This payment is already cancelled."
   },
   "fieldErrors": {
     "invalid": "Check this value.",
@@ -224,7 +233,8 @@
     "future_time": "This time has not come yet.",
     "cannot_dispatch": "One of these people has no access to dispatch.",
     "not_near_trip_day": "This time is too far from the day of the trip.",
-    "unlikely_miles": "This distance looks wrong. Check it."
+    "unlikely_miles": "This distance looks wrong. Check it.",
+    "more_than_balance": "This is more than the balance due."
   },
   "recordSections": {
     "identity": "Identity",
@@ -594,7 +604,18 @@
     "waitMinutes": "Waiting (minutes)",
     "total": "Total",
     "rateName": "Rate schedule",
-    "notBilledReason": "Not billed because"
+    "notBilledReason": "Not billed because",
+    "termDays": "Days to pay",
+    "note": "Note",
+    "to": "To",
+    "dueOn": "Due",
+    "paidOn": "Paid on",
+    "method": "Paid by",
+    "billingAddress": "Address on invoices",
+    "billingPhone": "Phone on invoices",
+    "billingEmail": "Email on invoices",
+    "taxId": "Tax ID",
+    "paymentInstructions": "How to pay"
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
@@ -740,7 +761,16 @@
       "noShowWaitMinutes": "The driver must wait this long before a no-show."
     },
     "save": "Save settings",
-    "saved": "Saved"
+    "saved": "Saved",
+    "invoices": "Invoices",
+    "invoicesText": "Printed on every new invoice. Issued invoices keep what they had.",
+    "billing": {
+      "billingAddress": "Address",
+      "paymentInstructions": "How to pay",
+      "billingPhone": "Phone",
+      "billingEmail": "Email",
+      "taxId": "Tax ID"
+    }
   },
   "audit": {
     "title": "Change history",
@@ -791,7 +821,9 @@
       "created_runs": "Runs from schedules",
       "cancelled_trips": "Cancelled trips of a standing order",
       "scheduled_run": "Run updated from its schedule",
-      "trip_charge": "Trip charge"
+      "trip_charge": "Trip charge",
+      "invoice": "Invoice",
+      "payment": "Payment"
     },
     "reason": "Reason: {reason}"
   },
@@ -1304,6 +1336,105 @@
     "saved": "Saved {time} by {name}.",
     "save": "Save",
     "saveAndNext": "Save and open next",
-    "close": "Close"
+    "close": "Close",
+    "invoiced": "The price cannot change, because the trip is on an issued invoice:",
+    "inDraft": "This trip is on a draft invoice.",
+    "openDraft": "Open the draft"
+  },
+  "invoices": {
+    "title": "Invoices",
+    "text": "Bill a payer for the priced trips of a period, and keep track of what is paid.",
+    "new": "New invoice",
+    "one": "Invoice",
+    "balanceDue": "Waiting for payment",
+    "overdue": "Overdue",
+    "filter": "Show",
+    "filters": {
+      "ALL": "All invoices",
+      "DRAFT": "Drafts",
+      "UNPAID": "Not paid yet",
+      "OVERDUE": "Overdue",
+      "PAID": "Paid",
+      "VOID": "Void"
+    },
+    "states": {
+      "DRAFT": "Draft",
+      "OPEN": "Open",
+      "OVERDUE": "Overdue",
+      "PAID": "Paid",
+      "VOID": "Void"
+    },
+    "emptyTitle": "No invoices yet",
+    "emptyText": "Give your finished trips a price, then create the first invoice.",
+    "nothingTitle": "No invoices here",
+    "nothingText": "Choose another list.",
+    "number": "Number",
+    "payer": "Payer",
+    "period": "Period",
+    "trips": "Trips",
+    "dueOn": "Due",
+    "issuedOn": "Issued",
+    "state": "Status",
+    "total": "Total",
+    "paid": "Paid",
+    "balance": "Balance due",
+    "draft": "Draft",
+    "draftTitle": "Draft invoice",
+    "fromTo": "{from} to {to}",
+    "from": "From",
+    "to": "To",
+    "termDays": "Days to pay",
+    "note": "Note",
+    "noteHint": "Printed on the invoice.",
+    "preview": "{count, plural, =0 {No trips to bill in this period.} one {# trip for {amount}} other {# trips for {amount}}}",
+    "notReady": "{count, plural, one {# finished trip of this period still needs a price. It will not be on the invoice.} other {# finished trips of this period still need a price. They will not be on the invoice.}}",
+    "toCharges": "Open trip charges",
+    "createDraft": "Create draft",
+    "close": "Close",
+    "print": "Print or save as PDF",
+    "issue": "Issue",
+    "issueYes": "Issue invoice",
+    "issueQuestion": "Issue this invoice for {amount}? It gets its number, and its trips and prices can no longer change.",
+    "deleteDraft": "Delete draft",
+    "deleteQuestion": "Delete this draft? Its trips and their prices stay and can be billed again.",
+    "void": "Void",
+    "voidQuestion": "Why is this invoice wrong? Its trips can be billed again afterwards.",
+    "reason": "Reason",
+    "voidBecause": "This invoice is void: {reason}",
+    "needsCheck": "{count, plural, one {# trip was corrected after its price was saved. Check its price before you issue the invoice.} other {# trips were corrected after their prices were saved. Check their prices before you issue the invoice.}}",
+    "noAddress": "Your address, tax ID and payment details are not on the invoice yet.",
+    "toSettings": "Add them in the settings",
+    "taxId": "Tax ID {id}",
+    "billTo": "Bill to",
+    "attention": "Attention: {name}",
+    "noTrips": "There are no trips on this draft.",
+    "date": "Date",
+    "trip": "Trip",
+    "amount": "Amount",
+    "route": "{from} to {to}",
+    "tripNumber": "Trip {number}",
+    "authorization": "Authorization {number}",
+    "remove": "Remove",
+    "removeTrip": "Remove trip {number}",
+    "payTo": "How to pay",
+    "payments": "Payments",
+    "paymentsHint": "To void this invoice, cancel its payments first.",
+    "addPayment": "Record payment",
+    "savePayment": "Save payment",
+    "balanceOf": "The balance due is {amount}.",
+    "paidOn": "Paid on",
+    "method": "Paid by",
+    "reference": "Reference",
+    "referenceHint": "For example the number of the check.",
+    "methods": {
+      "CHECK": "Check",
+      "BANK_TRANSFER": "Bank transfer",
+      "CARD": "Card",
+      "CASH": "Cash",
+      "OTHER": "Other"
+    },
+    "cancelPayment": "Cancel payment",
+    "cancelQuestion": "Why is this payment wrong?",
+    "cancelledBecause": "Cancelled: {reason}"
   }
 }

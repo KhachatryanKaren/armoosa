@@ -6,7 +6,7 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 - `[~]` partly done: the line says what is missing
 - `[ ]` not started
 
-**Updated:** 2026-12-15
+**Updated:** 2026-12-16
 
 | Phase | State |
 |---|---|
@@ -14,7 +14,7 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 | 2. Master data | Works. File uploads and nested member data are missing |
 | 3. Operations | Trips with stops, runs, dispatch board, units and repeating plans work. The route map is missing |
 | 4. Driver app | Not started |
-| 5. Billing | Only payers, rates and authorizations |
+| 5. Billing | Payers, rates, authorizations, trip charges and invoices work. Approval and proof of no-shows are missing |
 | 6. Claims | Not started |
 | 7. Insight | Only the overview and expiring documents |
 | 8. Extras | Not started |
@@ -111,7 +111,8 @@ The items marked done were tested with an in-memory database. They start working
 - [ ] Proof of a no-show (needs the driver app)
 - [ ] Miles from a map (needs a maps provider)
 - [x] Trips of an authorization are counted when assigning, and the list shows how many are left
-- [ ] Invoices, PDF, payments, void
+- [x] Invoices: a draft for a payer and a period, a number when it is issued, payments, void. The browser prints it or saves it as a PDF. The trips of an issued invoice cannot be changed
+- [ ] Sending an invoice by email (needs an email provider), and export as a spreadsheet
 
 ## 6. Claims
 

@@ -17,6 +17,15 @@ export function addDays(day: string, days: number): string {
   return new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
+/** The whole month before this one. */
+export function lastMonth(today: string): { from: string; to: string } {
+  const to = addDays(`${today.slice(0, 7)}-01`, -1);
+  return { from: `${to.slice(0, 7)}-01`, to };
+}
+
+/** `06,20` and `6.20` mean the same. An empty field is zero. */
+export const toDecimal = (value: string): string => value.trim().replace(',', '.') || '0';
+
 /** Dates, times and money in the way of the open company. */
 export function useFormat() {
   const locale = useLocale();
@@ -48,7 +57,12 @@ export function useFormat() {
       clock: () => toLocal(new Date(), timezone).time,
       /** A saved moment, as a date and time field needs it. */
       dayTime: (value: string) => toLocalText(new Date(value), timezone),
-      money: (value: string) => amount.format(Number(value)),
+      /** A saved document keeps its currency, also when the company has another one now. */
+      money: (value: string, code = currency) =>
+        (code === currency
+          ? amount
+          : new Intl.NumberFormat(locale, { style: 'currency', currency: code })
+        ).format(Number(value)),
       number: (value: number) => number.format(value),
     };
   }, [locale, timezone, currency]);

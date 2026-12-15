@@ -1,5 +1,6 @@
 import { CHARGE_LINE_TYPES, NO_SHOW_PROBLEMS } from '@armoosa/domain';
 import { z } from 'zod';
+import { idSchema } from './common.js';
 import { miles, wholeNumber } from './records/fields.js';
 import { tripSchema } from './trips.js';
 
@@ -54,6 +55,14 @@ export const ratesSchema = z.object({
   waitCode: z.string().nullable(),
 });
 
+export const chargeLineSchema = z.object({
+  type: z.enum(CHARGE_LINE_TYPES),
+  code: z.string().nullable(),
+  units: amount,
+  rate: amount,
+  amount,
+});
+
 export const openedChargeSchema = z.object({
   trip: tripSchema,
   pickedUpAt: z.iso.datetime().nullable(),
@@ -71,18 +80,14 @@ export const openedChargeSchema = z.object({
     .extend({
       deadheadMiles: amount,
       waitMinutes: z.int(),
-      lines: z.array(
-        z.object({
-          type: z.enum(CHARGE_LINE_TYPES),
-          code: z.string().nullable(),
-          units: amount,
-          rate: amount,
-          amount,
-        }),
-      ),
+      lines: z.array(chargeLineSchema),
       savedBy: z.string(),
       savedAt: z.iso.datetime(),
     })
+    .nullable(),
+  /** The invoice with this trip. Only a draft still lets the price change. */
+  invoice: z
+    .object({ id: idSchema, number: z.string().nullable(), isLocked: z.boolean() })
     .nullable(),
   /** Helps to fill in a new charge. */
   suggestion: z.object({

@@ -115,6 +115,9 @@ model Company {
 
   tripCharges     TripCharge[]
   tripChargeLines TripChargeLine[]
+  invoices        Invoice[]
+  invoiceCounters InvoiceCounter[]
+  payments        Payment[]
 
   @@map("company")
 }
@@ -132,6 +135,12 @@ model CompanySettings {
   onTimeToleranceMinutes      Int          @default(15) @map("on_time_tolerance_minutes")
   noShowWaitMinutes           Int          @default(5) @map("no_show_wait_minutes")
   allowFinishedTripCorrection Boolean      @default(true) @map("allow_finished_trip_correction")
+  /// Printed on invoices, like the next four.
+  billingAddress              String?      @map("billing_address")
+  billingPhone                String?      @map("billing_phone")
+  billingEmail                String?      @map("billing_email")
+  taxId                       String?      @map("tax_id")
+  paymentInstructions         String?      @map("payment_instructions")
   updatedAt                   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
@@ -503,6 +512,7 @@ model Payer {
   payerIdentifier        String?  @map("payer_identifier")
   requiresAuthorization  Boolean  @map("requires_authorization")
   contact                String?
+  mailingAddress         String?  @map("mailing_address")
   phone                  String?
   email                  String?
   paysNoShow             Boolean  @map("pays_no_show")
@@ -525,6 +535,7 @@ model Payer {
   standingOrders StandingOrder[]
   trips          Trip[]
   charges        TripCharge[]
+  invoices       Invoice[]
 
   @@unique([companyId, id])
   @@unique([companyId, name])
@@ -930,6 +941,8 @@ model TripCharge {
   total           Decimal  @db.Decimal(14, 2)
   /// The trip was corrected afterwards.
   isOutdated      Boolean  @default(false) @map("is_outdated")
+  /// The invoice that bills it now. Only one, so a trip is never billed twice.
+  invoiceId       String?  @map("invoice_id") @db.Uuid
   savedByName     String   @map("saved_by_name")
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -938,12 +951,14 @@ model TripCharge {
   trip         Trip             @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   payer        Payer            @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   rateSchedule RateSchedule     @relation(fields: [companyId, rateScheduleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  invoice      Invoice?         @relation(fields: [companyId, invoiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   lines        TripChargeLine[]
 
   @@unique([companyId, id])
   @@unique([companyId, tripId])
   @@index([companyId, payerId])
   @@index([companyId, rateScheduleId])
+  @@index([companyId, invoiceId])
   @@map("trip_charge")
 }
 
@@ -962,6 +977,78 @@ model TripChargeLine {
 
   @@id([companyId, chargeId, position])
   @@map("trip_charge_line")
+}
+
+/// Trips of one payer in one period.
+model Invoice {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  companyId  String    @map("company_id") @db.Uuid
+  payerId    String    @map("payer_id") @db.Uuid
+  /// Given when it is issued.
+  number     String?
+  status     String
+  periodFrom DateTime  @map("period_from") @db.Date
+  periodTo   DateTime  @map("period_to") @db.Date
+  termDays   Int       @map("term_days")
+  note       String?
+  currency   String    @db.Char(3)
+  issuedOn   DateTime? @map("issued_on") @db.Date
+  dueOn      DateTime? @map("due_on") @db.Date
+  /// Saved when it is issued, like the next two. A draft is counted from its charges.
+  tripCount  Int       @default(0) @map("trip_count")
+  total      Decimal   @default(0) @db.Decimal(14, 2)
+  /// Everything on the paper. Checked by `invoiceDocumentSchema`.
+  document   Json?
+  /// Sum of the payments that were not cancelled.
+  paid       Decimal   @default(0) @db.Decimal(14, 2)
+  voidReason String?   @map("void_reason")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company  Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  payer    Payer        @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  charges  TripCharge[]
+  payments Payment[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, number])
+  @@index([companyId, payerId])
+  @@index([companyId, status, dueOn])
+  @@map("invoice")
+}
+
+/// Money received for an invoice. A wrong one is cancelled with a reason and stays visible.
+model Payment {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  invoiceId    String   @map("invoice_id") @db.Uuid
+  paidOn       DateTime @map("paid_on") @db.Date
+  amount       Decimal  @db.Decimal(14, 2)
+  method       String
+  reference    String?
+  savedByName  String   @map("saved_by_name")
+  cancelReason String?  @map("cancel_reason")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  invoice Invoice @relation(fields: [companyId, invoiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, invoiceId])
+  @@map("payment")
+}
+
+/// Last invoice number given in each year.
+model InvoiceCounter {
+  companyId  String @map("company_id") @db.Uuid
+  year       Int
+  lastNumber Int    @map("last_number")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@id([companyId, year])
+  @@map("invoice_counter")
 }
 
 /// Last trip number given in each company.

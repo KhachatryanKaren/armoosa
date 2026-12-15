@@ -13,7 +13,7 @@ import { Sheet } from '@/components/sheet';
 import { useCompany } from '@/features/auth/session';
 import { placeOf, TripStatusBadge } from '@/features/trips/trip-status';
 import { ApiError } from '@/lib/api-client';
-import { useFormat } from '@/lib/format';
+import { toDecimal, useFormat } from '@/lib/format';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { useOpenedCharge, useSaveCharge } from './queries';
 
@@ -68,8 +68,6 @@ interface ChargeFormProps {
   readonly onKeepEditing: () => void;
 }
 
-/** `06,20` and `6.20` mean the same. An empty field is zero. */
-const toDecimal = (value: string) => value.trim().replace(',', '.') || '0';
 /** Without the zeros that nobody types: `6.20` is `6.2`, and `0.00` is empty. */
 const toTyped = (value: string | null | undefined) =>
   value == null || Number(value) === 0 ? '' : String(Number(value));
@@ -88,7 +86,7 @@ function ChargeForm({
   const fieldError = useFieldErrorText();
   const format = useFormat();
   const { can, company } = useCompany();
-  const { trip, charge, rates, newRates, notBilledReason, problem, suggestion } = opened;
+  const { trip, charge, rates, newRates, notBilledReason, problem, suggestion, invoice } = opened;
   const save = useSaveCharge(trip.id);
 
   const [loadedMiles, setLoadedMiles] = useState(
@@ -101,7 +99,7 @@ function ChargeForm({
   const [useNewRates, setUseNewRates] = useState(false);
 
   const driven = trip.status === 'COMPLETED';
-  const canSave = can('invoices:edit') && rates !== null;
+  const canSave = can('invoices:edit') && rates !== null && invoice?.isLocked !== true;
   const prices = useNewRates && newRates !== null ? newRates : rates;
   const parsed = saveChargeSchema.omit({ expectedTotal: true }).safeParse({
     loadedMiles: toDecimal(loadedMiles),
@@ -213,6 +211,17 @@ function ChargeForm({
         {save.isError && <Notice tone="danger">{errorText(save.error)}</Notice>}
         {charge?.isOutdated === true && (
           <Notice tone="warning">{t('outdated', { amount: format.money(charge.total) })}</Notice>
+        )}
+        {invoice !== null && (
+          <Notice>
+            {t(invoice.isLocked ? 'invoiced' : 'inDraft')}{' '}
+            <Link
+              href={`/${company.slug}/invoices/${invoice.id}`}
+              className="font-medium underline"
+            >
+              {invoice.number ?? t('openDraft')}
+            </Link>
+          </Notice>
         )}
         {problem !== null && (
           <Notice tone="warning">

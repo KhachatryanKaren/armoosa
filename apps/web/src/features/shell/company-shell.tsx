@@ -74,15 +74,15 @@ export function CompanyShell({ slug, children }: CompanyShellProps) {
 
   return (
     <CompanyContext value={context}>
-      <div className="min-h-dvh md:grid md:grid-cols-[16rem_1fr]">
-        <div className="border-line flex items-center justify-between gap-3 border-b px-4 py-2 md:hidden">
+      <div className="min-h-dvh md:grid md:grid-cols-[16rem_1fr] print:block">
+        <div className="border-line flex items-center justify-between gap-3 border-b px-4 py-2 md:hidden print:hidden">
           <span className="truncate font-semibold">{context.company.name}</span>
           <Button variant="quiet" className="-mr-2" onClick={() => setMenuOpen(true)}>
             <Menu aria-hidden className="size-5" />
             {t('menu')}
           </Button>
         </div>
-        <aside className="border-line bg-surface sticky top-0 hidden h-dvh flex-col border-r md:flex">
+        <aside className="border-line bg-surface sticky top-0 hidden h-dvh flex-col border-r md:flex print:hidden">
           <div className="flex items-center gap-3 px-4 pt-5 pb-4">
             <span className="bg-accent text-accent-ink grid size-9 shrink-0 place-items-center rounded-lg">
               <RouteMark className="size-5" />

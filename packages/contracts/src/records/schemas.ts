@@ -232,6 +232,7 @@ export const payerSchema = z.object({
   contact: optionalText(),
   phone: optionalPhone,
   email: optionalEmail,
+  mailingAddress: optionalText(300),
   paysNoShow: z.boolean(),
   noShowMinWaitMinutes: optionalWholeNumber(0, 240),
   noShowWaitFrom: choice(['WINDOW_OPEN', 'ARRIVAL']),

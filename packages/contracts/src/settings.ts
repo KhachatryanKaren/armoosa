@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { textSchema } from './common.js';
+import { optionalTextSchema, textSchema } from './common.js';
+import { optionalEmail, optionalPhone } from './records/fields.js';
 
 export const distanceUnitSchema = z.enum(['MILE', 'KILOMETER']);
 
@@ -27,5 +28,11 @@ export const companySettingsSchema = z.object({
   onTimeToleranceMinutes: z.int().min(0).max(240),
   noShowWaitMinutes: z.int().min(0).max(120),
   allowFinishedTripCorrection: z.boolean(),
+  /** Printed on invoices. */
+  billingAddress: optionalTextSchema(300),
+  billingPhone: optionalPhone,
+  billingEmail: optionalEmail,
+  taxId: optionalTextSchema(40),
+  paymentInstructions: optionalTextSchema(500),
 });
 export type CompanySettings = z.infer<typeof companySettingsSchema>;

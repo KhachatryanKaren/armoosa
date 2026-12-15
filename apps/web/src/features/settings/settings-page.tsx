@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/button';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
-import { Checkbox, Field, fieldAria, Input, Select } from '@/components/field';
+import { Checkbox, Field, fieldAria, Input, Select, Textarea } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
 import { useCompany } from '@/features/auth/session';
 import { api } from '@/lib/api-client';
@@ -115,6 +115,22 @@ function SettingsForm({ url, saved }: { url: string; saved: CompanySettings }) {
               ))}
             </div>
           </details>
+        </Panel>
+        <Panel className="p-5">
+          <h2 className="font-semibold">{t('invoices')}</h2>
+          <p className="text-muted mt-1 mb-4">{t('invoicesText')}</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {(['billingAddress', 'paymentInstructions'] as const).map((name) => (
+              <Field key={name} id={name} label={t(`billing.${name}`)} error={problem(name)}>
+                <Textarea {...fieldAria(name, problem(name))} {...register(name)} />
+              </Field>
+            ))}
+            {(['billingPhone', 'billingEmail', 'taxId'] as const).map((name) => (
+              <Field key={name} id={name} label={t(`billing.${name}`)} error={problem(name)}>
+                <Input {...fieldAria(name, problem(name))} {...register(name)} />
+              </Field>
+            ))}
+          </div>
         </Panel>
         <Panel className="p-5">
           <h2 className="font-semibold">{t('rules')}</h2>
