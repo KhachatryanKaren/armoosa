@@ -1,15 +1,26 @@
-import type { OpenedTrip, ReturnTrip, Trip, TripInput } from '@armoosa/contracts';
+import type {
+  CorrectDetailsInput,
+  OpenedTrip,
+  ReturnTrip,
+  Trip,
+  TripInput,
+} from '@armoosa/contracts';
 import type { Prisma } from '@armoosa/database';
 import {
   addMinutes,
+  FINISHED_STATUSES,
   toLocal,
+  toLocalText,
   toMoment,
   type PlannedTrip,
   type PositionType,
   type RunFacts,
+  type TripStatus,
 } from '@armoosa/domain';
 import type { AuditValues } from '../audit/audit.service.js';
 import { decrypt, encrypt } from '../common/encryption.js';
+
+const FINISHED: TripStatus[] = [...FINISHED_STATUSES];
 
 export const TRIP_INCLUDE = {
   member: true,
@@ -18,8 +29,18 @@ export const TRIP_INCLUDE = {
   run: true,
   stops: { orderBy: { position: 'asc' } },
   dispatchers: true,
+  // Only a correction goes on from a finished status.
+  _count: { select: { events: { where: { fromStatus: { in: FINISHED } } } } },
 } as const satisfies Prisma.TripInclude;
 export type TripRow = Prisma.TripGetPayload<{ include: typeof TRIP_INCLUDE }>;
+
+/** A finished trip with the people and the vehicle that did it. */
+export const DONE_INCLUDE = {
+  ...TRIP_INCLUDE,
+  driver: true,
+  vehicle: true,
+} as const satisfies Prisma.TripInclude;
+export type DoneRow = Prisma.TripGetPayload<{ include: typeof DONE_INCLUDE }>;
 
 export const RUN_INCLUDE = {
   unit: true,
@@ -84,20 +105,76 @@ export function toReturnInput(
   };
 }
 
-/** Form values as database columns, and the stops as rows of their own table. */
-export function toTripData(companyId: string, input: TripInput, rules: CompanyRules) {
-  const { willCall, pickupTime, appointmentTime, serviceDate, notes, stops, ...rest } = input;
+type PlanField =
+  'memberId' | 'serviceDate' | 'willCall' | 'pickupTime' | 'windowMinutes' | 'appointmentTime';
+
+/** Everything that does not depend on the passenger or the planned times. */
+export function toDetailsData(
+  companyId: string,
+  { notes, stops, ...details }: Omit<TripInput, PlanField>,
+) {
   return {
     columns: {
-      ...rest,
-      serviceDate: new Date(serviceDate),
-      ...plannedTimes(serviceDate, willCall ? null : pickupTime, input.windowMinutes, rules),
-      appointmentAt:
-        appointmentTime === null ? null : toMoment(serviceDate, appointmentTime, rules.timezone),
+      ...details,
       notes: notes === null ? null : encrypt(notes, notesPlace(companyId)),
     },
     stops: stops.map((stop, index) => ({ ...stop, position: index + 1 })),
   };
+}
+
+/** Form values as database columns, and the stops as rows of their own table. */
+export function toTripData(companyId: string, input: TripInput, rules: CompanyRules) {
+  const { memberId, willCall, pickupTime, windowMinutes, appointmentTime, serviceDate, ...rest } =
+    input;
+  const { columns, stops } = toDetailsData(companyId, rest);
+  return {
+    columns: {
+      ...columns,
+      memberId,
+      windowMinutes,
+      serviceDate: new Date(serviceDate),
+      ...plannedTimes(serviceDate, willCall ? null : pickupTime, windowMinutes, rules),
+      appointmentAt:
+        appointmentTime === null ? null : toMoment(serviceDate, appointmentTime, rules.timezone),
+    },
+    stops,
+  };
+}
+
+/** What really happened, with the times on the clock of the company. */
+export function toDoneValues(
+  row: DoneRow,
+  timezone: string,
+): Pick<
+  CorrectDetailsInput,
+  'pickedUpAt' | 'droppedOffAt' | 'driverId' | 'vehicleId' | 'noShowReasonId'
+> {
+  const textOf = (moment: Date | null) => (moment === null ? null : toLocalText(moment, timezone));
+  return {
+    pickedUpAt: textOf(row.pickedUpAt),
+    droppedOffAt: textOf(row.droppedOffAt),
+    driverId: row.driverId,
+    vehicleId: row.vehicleId,
+    noShowReasonId: row.noShowReasonId,
+  };
+}
+
+/** The changed times and crew in one short line for the history of the trip. */
+export function doneChange(before: DoneRow, after: DoneRow, timezone: string): string | null {
+  const timeOf = (row: DoneRow, moment: Date | null) => {
+    if (moment === null) {
+      return '–';
+    }
+    const { day, time } = toLocal(moment, timezone);
+    return day === dayOf(row.serviceDate) ? time : `${day} ${time}`;
+  };
+  const timesOf = (row: DoneRow) =>
+    `${timeOf(row, row.pickedUpAt)} – ${timeOf(row, row.droppedOffAt)}`;
+  const changes = [timesOf, crewOf]
+    .map((textOf) => [textOf(before), textOf(after)])
+    .filter(([old, next]) => old !== next)
+    .map((pair) => pair.join(' → '));
+  return changes.length === 0 ? null : changes.join('. ');
 }
 
 /** Database columns as form values. The opposite of `toTripData`. */
@@ -167,6 +244,7 @@ export function toTrip(row: TripRow): Trip {
     runName: row.run?.name ?? null,
     standingOrderId: row.standingOrderId,
     isOutside: row.isOutside,
+    isCorrected: row._count.events > 0,
     dispatcherIds: row.dispatchers.map(({ userId }) => userId),
   };
 }

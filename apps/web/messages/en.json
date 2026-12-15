@@ -217,7 +217,8 @@
     "too_far_ahead": "Choose a day within the next 31 days.",
     "dropoff_before_pickup": "The drop-off must be after the pickup.",
     "future_time": "This time has not come yet.",
-    "cannot_dispatch": "One of these people has no access to dispatch."
+    "cannot_dispatch": "One of these people has no access to dispatch.",
+    "not_near_trip_day": "This time is too far from the day of the trip."
   },
   "recordSections": {
     "identity": "Identity",
@@ -578,7 +579,10 @@
     "isOutside": "Done outside",
     "dispatchers": "Responsible dispatchers",
     "runId": "Run",
-    "tripId": "Trip"
+    "tripId": "Trip",
+    "pickedUpAt": "Picked up",
+    "droppedOffAt": "Dropped off",
+    "noShowReasonId": "No-show reason"
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
@@ -911,7 +915,9 @@
       "dropoff": "Drop-off",
       "coverage": "Service and payer",
       "back": "Way back",
-      "crew": "Who drove"
+      "crew": "Who drove",
+      "done": "What really happened",
+      "reason": "Correction"
     },
     "willCallText": "The clinic will call when the passenger is ready",
     "return": {
@@ -942,7 +948,9 @@
       "text": "The old status and your reason stay in the history.",
       "to": "How the trip really ended",
       "why": "Reason for the correction",
-      "save": "Save correction"
+      "save": "Save correction",
+      "openDetails": "Correct details",
+      "detailsText": "For mistakes in a finished trip. The old values and your reason stay in the history. The passenger, the day and the planned times cannot be changed here."
     },
     "stops": {
       "title": "Stops on the way",
@@ -963,8 +971,8 @@
       "text": "For a ride that was done outside the system. It is saved as completed.",
       "short": "Done outside"
     },
-    "pickedUp": "Picked up",
-    "droppedOff": "Dropped off"
+    "corrected": "Corrected",
+    "detailsCorrected": "Details corrected"
   },
   "dispatch": {
     "title": "Dispatch board",

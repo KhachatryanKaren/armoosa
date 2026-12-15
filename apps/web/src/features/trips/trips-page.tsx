@@ -201,7 +201,12 @@ export function TripsPage() {
                     )}
                   </td>
                   <td data-label={t('statusTitle')}>
-                    <TripStatusBadge status={trip.status} />
+                    <span>
+                      <TripStatusBadge status={trip.status} />
+                      {trip.isCorrected && (
+                        <span className="text-muted block text-xs">{t('corrected')}</span>
+                      )}
+                    </span>
                   </td>
                 </tr>
               ))}

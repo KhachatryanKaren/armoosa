@@ -56,6 +56,12 @@ export function toLocal(moment: Date, timezone: string): { day: string; time: st
   return { day: text.slice(0, 10), time: text.slice(11, 16) };
 }
 
+/** Clock of the timezone as one text, `YYYY-MM-DDTHH:mm`, as a date and time field needs it. */
+export function toLocalText(moment: Date, timezone: string): string {
+  const { day, time } = toLocal(moment, timezone);
+  return `${day}T${time}`;
+}
+
 export function addMinutes(moment: Date, minutes: number): Date {
   return new Date(moment.getTime() + minutes * MINUTE_MS);
 }

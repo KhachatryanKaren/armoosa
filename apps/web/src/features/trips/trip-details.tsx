@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Button } from '@/components/button';
-import { Notice } from '@/components/feedback';
+import { Badge, Notice } from '@/components/feedback';
 import { Field, fieldAria, Input } from '@/components/field';
 import { useCompany } from '@/features/auth/session';
 import { DispatcherForm } from '@/features/dispatchers/dispatcher-form';
@@ -22,7 +22,7 @@ import { companionsOf, placeOf, TripStatusBadge } from './trip-status';
 
 interface TripDetailsProps {
   readonly opened: OpenedTrip;
-  readonly onEdit: () => void;
+  readonly onEdit: (mode: 'plan' | 'correct') => void;
 }
 
 /** Steps that need one more answer before they are saved. */
@@ -51,6 +51,14 @@ export function TripDetails({
     trip.pickupAt === null || trip.pickupUntil === null
       ? t('noTime')
       : t('window', { from: format.time(trip.pickupAt), to: format.time(trip.pickupUntil) });
+  /** The day is shown only when it is not the day of the trip. */
+  const realTime = (moment: string | null) =>
+    moment &&
+    (format.dayTime(moment).startsWith(trip.serviceDate)
+      ? format.time(moment)
+      : format.moment(moment));
+  // A trip corrected to a no-show keeps its old times, but only in the history.
+  const hidesTimes = isFinished(trip.status) && trip.status !== 'COMPLETED';
   const rows: [string, string | null][] = [
     [text.field('serviceDate'), format.day(trip.serviceDate)],
     // A trip done outside was never planned here. Its real times are below.
@@ -78,8 +86,9 @@ export function TripDetails({
     ],
     [text.field('driverId'), done.driverName],
     [text.field('vehicleId'), done.vehicleName],
-    [t('pickedUp'), done.pickedUpAt && format.time(done.pickedUpAt)],
-    [t('droppedOff'), done.droppedOffAt && format.time(done.droppedOffAt)],
+    [text.field('pickedUpAt'), hidesTimes ? null : realTime(done.pickedUpAt)],
+    [text.field('droppedOffAt'), hidesTimes ? null : realTime(done.droppedOffAt)],
+    [text.field('noShowReasonId'), done.noShowReason],
     [text.field('notes'), input.notes],
   ];
 
@@ -88,7 +97,10 @@ export function TripDetails({
       <div className="flex flex-1 flex-col gap-6 overflow-y-auto p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xl font-semibold">{trip.memberName}</p>
-          <TripStatusBadge status={trip.status} />
+          <span className="flex items-center gap-2">
+            {trip.isCorrected && <Badge>{t('corrected')}</Badge>}
+            <TripStatusBadge status={trip.status} />
+          </span>
         </div>
         {trip.memberAlert !== null && <Notice tone="warning">{trip.memberAlert}</Notice>}
         {step.isError && <Notice tone="danger">{errorText(step.error)}</Notice>}
@@ -118,7 +130,8 @@ export function TripDetails({
               <li key={id}>
                 <p>
                   {fromStatus === null && t('created')}
-                  {fromStatus === toStatus && t('changed')}
+                  {fromStatus === toStatus &&
+                    (isFinished(toStatus) ? t('detailsCorrected') : t('changed'))}
                   {fromStatus !== null && fromStatus !== toStatus && t(`status.${toStatus}`)}
                   {note !== null && <span className="text-muted">{`: ${note}`}</span>}
                 </p>
@@ -141,7 +154,7 @@ export function TripDetails({
         {task === null && asking === null && (
           <div className="flex flex-wrap justify-end gap-2">
             {can('trips:edit') && canEditTrip(trip.status) && (
-              <Button className="mr-auto" onClick={onEdit}>
+              <Button className="mr-auto" onClick={() => onEdit('plan')}>
                 {t('edit')}
               </Button>
             )}
@@ -149,7 +162,10 @@ export function TripDetails({
               <Button onClick={() => setTask('dispatchers')}>{dispatchers('open')}</Button>
             )}
             {canCorrect && isFinished(trip.status) && (
-              <Button onClick={() => setTask('correct')}>{t('correct.open')}</Button>
+              <>
+                <Button onClick={() => setTask('correct')}>{t('correct.open')}</Button>
+                <Button onClick={() => onEdit('correct')}>{t('correct.openDetails')}</Button>
+              </>
             )}
             {[...steps].reverse().map((to) => (
               <Button

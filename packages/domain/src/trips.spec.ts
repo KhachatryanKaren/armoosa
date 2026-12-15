@@ -6,6 +6,7 @@ import {
   isFinished,
   isLate,
   nextSteps,
+  realTimeProblems,
   runWarnings,
   TRIP_STATUSES,
   tripsFit,
@@ -169,5 +170,36 @@ describe('authorization', () => {
   it('is not needed for other payers', () => {
     expect(authorizationProblem(planned, { requiresAuthorization: false }, null)).toBeNull();
     expect(authorizationProblem({ ...planned, payerId: null }, null, null)).toBeNull();
+  });
+});
+
+describe('corrected times', () => {
+  const saved = { pickedUpAt: '2026-12-15T09:00', droppedOffAt: '2026-12-15T10:00' };
+  const problems = (
+    change: object,
+    before: typeof saved | Record<keyof typeof saved, null> = saved,
+  ) => realTimeProblems('2026-12-15', before, { ...saved, ...change }, '2026-12-16T12:00');
+
+  it('accepts times near the day of the trip, also after midnight', () => {
+    expect(problems({ pickedUpAt: '2026-12-15T09:10' })).toEqual({});
+    expect(problems({ pickedUpAt: '2026-12-15T23:50', droppedOffAt: '2026-12-16T00:20' })).toEqual(
+      {},
+    );
+    expect(problems({}, { pickedUpAt: null, droppedOffAt: null })).toEqual({});
+  });
+
+  it.each([
+    [{ pickedUpAt: null }, { pickedUpAt: 'invalid_type' }],
+    [{ pickedUpAt: '2026-12-13T09:00' }, { pickedUpAt: 'not_near_trip_day' }],
+    [{ droppedOffAt: '2026-12-16T12:01' }, { droppedOffAt: 'future_time' }],
+    [{ droppedOffAt: '2026-12-15T09:00' }, { droppedOffAt: 'dropoff_before_pickup' }],
+    [{ pickedUpAt: '2026-12-15T11:00' }, { droppedOffAt: 'dropoff_before_pickup' }],
+  ])('refuses %o', (change, expected) => {
+    expect(problems(change)).toEqual(expected);
+  });
+
+  it('does not check times that stay the same', () => {
+    const odd = { pickedUpAt: '2026-11-01T09:00', droppedOffAt: '2026-11-01T09:00' };
+    expect(realTimeProblems('2026-12-15', odd, odd, '2026-12-16T12:00')).toEqual({});
   });
 });

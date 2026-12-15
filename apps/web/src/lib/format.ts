@@ -1,4 +1,4 @@
-import { toLocal, WEEKDAYS, type Weekday } from '@armoosa/domain';
+import { toLocal, toLocalText, WEEKDAYS, type Weekday } from '@armoosa/domain';
 import { useLocale } from 'next-intl';
 import { useMemo } from 'react';
 import { useCompany } from '@/features/auth/session';
@@ -46,6 +46,8 @@ export function useFormat() {
         weekday.format(new Date(Date.UTC(2024, 0, 1 + WEEKDAYS.indexOf(value)))),
       /** The time now, as a time field needs it. */
       clock: () => toLocal(new Date(), timezone).time,
+      /** A saved moment, as a date and time field needs it. */
+      dayTime: (value: string) => toLocalText(new Date(value), timezone),
       money: (value: string) => amount.format(Number(value)),
       number: (value: number) => number.format(value),
     };

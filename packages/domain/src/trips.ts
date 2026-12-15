@@ -1,5 +1,7 @@
 import { addMinutes } from './time.js';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export const TRIP_STATUSES = [
   'WILL_CALL',
   'SCHEDULED',
@@ -45,6 +47,50 @@ export type FinishedStatus = (typeof FINISHED_STATUSES)[number];
 /** What a finished trip can be corrected to. Other trips go on with their usual steps. */
 export const correctedStatuses = (status: TripStatus): readonly FinishedStatus[] =>
   isFinished(status) ? FINISHED_STATUSES.filter((other) => other !== status) : [];
+
+/** Whether the trip really took place, so it has a driver and a vehicle. */
+export const keepsCrew = (status: TripStatus): boolean =>
+  status === 'COMPLETED' || status === 'NO_SHOW';
+
+/** Real times of a trip on the clock of the company, as `YYYY-MM-DDTHH:mm`. */
+export interface RealTimes {
+  readonly pickedUpAt: string | null;
+  readonly droppedOffAt: string | null;
+}
+
+export type RealTimeProblem =
+  'invalid_type' | 'not_near_trip_day' | 'future_time' | 'dropoff_before_pickup';
+
+/**
+ * Checks corrected times of a completed trip. Times that stay the same are not checked again.
+ * One day before and after is allowed, because a night trip can pass midnight.
+ */
+export function realTimeProblems(
+  serviceDate: string,
+  saved: RealTimes,
+  corrected: RealTimes,
+  now: string,
+): Partial<Record<keyof RealTimes, RealTimeProblem>> {
+  const problemOf = (name: keyof RealTimes): RealTimeProblem | undefined => {
+    const time = corrected[name];
+    if (time === saved[name]) return undefined;
+    // A time that is known cannot become unknown.
+    if (time === null) return 'invalid_type';
+    const away = Math.abs(Date.parse(time.slice(0, 10)) - Date.parse(serviceDate));
+    if (away > DAY_MS) return 'not_near_trip_day';
+    return time > now ? 'future_time' : undefined;
+  };
+  const { pickedUpAt, droppedOffAt } = corrected;
+  const changed = pickedUpAt !== saved.pickedUpAt || droppedOffAt !== saved.droppedOffAt;
+  const wrongOrder =
+    changed && pickedUpAt !== null && droppedOffAt !== null && droppedOffAt <= pickedUpAt;
+  const pickup = problemOf('pickedUpAt');
+  const dropoff = problemOf('droppedOffAt') ?? (wrongOrder ? 'dropoff_before_pickup' : undefined);
+  return {
+    ...(pickup !== undefined && { pickedUpAt: pickup }),
+    ...(dropoff !== undefined && { droppedOffAt: dropoff }),
+  };
+}
 
 /** Not started and not finished, so it can still be cancelled together with others. */
 export const PLANNED_STATUSES = ['WILL_CALL', 'SCHEDULED', 'ASSIGNED'] as const;

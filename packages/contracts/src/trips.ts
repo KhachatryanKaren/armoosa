@@ -2,7 +2,14 @@ import { FINISHED_STATUSES, TRIP_STATUSES } from '@armoosa/domain';
 import { z } from 'zod';
 import { idSchema, optionalTextSchema as optionalText, textSchema as text } from './common.js';
 import { problemSchema } from './problems.js';
-import { clockTime, date, optionalReference, optionalTime, pastDate } from './records/fields.js';
+import {
+  clockTime,
+  date,
+  optionalDayTime,
+  optionalReference,
+  optionalTime,
+  pastDate,
+} from './records/fields.js';
 import { checkAppointment, checkReturn, RETURN_TRIPS, rideFields } from './records/ride.js';
 
 export const tripStatusSchema = z.enum(TRIP_STATUSES);
@@ -101,6 +108,8 @@ export const tripSchema = z.object({
   standingOrderId: idSchema.nullable(),
   /** Done outside the system and written down afterwards. */
   isOutside: z.boolean(),
+  /** Changed after it was finished. */
+  isCorrected: z.boolean(),
   /** Responsible for this trip. Empty: those of its driver. */
   dispatcherIds: z.array(idSchema),
 });
@@ -119,6 +128,8 @@ export type TripEvent = z.infer<typeof tripEventSchema>;
 /** One opened trip: everything for the form, with its history. */
 export const openedTripSchema = z.object({
   trip: tripSchema,
+  /** When it was last saved. A correction is refused if somebody was faster. */
+  version: moment,
   input: z.object({
     memberId: idSchema,
     serviceDate: z.iso.date(),
@@ -149,10 +160,14 @@ export const openedTripSchema = z.object({
   names: z.record(z.string(), z.string()),
   /** What really happened. Empty until the trip gets there. */
   done: z.object({
+    driverId: idSchema.nullable(),
     driverName: z.string().nullable(),
+    vehicleId: idSchema.nullable(),
     vehicleName: z.string().nullable(),
     pickedUpAt: moment.nullable(),
     droppedOffAt: moment.nullable(),
+    noShowReasonId: idSchema.nullable(),
+    noShowReason: z.string().nullable(),
   }),
   /** Responsible for the driver of its run. */
   driverDispatcherIds: z.array(idSchema),
@@ -212,6 +227,34 @@ export const correctTripSchema = z
     }
   });
 export type CorrectTripInput = z.infer<typeof correctTripSchema>;
+
+/**
+ * Changes the details of a finished trip. The passenger, the day and the planned times stay: a
+ * trip is late or on time compared to its plan.
+ */
+export const correctDetailsSchema = tripFields
+  .omit({
+    memberId: true,
+    serviceDate: true,
+    willCall: true,
+    pickupTime: true,
+    windowMinutes: true,
+    appointmentTime: true,
+  })
+  .extend({
+    /** What the person saw, from the opened trip. */
+    version: moment,
+    /** Real times, used only for a completed trip. */
+    pickedUpAt: optionalDayTime,
+    droppedOffAt: optionalDayTime,
+    /** Who did it, used only when somebody drove there. */
+    driverId: optionalReference,
+    vehicleId: optionalReference,
+    /** Used only for a no-show. */
+    noShowReasonId: optionalReference,
+    reason: text(300),
+  });
+export type CorrectDetailsInput = z.infer<typeof correctDetailsSchema>;
 
 /** Another driver or vehicle for the rest of the day. */
 export const changeRunSchema = z.object({

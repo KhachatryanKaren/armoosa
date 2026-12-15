@@ -79,7 +79,7 @@ The items marked done were tested with an in-memory database. They start working
 - [~] Ride length is assumed to be 60 minutes when there is no appointment (needs a maps provider)
 - [~] Updates from other dispatchers come every 15 seconds. Instant updates are missing
 - [x] Extra stops on the way, up to 5, in order. The way back and standing orders have none
-- [~] Correcting how a finished trip ended, with a reason. Missing: correcting its times and other details
+- [x] Correcting how a finished trip ended, and its real times, driver, vehicle, places and other details, with a reason. The passenger, the day and the planned times stay
 - [x] Recording a finished trip that was done outside the system
 - [x] Moving trips by dragging onto a run or back to "Not assigned"
 - [x] Units: usual driver, vehicle and garage. Choosing a unit fills them in a run

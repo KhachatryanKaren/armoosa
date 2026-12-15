@@ -61,6 +61,12 @@ export const optionalTime = z
   .nullish()
   .transform((value) => value || null);
 
+/** A day and a time on the clock of the company, `YYYY-MM-DDTHH:mm`. */
+export const optionalDayTime = z
+  .union([z.literal(''), z.iso.datetime({ local: true, precision: -1 })])
+  .nullish()
+  .transform((value) => value || null);
+
 /** Always saved from Monday to Sunday, each day once. */
 export const weekdays = z
   .array(z.enum(WEEKDAYS))

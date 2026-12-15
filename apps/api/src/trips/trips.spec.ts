@@ -10,7 +10,7 @@ import {
   type RecordKind,
   type Trip,
 } from '@armoosa/contracts';
-import type { Permission } from '@armoosa/domain';
+import { toLocalText, type Permission } from '@armoosa/domain';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { startTestApi, type Browser, type TestApi } from '../testing.js';
@@ -202,7 +202,7 @@ describe('trips', () => {
       .send(opened.input)
       .expect(200);
     const again = openedTripSchema.parse((await owner.get(path(`trips/${id}`))).body);
-    expect(again).toEqual(opened);
+    expect(again).toEqual({ ...opened, version: again.version });
   });
 
   it.each([
@@ -485,6 +485,10 @@ describe('trips', () => {
 
       const opened = openedTripSchema.parse((await owner.get(path(`trips/${trip.id}`))).body);
       expect(opened.done).toEqual({
+        driverId,
+        vehicleId,
+        noShowReasonId: null,
+        noShowReason: null,
         driverName: 'Ann Lee',
         vehicleName: '1 P1',
         pickedUpAt: '2026-01-20T17:00:00.000Z',
@@ -557,6 +561,220 @@ describe('trips', () => {
         data: { allowFinishedTripCorrection: false },
       });
       await correct(id, body).expect(403);
+    });
+  });
+
+  describe('correcting the details of a finished trip', () => {
+    const PAST = '2026-01-20';
+    const open = async (id: string) =>
+      openedTripSchema.parse((await owner.get(path(`trips/${id}`)).expect(200)).body);
+    const driver = (firstName: string, status = 'ACTIVE') =>
+      add('drivers', { firstName, lastName: 'Lee', urgentButton: true, status });
+    const correct = (id: string, body: object, by = owner) =>
+      by.post(path(`trips/${id}/correct-details`)).send({ reason: 'Wrong clock', ...body });
+
+    /** A trip from 09:00 to 10:30 and everything the form sends back for it. */
+    async function finished(change: object = {}) {
+      const response = await owner
+        .post(path('trips/outside'))
+        .send(tripInput({ serviceDate: PAST, dropoffTime: '10:30', ...change }));
+      expect(response.status, JSON.stringify(response.body)).toBe(201);
+      const { id } = tripSchema.parse(response.body);
+      const { input, version, done } = await open(id);
+      const body = {
+        ...input,
+        version,
+        driverId: done.driverId,
+        vehicleId: done.vehicleId,
+        pickedUpAt: `${PAST}T09:00`,
+        droppedOffAt: `${PAST}T10:30`,
+      };
+      return { id, body };
+    }
+
+    it('changes times, crew and places, and keeps the old values in the history', async () => {
+      const { id, body } = await finished({ driverId: await driver('Ann') });
+      expect((await open(id)).trip.isCorrected).toBe(false);
+      // The right driver may have left the company since then.
+      const driverId = await driver('Bob', 'INACTIVE');
+      const response = await correct(id, {
+        ...body,
+        driverId,
+        pickedUpAt: `${PAST}T09:20`,
+        dropoffAddress: '9 Elm St, Burbank',
+        stops: [{ address: '3 Pine Rd' }],
+        escorts: 1,
+        notes: 'Call first',
+      }).expect(200);
+      expect(tripSchema.parse(response.body)).toMatchObject({
+        isCorrected: true,
+        status: 'COMPLETED',
+        pickupAt: '2026-01-20T17:20:00.000Z',
+        dropoffAddress: '9 Elm St, Burbank',
+        stops: [{ address: '3 Pine Rd' }],
+        escorts: 1,
+      });
+
+      const opened = await open(id);
+      expect(opened.trip.isCorrected).toBe(true);
+      expect(opened.done).toMatchObject({
+        driverName: 'Bob Lee',
+        pickedUpAt: '2026-01-20T17:20:00.000Z',
+        droppedOffAt: '2026-01-20T18:30:00.000Z',
+      });
+      expect(opened.events.at(-1)).toMatchObject({
+        fromStatus: 'COMPLETED',
+        toStatus: 'COMPLETED',
+        note: '09:00 – 10:30 → 09:20 – 10:30. Ann Lee, – → Bob Lee, –. Wrong clock',
+      });
+      const event = await api.client.auditEvent.findFirstOrThrow({
+        where: { entityId: id, action: 'UPDATE' },
+      });
+      expect(event).toMatchObject({
+        reason: 'Wrong clock',
+        before: { pickedUpAt: `${PAST}T09:00`, dropoffAddress: '2 Oak Ave, Burbank' },
+        after: { pickedUpAt: `${PAST}T09:20`, notes: '[protected]', driverId },
+      });
+      expect(JSON.stringify(event)).not.toContain('Call first');
+    });
+
+    it('keeps the plan, so a late trip stays late', async () => {
+      const runId = await createRun('Morning', { driverId: await driver('Ann') });
+      const { id } = await createTrip();
+      await assign(id, runId).expect(200);
+      const steps = ['ASSIGNED', 'EN_ROUTE', 'ARRIVED', 'ON_BOARD', 'COMPLETED'] as const;
+      for (const [index, from] of steps.slice(0, -1).entries()) {
+        await step(id, from, steps[index + 1] ?? '').expect(200);
+      }
+      // Done today for a trip of another day: times that stay the same are not checked again.
+      const { trip, input, version, done } = await open(id);
+      const row = await api.client.trip.findUniqueOrThrow({ where: { id } });
+      const { timezone } = await api.client.companySettings.findUniqueOrThrow({
+        where: { companyId },
+      });
+      const body = {
+        ...input,
+        version,
+        driverId: done.driverId,
+        pickedUpAt: toLocalText(row.pickedUpAt ?? expect.fail('no pickup'), timezone),
+        droppedOffAt: toLocalText(row.droppedOffAt ?? expect.fail('no drop-off'), timezone),
+        pickupTime: '05:00',
+        escorts: 2,
+      };
+      await correct(id, body).expect(200);
+      const after = await open(id);
+      expect(after.trip).toMatchObject({
+        escorts: 2,
+        runId,
+        pickupAt: trip.pickupAt,
+        pickupUntil: trip.pickupUntil,
+        appointmentAt: trip.appointmentAt,
+      });
+      expect(after.done).toEqual(done);
+      expect(after.events.at(-1)?.note).toBe('Wrong clock');
+      expect((await board()).runs[0]?.trips[0]?.isCorrected).toBe(true);
+    });
+
+    it.each([
+      [{ reason: ' ' }, 'reason'],
+      [{ pickupAddress: '' }, 'pickupAddress'],
+      [{ pickedUpAt: '' }, 'pickedUpAt'],
+      [{ pickedUpAt: '09:10' }, 'pickedUpAt'],
+      [{ droppedOffAt: `${PAST}T08:00` }, 'droppedOffAt'],
+      [{ droppedOffAt: '2026-02-20T10:30' }, 'droppedOffAt'],
+      [{ vehicleId: crypto.randomUUID() }, ''],
+    ])('refuses: %o', async (change, field) => {
+      const { id, body } = await finished();
+      const response = await correct(id, { ...body, ...change }).expect(400);
+      expect(response.body).toHaveProperty(['error', 'fields', field]);
+      expect((await open(id)).trip.isCorrected).toBe(false);
+    });
+
+    it('accepts a drop-off after midnight', async () => {
+      const { id, body } = await finished();
+      await correct(id, {
+        ...body,
+        pickedUpAt: `${PAST}T23:40`,
+        droppedOffAt: '2026-01-21T00:15',
+      }).expect(200);
+      expect((await open(id)).events.at(-1)?.note).toBe(
+        '09:00 – 10:30 → 23:40 – 2026-01-21 00:15. Wrong clock',
+      );
+    });
+
+    it('ignores times and crew where nobody drove, and needs a reason for a no-show', async () => {
+      const noShowReasonId = await add('noShowReasons', {
+        code: 'GONE',
+        label: 'Already gone',
+        billable: false,
+        sortOrder: 1,
+        status: 'ACTIVE',
+      });
+      const { id } = await createTrip();
+      await step(id, 'SCHEDULED', 'CANCELLED').expect(200);
+      const again = async (change: object) => {
+        const { input, version } = await open(id);
+        const times = { pickedUpAt: `${PAST}T09:00`, droppedOffAt: `${PAST}T10:00` };
+        return correct(id, { ...input, version, ...times, ...change });
+      };
+      const driverId = await driver('Ann');
+      expect((await again({ driverId, escorts: 1 })).status).toBe(200);
+      expect((await open(id)).done).toMatchObject({ driverId: null, pickedUpAt: null });
+
+      await owner
+        .post(path(`trips/${id}/correct`))
+        .send({ from: 'CANCELLED', to: 'NO_SHOW', noShowReasonId, reason: 'x' })
+        .expect(200);
+      expect((await again({ driverId })).status).toBe(400);
+      expect((await again({ driverId, noShowReasonId })).status).toBe(200);
+      expect((await open(id)).done).toMatchObject({
+        driverName: 'Ann Lee',
+        pickedUpAt: null,
+        noShowReason: 'Already gone',
+      });
+    });
+
+    it('checks a new authorization', async () => {
+      const { id, body } = await finished();
+      const covered = { payerId: ids.payer, authorizationId: ids.authorization };
+      expect(codeOf((await correct(id, { ...body, ...covered }).expect(409)).body)).toBe(
+        'authorization_not_valid',
+      );
+      expect((await open(id)).input.authorizationId).toBeNull();
+      await correct(id, { ...body, payerId: ids.payer }).expect(200);
+    });
+
+    it('is refused for older data, open trips, missing rights and other companies', async () => {
+      const { id, body } = await finished();
+      await correct(id, { ...body, escorts: 1 }).expect(200);
+      expect(codeOf((await correct(id, { ...body, escorts: 2 }).expect(409)).body)).toBe(
+        'changed_meanwhile',
+      );
+      const { version } = await open(id);
+      await correct(id, { ...body, escorts: 1, version }).expect(200);
+      // Saving the same values again leaves no trace in the history.
+      expect((await open(id)).events).toHaveLength(2);
+
+      const planned = await createTrip();
+      const plan = await open(planned.id);
+      const planBody = { ...plan.input, version: plan.version };
+      expect(codeOf((await correct(planned.id, planBody).expect(409)).body)).toBe(
+        'step_not_allowed',
+      );
+
+      const current = { ...body, version: (await open(id)).version, escorts: 3 };
+      await correct(id, current, await employee(['dispatch:edit', 'trips:edit'])).expect(403);
+      const other = await api.createCompany(`details-${companyNumber}`);
+      const stranger = await api.join(other.token);
+      await stranger
+        .post(path(`trips/${id}/correct-details`, other.companyId))
+        .send({ ...current, reason: 'x' })
+        .expect(404);
+      await api.client.companySettings.update({
+        where: { companyId },
+        data: { allowFinishedTripCorrection: false },
+      });
+      await correct(id, current).expect(403);
     });
   });
 

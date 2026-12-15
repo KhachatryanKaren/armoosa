@@ -2,6 +2,7 @@ import {
   openedTripSchema,
   tripPageSchema,
   tripSchema,
+  type CorrectDetailsInput,
   type NewTripInput,
   type OutsideTripInput,
   type TripInput,
@@ -87,6 +88,17 @@ export function useCorrectTrip(id: string) {
     mutationFn: (input: Readonly<Record<string, string>>) =>
       api.submit('POST', path(`trips/${id}/correct`), input, tripSchema),
     onSettled: refresh,
+  });
+}
+
+export function useCorrectDetails(id: string) {
+  const { path } = useCompany();
+  const refresh = useRefreshTrips();
+  return useMutation({
+    mutationFn: async (input: CorrectDetailsInput): Promise<void> => {
+      await api.submit('POST', path(`trips/${id}/correct-details`), input, tripSchema);
+    },
+    onSuccess: refresh,
   });
 }
 

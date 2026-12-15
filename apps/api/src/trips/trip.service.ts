@@ -1,6 +1,7 @@
 import type {
   Board,
   ChangeRunInput,
+  CorrectDetailsInput,
   CorrectTripInput,
   NewTripInput,
   OpenedTrip,
@@ -13,6 +14,7 @@ import type {
 } from '@armoosa/contracts';
 import { isReferenceViolation, type Prisma, type Transaction } from '@armoosa/database';
 import {
+  addMinutes,
   assignmentBlockers,
   authorizationProblem,
   bySeverity,
@@ -24,11 +26,16 @@ import {
   correctedStatuses,
   isCancelled,
   isFinished,
+  keepsCrew,
   nextSteps,
   PLANNED_STATUSES,
+  realTimeProblems,
   runWarnings,
   toLocal,
+  toLocalText,
   toMoment,
+  type AuthorizationProblem,
+  type RealTimes,
   type RunWarning,
   type TripStatus,
 } from '@armoosa/domain';
@@ -39,11 +46,15 @@ import { conflict, forbidden, invalid, notFound } from '../common/app-error.js';
 import { toProblem } from '../problems/problem.service.js';
 import {
   crewOf,
+  DONE_INCLUDE,
+  doneChange,
   hideNotes,
   isoOf,
   personName,
   plannedTimes,
   RUN_INCLUDE,
+  toDetailsData,
+  toDoneValues,
   toPlannedTrip,
   toReturnInput,
   toRunFacts,
@@ -123,6 +134,7 @@ export class TripService {
           authorization: true,
           driver: true,
           vehicle: true,
+          noShowReason: true,
           run: { include: { driver: { include: { dispatchers: true } } } },
           stops: { orderBy: { position: 'asc' }, include: { facility: true } },
           events: { orderBy: { id: 'asc' } },
@@ -142,17 +154,25 @@ export class TripService {
         [pickupFacility?.id, pickupFacility?.name],
         [dropoffFacility?.id, dropoffFacility?.name],
         [authorization?.id, authorization?.number],
+        [row.driver?.id, row.driver && personName(row.driver)],
+        [row.vehicle?.id, row.vehicle && vehicleName(row.vehicle)],
+        [row.noShowReason?.id, row.noShowReason?.label],
         ...row.stops.map(({ facility }) => [facility?.id, facility?.name]),
-      ].filter((pair): pair is [string, string] => pair.every((part) => part !== undefined));
+      ].filter((pair): pair is [string, string] => pair.every((part) => part != null));
       return {
         trip,
+        version: row.updatedAt.toISOString(),
         input: toTripInput(row, timezone),
         names: Object.fromEntries(names),
         done: {
+          driverId: row.driverId,
           driverName: row.driver && personName(row.driver),
+          vehicleId: row.vehicleId,
           vehicleName: row.vehicle && vehicleName(row.vehicle),
           pickedUpAt: isoOf(row.pickedUpAt),
           droppedOffAt: isoOf(row.droppedOffAt),
+          noShowReasonId: row.noShowReasonId,
+          noShowReason: row.noShowReason?.label ?? null,
         },
         driverDispatcherIds: row.run?.driver?.dispatchers.map(({ userId }) => userId) ?? [],
         canCorrect: allowFinishedTripCorrection && can(member, 'tripCorrections:edit'),
@@ -366,10 +386,7 @@ export class TripService {
     const { from, to, reason, noShowReasonId } = input;
     return this.saving(() =>
       member.run(async (tx) => {
-        const { allowFinishedTripCorrection } = await this.rules(tx, companyId);
-        if (!allowFinishedTripCorrection) {
-          throw forbidden('The company does not allow correcting finished trips');
-        }
+        await this.correctionRules(tx, companyId);
         const row = await this.lock(tx, companyId, id);
         if (row.status !== from) {
           throw changedMeanwhile();
@@ -396,9 +413,133 @@ export class TripService {
           after: { status: to },
           reason,
         });
-        return toTrip(updated);
+        return { ...toTrip(updated), isCorrected: true };
       }),
     );
+  }
+
+  /** Changes the times, the crew or other details of a finished trip. Its plan stays. */
+  correctDetails(member: Member, id: string, input: CorrectDetailsInput): Promise<Trip> {
+    const { companyId } = member;
+    const {
+      version,
+      reason,
+      pickedUpAt,
+      droppedOffAt,
+      driverId,
+      vehicleId,
+      noShowReasonId,
+      ...details
+    } = input;
+    return this.saving(() =>
+      member.run(async (tx) => {
+        const rules = await this.correctionRules(tx, companyId);
+        const { timezone } = rules;
+        const { status, updatedAt } = await this.lock(tx, companyId, id);
+        if (!isFinished(status)) {
+          throw conflict('step_not_allowed', 'Only a finished trip can be corrected');
+        }
+        if (updatedAt.toISOString() !== version) {
+          throw changedMeanwhile();
+        }
+        if (status === 'NO_SHOW' && noShowReasonId === null) {
+          throw invalid({ noShowReasonId: 'invalid_type' });
+        }
+        const row = await tx.trip.findFirstOrThrow({
+          where: { id, companyId },
+          include: DONE_INCLUDE,
+        });
+
+        const times =
+          status === 'COMPLETED' ? this.realTimes(row, { pickedUpAt, droppedOffAt }, timezone) : {};
+        const { columns, stops } = toDetailsData(companyId, details);
+        const updated = await tx.trip.update({
+          where: { id, companyId },
+          data: {
+            ...columns,
+            stops: { deleteMany: {}, create: stops },
+            ...times,
+            // The plan of a trip done outside is its real pickup.
+            ...(row.isOutside &&
+              times.pickedUpAt && {
+                pickupAt: times.pickedUpAt,
+                pickupUntil: addMinutes(
+                  times.pickedUpAt,
+                  row.windowMinutes ?? rules.pickupWindowMinutes,
+                ),
+              }),
+            ...(keepsCrew(status) && { driverId, vehicleId }),
+            ...(status === 'NO_SHOW' && { noShowReasonId }),
+          },
+          include: DONE_INCLUDE,
+        });
+        if (
+          updated.authorizationId !== null &&
+          (updated.authorizationId !== row.authorizationId || updated.payerId !== row.payerId)
+        ) {
+          const problem = await this.authorizationProblemOf(tx, updated);
+          // A trip that was not completed does not use up an authorization.
+          if (problem !== 'authorization_used_up' || status === 'COMPLETED') {
+            this.refuse(problem);
+          }
+        }
+
+        const valuesOf = (trip: typeof row) => ({
+          ...toTripValues(toTripInput(trip, timezone)),
+          ...toDoneValues(trip, timezone),
+        });
+        const changes = changedValues(valuesOf(row), valuesOf(updated));
+        if (changes === null) {
+          return toTrip(updated);
+        }
+        const note = [doneChange(row, updated, timezone), reason].filter((part) => part !== null);
+        // The same status twice: only the details have changed.
+        await this.addEvent(tx, member, id, status, status, note.join('. '));
+        await this.audit.record(tx, member, {
+          action: 'UPDATE',
+          entityType: 'trip',
+          entityId: id,
+          before: hideNotes(changes.before),
+          after: hideNotes(changes.after),
+          reason,
+        });
+        return { ...toTrip(updated), isCorrected: true };
+      }),
+    );
+  }
+
+  /** The corrected times as moments. A time that stays keeps its seconds. */
+  private realTimes(
+    row: TripRow,
+    corrected: RealTimes,
+    timezone: string,
+  ): { pickedUpAt?: Date; droppedOffAt?: Date } {
+    const textOf = (moment: Date | null) => moment && toLocalText(moment, timezone);
+    const saved = { pickedUpAt: textOf(row.pickedUpAt), droppedOffAt: textOf(row.droppedOffAt) };
+    const problems = realTimeProblems(
+      row.serviceDate.toISOString().slice(0, 10),
+      saved,
+      corrected,
+      toLocalText(new Date(), timezone),
+    );
+    if (Object.keys(problems).length > 0) {
+      throw invalid(problems);
+    }
+    const changed = (name: keyof RealTimes) => {
+      const text = corrected[name];
+      return text === null || text === saved[name]
+        ? {}
+        : { [name]: toMoment(text.slice(0, 10), text.slice(11), timezone) };
+    };
+    return { ...changed('pickedUpAt'), ...changed('droppedOffAt') };
+  }
+
+  private async correctionRules(tx: Transaction, companyId: string) {
+    const rules = await this.rules(tx, companyId);
+    if (!rules.allowFinishedTripCorrection) {
+      throw forbidden('The company does not allow correcting finished trips');
+    }
+    return rules;
   }
 
   /** Gives a run another driver or vehicle. Its unfinished trips remember the change. */
@@ -598,6 +739,19 @@ export class TripService {
 
   /** Refuses a trip that its authorization does not cover. */
   private async checkAuthorization(tx: Transaction, row: TripRow): Promise<void> {
+    this.refuse(await this.authorizationProblemOf(tx, row));
+  }
+
+  private refuse(problem: AuthorizationProblem | null): void {
+    if (problem !== null) {
+      throw conflict(problem, `The authorization does not allow this trip: ${problem}`);
+    }
+  }
+
+  private async authorizationProblemOf(
+    tx: Transaction,
+    row: TripRow,
+  ): Promise<AuthorizationProblem | null> {
     const { companyId, authorizationId } = row;
     if (authorizationId !== null) {
       // Two dispatchers cannot use up the last authorized trip at the same time.
@@ -608,7 +762,7 @@ export class TripService {
       authorizationId === null
         ? null
         : await tx.authorization.findFirstOrThrow({ where: { id: authorizationId, companyId } });
-    const problem = authorizationProblem(
+    return authorizationProblem(
       {
         serviceDate: row.serviceDate.toISOString().slice(0, 10),
         memberId: row.memberId,
@@ -631,9 +785,6 @@ export class TripService {
         }),
       },
     );
-    if (problem !== null) {
-      throw conflict(problem, `The authorization does not allow this trip: ${problem}`);
-    }
   }
 
   /** Other changes of the same trip wait until this one is finished. */

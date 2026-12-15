@@ -26,11 +26,11 @@ export function TripSheet({ id, outside = false, day, onClose }: TripSheetProps)
   const t = useTranslations('trips');
   const errorText = useErrorText();
   const opened = useOpenedTrip(id);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<'plan' | 'correct' | null>(null);
   const [dirty, setDirty] = useState(false);
   const [asksToDiscard, setAsksToDiscard] = useState(false);
   const stopEditing = () => {
-    setEditing(false);
+    setEditing(null);
     setDirty(false);
     setAsksToDiscard(false);
   };
@@ -42,7 +42,10 @@ export function TripSheet({ id, outside = false, day, onClose }: TripSheetProps)
 
   let title = outside ? t('outside.add') : t('add');
   if (id !== null) {
-    title = editing ? t('edit') : t('one', { number: opened.data?.trip.number ?? '' });
+    const number = opened.data?.trip.number ?? '';
+    title = { plan: t('edit'), correct: t('correct.openDetails'), none: t('one', { number }) }[
+      editing ?? 'none'
+    ];
   }
 
   return (
@@ -60,7 +63,7 @@ export function TripSheet({ id, outside = false, day, onClose }: TripSheetProps)
       {id === null && (
         <TripForm
           opened={null}
-          outside={outside}
+          mode={outside ? 'outside' : 'plan'}
           day={day}
           onDone={onClose}
           onCancel={onClose}
@@ -68,10 +71,16 @@ export function TripSheet({ id, outside = false, day, onClose }: TripSheetProps)
         />
       )}
       {opened.data !== undefined &&
-        (editing ? (
-          <TripForm opened={opened.data} onDone={stopEditing} onCancel={stopEditing} {...leaving} />
+        (editing === null ? (
+          <TripDetails opened={opened.data} onEdit={setEditing} />
         ) : (
-          <TripDetails opened={opened.data} onEdit={() => setEditing(true)} />
+          <TripForm
+            opened={opened.data}
+            mode={editing}
+            onDone={stopEditing}
+            onCancel={stopEditing}
+            {...leaving}
+          />
         ))}
     </Sheet>
   );
