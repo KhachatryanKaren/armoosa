@@ -40,7 +40,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - The change history asks for the password again, every finished day is sealed, and a change made directly in the database is noticed and reported to the owners
 - Pages open faster: fewer trips to the database for each request, and the pages of the menu are loaded early. `pnpm start` runs the fast version, `pnpm run dev` is slower because it prepares each page when it is opened first
 - Runs of the run schedules are created every night, 14 days ahead. The number of days is in the settings, and 0 turns it off
-- Instant updates: the board, trips, alerts and overview show the changes of other people at once, and drivers see the changes of the office at once, with a notice that stays until they confirm it. The board shows who has not read the change
+- Instant updates: the board, trips, alerts and overview show the changes of other people at once, and drivers see the changes of the office at once, with a notice that stays until they confirm it. The board shows who has not read the change, and after 10 minutes there is an alert when the driver is on shift or a pickup is near
 - The API can use its own database login without the rights of the owner. It starts to use it after `pnpm run db:login`
 - An owner can turn off two-step login for a person who lost the phone and the recovery codes. `pnpm run two-step:reset` does it for owners and for people who work in several companies
 - The import divides a column with the whole name into first, middle and last name, and shows the names that can be divided in more than one way

@@ -6,6 +6,7 @@ export const ALERT_KINDS = [
   'PROBLEM',
   'LATE',
   'APPOINTMENT_RISK',
+  'NOT_READ',
   'PICKUP_SOON',
   'WILL_CALL',
   'NO_LOCATION',
@@ -69,6 +70,27 @@ export function tripAlerts(trip: WatchedTrip, rules: AlertRules, now: Date): Tri
   }
   return alerts;
 }
+
+/** A driver who is driving or helps a passenger cannot read at once. */
+const READING_MINUTES = 10;
+/** Nearer than this, a driver may already go to the wrong place. */
+const READ_BEFORE_MINUTES = 60;
+
+interface UnreadRun {
+  /** When the plan was changed last. */
+  readonly changedAt: Date;
+  readonly isOnShift: boolean;
+  /** Of the trips that are still planned, and of cancelled ones: nobody should drive there. */
+  readonly pickups: readonly Date[];
+}
+
+/** Whether somebody has to call a driver who has not read the last change. */
+export const needsCall = ({ changedAt, isOnShift, pickups }: UnreadRun, now: Date): boolean =>
+  addMinutes(changedAt, READING_MINUTES) <= now &&
+  (isOnShift ||
+    pickups.some(
+      (pickup) => Math.abs(pickup.getTime() - now.getTime()) <= READ_BEFORE_MINUTES * 60_000,
+    ));
 
 /** For sorting: the most urgent kind first, and in it the longest waiting. */
 export const byUrgency = (a: TripAlert, b: TripAlert): number =>

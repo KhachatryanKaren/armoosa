@@ -45,7 +45,7 @@ import { AuditService, changedValues } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
 import { conflict, forbidden, invalid, notFound } from '../common/app-error.js';
 import { decrypt } from '../common/encryption.js';
-import { planVersion } from '../driver/plan-version.js';
+import { hasToBeRead, planVersion, tripsLeft } from '../driver/plan-version.js';
 import { refuseInvoiced } from '../invoices/locked-trips.js';
 import { toProblem } from '../problems/problem.service.js';
 import { lastPositions, minutesSince, toPosition } from './last-positions.js';
@@ -281,6 +281,8 @@ export class TripService {
         });
         if (keepsRun) {
           await this.checkAssignment(tx, updated, rules);
+        } else if (row.runId !== null) {
+          await tripsLeft(tx, companyId, row.runId);
         }
         if (status !== row.status) {
           await this.addEvent(tx, member, id, row.status, status, null);
@@ -376,6 +378,9 @@ export class TripService {
         include: TRIP_INCLUDE,
       });
       await this.checkAssignment(tx, updated, rules);
+      if (row.runId !== null) {
+        await tripsLeft(tx, companyId, row.runId);
+      }
       const before = runs.find((run) => run.id === row.runId)?.name;
       await this.addEvent(
         tx,
@@ -665,11 +670,9 @@ export class TripService {
       const shiftOf = (run: (typeof runs)[number]) =>
         run.shifts.find(({ driverId }) => driverId === run.driverId);
       const withLogin = new Set(logins.map(({ driverId }) => driverId));
-      const isToday = toLocal(new Date(), rules.timezone).day === date;
+      const today = toLocal(new Date(), rules.timezone).day;
       const unreadOf = (run: (typeof runs)[number], own: readonly TripRow[]) => {
-        const isOpen = run.status === 'PLANNED' || run.status === 'ACTIVE';
-        const isNow = isToday || shiftOf(run) !== undefined;
-        if (!isOpen || !isNow || !withLogin.has(run.driverId)) {
+        if (!hasToBeRead(run, today) || !withLogin.has(run.driverId)) {
           return null;
         }
         const reading = readings.find(

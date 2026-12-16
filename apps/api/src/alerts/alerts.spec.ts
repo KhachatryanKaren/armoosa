@@ -2,6 +2,7 @@ import {
   alertsSchema,
   auditPageSchema,
   createdInvitationSchema,
+  driverWorkSchema,
   recordSchema,
   tripSchema,
   type Alert,
@@ -244,6 +245,88 @@ describe('alerts', () => {
     await api.openHistory(owner, companyId);
     const audit = await owner.get(path('audit?entityType=handled_alert')).expect(200);
     expect(auditPageSchema.parse(audit.body).items).toMatchObject([{ entityId: id }]);
+  });
+
+  it('tell when a driver has not read a change, until they read it', async () => {
+    const invited = await owner
+      .post(path('team/invitations'))
+      .send({
+        email: `${randomUUID()}@example.com`,
+        firstName: 'Dan',
+        lastName: 'Driver',
+        role: 'DRIVER',
+        permissions: [],
+        driverId,
+      })
+      .expect(201);
+    const dan = await api.join(createdInvitationSchema.parse(invited.body).token);
+    const readPlan = async () => {
+      const work = await dan.get(path('driver/work')).expect(200);
+      const run = driverWorkSchema.parse(work.body).runs.find(({ id }) => id === runId);
+      await dan
+        .post(path(`driver/runs/${runId}/read`))
+        .send({ version: run?.version })
+        .expect(204);
+    };
+    /** As if the office had saved everything some time ago. */
+    const letPass = async () => {
+      const updatedAt = fromNow(-11);
+      await api.client.run.updateMany({ where: { companyId }, data: { updatedAt } });
+      await api.client.trip.updateMany({ where: { companyId }, data: { updatedAt } });
+      await api.client.member.updateMany({ where: { companyId }, data: { updatedAt } });
+      await api.client.vehicle.updateMany({ where: { companyId }, data: { updatedAt } });
+    };
+    const assigned = { status: 'ASSIGNED', runId } as const;
+    const first = await addTrip({ ...assigned, pickupAt: fromNow(50) });
+    await letPass();
+    // A driver who does not use the app is not missed.
+    expect(await kinds()).toEqual([]);
+    await readPlan();
+    expect(await kinds()).toEqual([]);
+
+    await api.client.trip.update({ where: { id: first }, data: { pickupAt: fromNow(55) } });
+    expect(await kinds()).toEqual([]);
+    await letPass();
+    const [alert = expect.fail('no alert')] = await alerts();
+    expect(alert).toMatchObject({
+      kind: 'NOT_READ',
+      subjectId: runId,
+      day,
+      trip: null,
+      run: { driverName: 'Dan Driver', driverPhone: '+18185550100' },
+    });
+    await handle(alert).expect(204);
+    expect((await alerts())[0]?.handled).not.toBeNull();
+
+    await readPlan();
+    expect(await kinds()).toEqual([]);
+    await handle(alert).expect(409);
+
+    // Nobody should drive to a cancelled trip.
+    await api.client.trip.update({ where: { id: first }, data: { status: 'CANCELLED' } });
+    await letPass();
+    expect(await kinds()).toEqual(['NOT_READ']);
+    await readPlan();
+
+    // Nothing that is left in the run shows that a trip was taken away.
+    const near = { ...assigned, pickupAt: fromNow(50) };
+    await addTrip(near);
+    const taken = await addTrip(near);
+    await letPass();
+    await readPlan();
+    await owner
+      .put(path(`trips/${taken}/run`))
+      .send({ runId: null })
+      .expect(200);
+    await api.client.trip.updateMany({ where: { id: taken }, data: { serviceDate: new Date(0) } });
+    expect(await kinds()).toEqual([]);
+    await api.client.runReading.updateMany({
+      where: { companyId },
+      data: { tripLeftAt: fromNow(-11) },
+    });
+    expect(await kinds()).toEqual(['NOT_READ']);
+    await api.client.run.update({ where: { id: runId }, data: { status: 'FINISHED' } });
+    expect(await kinds()).toEqual([]);
   });
 
   it('need the right for dispatch, and stay inside the company', async () => {

@@ -1383,12 +1383,14 @@ model DriverShift {
 
 /// The state of a run that its driver has read last. Never the plan itself.
 model RunReading {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  companyId   String   @map("company_id") @db.Uuid
-  runId       String   @map("run_id") @db.Uuid
-  driverId    String   @map("driver_id") @db.Uuid
-  planVersion String   @map("plan_version")
-  readAt      DateTime @map("read_at") @db.Timestamptz(3)
+  id          String    @id @default(uuid(7)) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  runId       String    @map("run_id") @db.Uuid
+  driverId    String    @map("driver_id") @db.Uuid
+  planVersion String    @map("plan_version")
+  readAt      DateTime  @map("read_at") @db.Timestamptz(3)
+  /// When a trip left the run last. The trips that stay do not show it.
+  tripLeftAt  DateTime? @map("trip_left_at") @db.Timestamptz(3)
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
   run     Run     @relation(fields: [companyId, runId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)

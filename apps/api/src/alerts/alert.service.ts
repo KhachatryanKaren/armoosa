@@ -2,7 +2,9 @@ import type { Alert, HandleAlertInput } from '@armoosa/contracts';
 import { together, type Prisma, type Transaction } from '@armoosa/database';
 import {
   byUrgency,
+  isCancelled,
   isDuringShift,
+  needsCall,
   OPEN_DRIVER_STATUSES,
   POSITION_LOST_MINUTES,
   toLocal,
@@ -13,6 +15,7 @@ import { Injectable } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
 import { conflict } from '../common/app-error.js';
+import { hasToBeRead, planChangedAt, planVersion } from '../driver/plan-version.js';
 import { lastPositions, minutesSince } from '../trips/last-positions.js';
 import { personName } from '../trips/trip-data.js';
 
@@ -89,6 +92,7 @@ export class AlertService {
     const found = await together(
       () => this.trips(tx, companyId, now),
       () => this.silentDrivers(tx, companyId, now),
+      () => this.unreadChanges(tx, companyId, now),
       () => this.problems(tx, companyId),
     );
     return found.flat().sort(byUrgency);
@@ -135,6 +139,78 @@ export class AlertService {
       const moment = positions.get(id)?.recordedAt ?? startedAt;
       return minutesSince(moment, now.getTime()) > POSITION_LOST_MINUTES
         ? [{ kind: 'NO_LOCATION', subjectId: id, moment, ...aboutRun(run), problem: null }]
+        : [];
+    });
+  }
+
+  /**
+   * The plan was changed after the driver has read it. Who has never opened the app does not use
+   * it, so only the other alerts watch over them.
+   */
+  private async unreadChanges(tx: Transaction, companyId: string, now: Date): Promise<Found[]> {
+    const where = {
+      status: { in: ['PLANNED', 'ACTIVE'] },
+      driver: { membership: { isNot: null } },
+      readings: { some: {} },
+      // The day of the company can be one behind, and a night shift belongs to the day before.
+      serviceDate: {
+        gte: new Date(now.getTime() - 3 * DAY_MS),
+        lte: new Date(now.getTime() + DAY_MS),
+      },
+    } as const satisfies Prisma.RunWhereInput;
+    const [{ timezone }, runs, trips] = await together(
+      () => tx.companySettings.findUniqueOrThrow({ where: { companyId } }),
+      () =>
+        tx.run.findMany({
+          where: { companyId, ...where },
+          include: {
+            ...RUN_INCLUDE,
+            vehicle: true,
+            readings: true,
+            shifts: { where: { endedAt: null } },
+          },
+        }),
+      () =>
+        tx.trip.findMany({
+          where: { companyId, run: where },
+          include: {
+            member: true,
+            levelOfService: true,
+            stops: { orderBy: { position: 'asc' } },
+          },
+        }),
+    );
+    const today = toLocal(now, timezone).day;
+    return runs.flatMap((run) => {
+      const reading = run.readings.find(({ driverId }) => driverId === run.driverId);
+      const own = trips.filter(({ runId }) => runId === run.id);
+      if (
+        reading === undefined ||
+        !hasToBeRead(run, today) ||
+        reading.planVersion === planVersion(run, own)
+      ) {
+        return [];
+      }
+      const unread = {
+        changedAt: planChangedAt(run, own, reading),
+        isOnShift: run.shifts.some(
+          (shift) => shift.driverId === run.driverId && isDuringShift(now, shift),
+        ),
+        pickups: own
+          .filter(({ status }) => status === 'ASSIGNED' || isCancelled(status))
+          .map(({ pickupAt }) => pickupAt)
+          .filter((pickupAt) => pickupAt !== null),
+      };
+      return needsCall(unread, now)
+        ? [
+            {
+              kind: 'NOT_READ' as const,
+              subjectId: run.id,
+              moment: reading.readAt,
+              ...aboutRun(run),
+              problem: null,
+            },
+          ]
         : [];
     });
   }

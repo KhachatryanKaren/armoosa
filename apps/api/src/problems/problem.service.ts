@@ -5,6 +5,7 @@ import { Injectable } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
 import { conflict, invalid, notFound } from '../common/app-error.js';
+import { tripsLeft } from '../driver/plan-version.js';
 
 const dayOf = (date: Date) => date.toISOString().slice(0, 10);
 
@@ -112,6 +113,7 @@ export class ProblemService {
       where: { companyId, id: { in: trips.map(({ id }) => id) } },
       data: { runId: null, status: 'SCHEDULED' },
     });
+    await tripsLeft(tx, companyId, run.id);
     await tx.tripEvent.createMany({
       data: trips.map(({ id, status }) => ({
         companyId,

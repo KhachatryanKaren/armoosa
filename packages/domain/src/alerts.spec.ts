@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byUrgency, tripAlerts } from './alerts.js';
+import { byUrgency, needsCall, tripAlerts } from './alerts.js';
 import type { TripStatus } from './trips.js';
 
 const at = (time: string) => new Date(`2027-01-20T${time}:00Z`);
@@ -73,5 +73,28 @@ describe('alerts of a trip', () => {
       { kind: 'LATE', moment: at('08:00') },
     ] as const;
     expect([...sorted].sort(byUrgency)).toEqual([sorted[2], sorted[1], sorted[0]]);
+  });
+});
+
+describe('a change that the driver has not read', () => {
+  const asks = (now: string, change: object = {}) =>
+    needsCall(
+      { changedAt: at('08:00'), isOnShift: false, pickups: [at('09:30')], ...change },
+      at(now),
+    );
+
+  it('needs a call when a pickup is near, and not in the first minutes', () => {
+    expect(asks('08:29')).toBe(false);
+    expect(asks('08:30')).toBe(true);
+    expect(asks('08:30', { changedAt: at('08:21') })).toBe(false);
+    // The driver may be on the way to a trip that was cancelled.
+    expect(asks('10:30')).toBe(true);
+    expect(asks('10:31')).toBe(false);
+  });
+
+  it('needs a call during a shift, also when no trip is left', () => {
+    expect(asks('08:09', { isOnShift: true, pickups: [] })).toBe(false);
+    expect(asks('08:10', { isOnShift: true, pickups: [] })).toBe(true);
+    expect(asks('08:10', { pickups: [] })).toBe(false);
   });
 });

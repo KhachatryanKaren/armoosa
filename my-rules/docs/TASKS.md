@@ -6,7 +6,7 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 - `[~]` partly done: the line says what is missing
 - `[ ]` not started
 
-**Updated:** 2026-12-16
+**Updated:** 2026-12-17
 
 | Phase | State |
 |---|---|
@@ -141,7 +141,7 @@ The items marked done were tested with an in-memory database. They start working
 - [x] Reports with Excel export: trips, trips not done, runs, drivers, revenue, vehicle and member lists
 - [x] Adjustments: miles and revenue of a trip and hours of a run, corrected by hand with a reason. The calculated figure stays next to it, and invoices do not change
 - [ ] Analytics maps
-- [x] Alerts for dispatch: late pickup, pickup soon, appointment at risk, long wait for the way back, no location from a driver, reported problem. Counted in the menu, shown on every page, and somebody can take care of one
+- [x] Alerts for dispatch: late pickup, pickup soon, appointment at risk, long wait for the way back, no location from a driver, reported problem, change of the plan not read. Counted in the menu, shown on every page, and somebody can take care of one
 - [x] A sound for new alerts, turned on for each computer, also while another tab is in front
 - [ ] Alerts by email when nobody takes care of one (needs an email provider)
 - [ ] Alert when a driver is far from the address (needs a maps provider)

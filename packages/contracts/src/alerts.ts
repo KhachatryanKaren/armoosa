@@ -6,9 +6,9 @@ import { tripStatusSchema } from './trips.js';
 /** Together they name one alert. The moment is a part of it, so a changed plan warns again. */
 const alertKeySchema = z.object({
   kind: z.enum(ALERT_KINDS),
-  /** The trip, the shift or the problem. */
+  /** The trip, the shift, the run or the problem. */
   subjectId: idSchema,
-  /** The planned time, the last sign of life or the report. */
+  /** The planned time, the last sign of life, the last reading or the report. */
   moment: z.iso.datetime(),
 });
 
