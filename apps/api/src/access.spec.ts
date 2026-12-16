@@ -7,6 +7,7 @@ import {
   type AccessInput,
 } from '@armoosa/contracts';
 import { PRESETS } from '@armoosa/domain';
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PASSWORD, startTestApi, type Browser, type TestApi } from './testing.js';
 
@@ -212,8 +213,10 @@ describe('login, team, settings and audit', () => {
         expect.fail('no refresh cookie')
       );
     };
-    const refreshWith = (cookie: string) =>
-      api.browser().post('/api/v1/auth/refresh').set('Cookie', cookie);
+    const refreshWith = (cookie: string, body?: object) =>
+      api.browser().post('/api/v1/auth/refresh').set('Cookie', cookie).send(body);
+    const makeOld = () =>
+      api.client.session.updateMany({ data: { rotatedAt: new Date(Date.now() - 60_000) } });
     const login = async () => {
       const response = await api
         .browser()
@@ -235,10 +238,35 @@ describe('login, team, settings and audit', () => {
     it('ends the session when an old token is used later', async () => {
       const first = await login();
       const second = refreshCookie((await refreshWith(first).expect(204)).headers);
-      await api.client.session.updateMany({ data: { rotatedAt: new Date(Date.now() - 60_000) } });
+      await makeOld();
 
       await refreshWith(first).expect(401);
       await refreshWith(second).expect(401);
+    });
+
+    it('gives the same token again when the answer was lost', async () => {
+      const renewal = { renewalId: randomUUID() };
+      const first = await login();
+      const lost = refreshCookie((await refreshWith(first, renewal).expect(204)).headers);
+      await makeOld();
+
+      const repeated = refreshCookie((await refreshWith(first, renewal).expect(204)).headers);
+      expect(repeated).toBe(lost);
+      const third = refreshCookie((await refreshWith(repeated, renewal).expect(204)).headers);
+      expect(third).not.toBe(repeated);
+
+      // Two renewals later the first token is unknown. The login itself goes on.
+      await refreshWith(first, renewal).expect(401);
+      await refreshWith(third).expect(204);
+    });
+
+    it('ends the session when an old token comes with another renewal id', async () => {
+      const first = await login();
+      const renewed = await refreshWith(first, { renewalId: randomUUID() }).expect(204);
+      await makeOld();
+
+      await refreshWith(first, { renewalId: randomUUID() }).expect(401);
+      await refreshWith(refreshCookie(renewed.headers)).expect(401);
     });
 
     it('refuses an expired session', async () => {

@@ -103,7 +103,7 @@ The items marked done were tested with an in-memory database. They start working
 - [x] App start, login, driver connected to a user (required on the Team page, where a new driver can be added too)
 - [x] Shift, trip steps, signature
 - [ ] Try the app on a real Android phone and a real iPhone, most of all GPS with a locked screen. This needs a development build, because Expo Go gives no location in the background
-- [ ] If the connection breaks exactly while the login is renewed, the driver has to sign in again. Nothing is lost, but it should not happen
+- [x] A connection that breaks exactly while the login is renewed does not sign the driver out, in the app and on the website. The same works for the office
 - [x] GPS recording from the start to the end of the shift, at most 16 hours. Works without internet. The board shows the last position as numbers and warns after 10 minutes without one
 - [~] No-show evidence: waiting time, location and call attempt are saved and used for the price. A photo needs file storage
 - [~] Vehicle checks before and after the shift: 14 points, an unsafe vehicle is a problem on the board, and the office records the repair. Photos need file storage

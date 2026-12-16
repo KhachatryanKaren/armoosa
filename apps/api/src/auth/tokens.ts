@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { jwtVerify, SignJWT } from 'jose';
 import { env } from '../config/env.js';
 
@@ -73,6 +73,16 @@ export async function verifyResetToken(token: string): Promise<ResetClaims | nul
 
 export function createSecretToken(): string {
   return randomBytes(32).toString('base64url');
+}
+
+/**
+ * The same token and renewal id always give the same next token, so an answer that got lost can be
+ * given again without saving the token itself. The old token alone is not enough.
+ */
+export function nextSecretToken(token: string, renewalId: string): string {
+  return createHmac('sha256', env.AUTH_SECRET)
+    .update(`refresh:${renewalId}:${token}`)
+    .digest('base64url');
 }
 
 /** The tokens are long and random, so a fast hash is enough here. Passwords use argon2. */

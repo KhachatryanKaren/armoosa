@@ -244,13 +244,20 @@ describe('driver app', () => {
   });
 
   it('signs in without cookies, renews the login and signs out', async () => {
+    const renewalId = randomUUID();
     const send = (step: string, refreshToken: string) =>
-      api.browser().post(`/api/v1/auth/app/${step}`).send({ refreshToken });
+      api.browser().post(`/api/v1/auth/app/${step}`).send({ refreshToken, renewalId });
     const { refreshToken } = phone.tokens;
-    const next = appTokensSchema.parse(
-      (await send('refresh', refreshToken ?? '').expect(200)).body,
-    );
+    const renew = async () =>
+      appTokensSchema.parse((await send('refresh', refreshToken ?? '').expect(200)).body);
+    const next = await renew();
     expect(next.refreshToken).not.toBe(refreshToken);
+
+    // The answer was lost and the internet came back an hour later.
+    const anHourAgo = new Date(Date.now() - 3_600_000);
+    await api.client.session.updateMany({ data: { rotatedAt: anHourAgo } });
+    expect((await renew()).refreshToken).toBe(next.refreshToken);
+
     await send('logout', next.refreshToken ?? '').expect(204);
     await send('refresh', next.refreshToken ?? '').expect(401);
     // The short access token stops at once too.

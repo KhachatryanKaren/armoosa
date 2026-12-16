@@ -15,7 +15,13 @@ import type { Device } from '../common/device.js';
 import { newCompany, slugForAttempt } from '../companies/new-company.js';
 import { DatabaseService } from '../database/database.service.js';
 import { hashPassword, verifyPassword } from './passwords.js';
-import { createSecretToken, hashToken, SESSION_SECONDS, signAccessToken } from './tokens.js';
+import {
+  createSecretToken,
+  hashToken,
+  nextSecretToken,
+  SESSION_SECONDS,
+  signAccessToken,
+} from './tokens.js';
 import { TwoStepService } from './two-step.service.js';
 
 /** Two tabs can refresh at the same moment. The slower one still has the old token. */
@@ -64,10 +70,14 @@ export class AuthService {
     }
   }
 
-  /** Exchanges a refresh token for new tokens. An old token used again ends the session. */
-  async refresh(refreshToken: string): Promise<IssuedTokens> {
+  /**
+   * Exchanges a refresh token for new tokens. An old token used again ends the session, except
+   * with the same renewal id: that is the same device, which did not receive the answer.
+   */
+  async refresh(refreshToken: string, renewalId: string = randomUUID()): Promise<IssuedTokens> {
     const tokenHash = hashToken(refreshToken);
-    const next = createSecretToken();
+    const next = nextSecretToken(refreshToken, renewalId);
+    const nextHash = hashToken(next);
 
     const result = await this.database.run({ tokenHash }, async (tx) => {
       const session = await tx.session.findFirst({
@@ -88,7 +98,7 @@ export class AuthService {
       const rotated = await tx.session.updateMany({
         where: { id: session.id, tokenHash },
         data: {
-          tokenHash: hashToken(next),
+          tokenHash: nextHash,
           previousTokenHash: tokenHash,
           rotatedAt: new Date(),
           expiresAt: sessionEnd(),
@@ -99,6 +109,9 @@ export class AuthService {
       }
 
       const current = await tx.session.findUniqueOrThrow({ where: { id: session.id } });
+      if (current.tokenHash === nextHash) {
+        return { claims, refreshToken: next };
+      }
       if (Date.now() - current.rotatedAt.getTime() <= REFRESH_GRACE_MS) {
         return { claims };
       }

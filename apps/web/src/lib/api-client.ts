@@ -1,4 +1,5 @@
 import { errorResponseSchema } from '@armoosa/contracts';
+import { endRenewal, renewalId } from '@armoosa/mobile/renewal';
 import type { z } from 'zod';
 import { BROWSER_API_PATH } from './api-url';
 
@@ -43,11 +44,18 @@ async function call(method: Method, path: string, body?: unknown): Promise<Respo
 
 let refreshing: Promise<boolean> | undefined;
 
+async function refresh(): Promise<boolean> {
+  const response = await call('POST', '/auth/refresh', { renewalId: renewalId() });
+  // After any other answer nobody knows if the login was renewed, so the id stays.
+  if (response.ok || response.status === 401) {
+    endRenewal();
+  }
+  return response.ok;
+}
+
 /** Requests that fail together share one refresh. */
 function refreshLogin(): Promise<boolean> {
-  refreshing ??= call('POST', '/auth/refresh')
-    .then((response) => response.ok)
-    .finally(() => (refreshing = undefined));
+  refreshing ??= refresh().finally(() => (refreshing = undefined));
   return refreshing;
 }
 

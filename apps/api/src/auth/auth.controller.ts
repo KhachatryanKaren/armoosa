@@ -1,15 +1,19 @@
 import {
   acceptInvitationSchema,
+  appRenewalSchema,
   invitationTokenSchema,
   loginSchema,
   refreshTokenSchema,
   registerSchema,
+  webRenewalSchema,
   type AcceptInvitationInput,
+  type AppRenewal,
   type AppTokens,
   type InvitationPreview,
   type LoginInput,
   type RegisterInput,
   type Session,
+  type WebRenewal,
 } from '@armoosa/contracts';
 import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
@@ -45,9 +49,9 @@ export class AppAuthController {
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   async refresh(
-    @Body({ schema: refreshTokenSchema }) { refreshToken }: { refreshToken: string },
+    @Body({ schema: appRenewalSchema }) { refreshToken, renewalId }: AppRenewal,
   ): Promise<AppTokens> {
-    return toAppTokens(await this.auth.refresh(refreshToken));
+    return toAppTokens(await this.auth.refresh(refreshToken, renewalId));
   }
 
   @Public()
@@ -92,6 +96,7 @@ export class AuthController {
   @Post('refresh')
   @HttpCode(HttpStatus.NO_CONTENT)
   async refresh(
+    @Body({ schema: webRenewalSchema }) renewal: WebRenewal,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
@@ -99,7 +104,7 @@ export class AuthController {
     if (token === undefined) {
       throw unauthenticated();
     }
-    setTokenCookies(response, await this.auth.refresh(token));
+    setTokenCookies(response, await this.auth.refresh(token, renewal?.renewalId));
   }
 
   @Public()

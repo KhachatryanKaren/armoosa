@@ -1,6 +1,7 @@
 import { errorResponseSchema } from '@armoosa/contracts';
 import type { z } from 'zod';
 import { RefusedError, SignedOutError, UnreachableError } from './api-errors';
+import { endRenewal, renewalId } from './renewal.web';
 
 const BASE = '/api/v1/';
 const TIMEOUT_MS = 20_000;
@@ -34,11 +35,23 @@ async function request(path: string, method: string, body?: object): Promise<unk
   throw new RefusedError(response.status, problem.data.error.code);
 }
 
-let refreshing: Promise<unknown> | null = null;
+let refreshing: Promise<void> | null = null;
+
+async function refresh(): Promise<void> {
+  try {
+    await request('auth/refresh', 'POST', { renewalId: renewalId() });
+    endRenewal();
+  } catch (error) {
+    if (error instanceof RefusedError) {
+      endRenewal();
+    }
+    throw error;
+  }
+}
 
 /** Each login can be renewed once, so parallel requests wait for the same renewal. */
 const refreshOnce = () =>
-  (refreshing ??= request('auth/refresh', 'POST').finally(() => {
+  (refreshing ??= refresh().finally(() => {
     refreshing = null;
   }));
 

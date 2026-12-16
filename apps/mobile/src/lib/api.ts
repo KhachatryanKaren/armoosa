@@ -7,6 +7,7 @@ import {
 import Constants from 'expo-constants';
 import type { z } from 'zod';
 import { RefusedError, SignedOutError, UnreachableError } from './api-errors';
+import { randomId } from './random-id';
 import { deleteSecret, readSecret, saveSecret } from './secrets';
 
 const REFRESH_TOKEN = 'refresh-token';
@@ -64,13 +65,24 @@ async function keep(tokens: AppTokens): Promise<void> {
   accessToken = tokens.accessToken;
 }
 
+/** The renewal id follows the token from before a renewal until its answer is saved. */
+async function readLogin() {
+  const [refreshToken, renewalId] = (await readSecret(REFRESH_TOKEN))?.split(' ') ?? [];
+  return refreshToken === undefined ? null : { refreshToken, renewalId };
+}
+
 async function refresh(): Promise<void> {
-  const refreshToken = await readSecret(REFRESH_TOKEN);
-  if (refreshToken === null) {
+  const login = await readLogin();
+  if (login === null) {
     throw new SignedOutError();
   }
+  const { refreshToken, renewalId = randomId() } = login;
+  if (login.renewalId === undefined) {
+    await saveSecret(REFRESH_TOKEN, `${refreshToken} ${renewalId}`);
+  }
   try {
-    await keep(appTokensSchema.parse(await request('auth/app/refresh', 'POST', { refreshToken })));
+    const answer = await request('auth/app/refresh', 'POST', { refreshToken, renewalId });
+    await keep(appTokensSchema.parse(answer));
   } catch (error) {
     if (error instanceof RefusedError) {
       accessToken = null;
@@ -123,10 +135,11 @@ export async function signIn(login: LoginInput): Promise<void> {
 }
 
 export async function signOut(): Promise<void> {
-  const refreshToken = await readSecret(REFRESH_TOKEN);
+  const login = await readLogin();
   accessToken = null;
   await deleteSecret(REFRESH_TOKEN);
-  if (refreshToken !== null) {
+  if (login !== null) {
+    const { refreshToken } = login;
     // Without internet the session on the server ends by itself later.
     await request('auth/app/logout', 'POST', { refreshToken }).catch(() => undefined);
   }

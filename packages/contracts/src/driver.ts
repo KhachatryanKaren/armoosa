@@ -22,6 +22,19 @@ export type AppTokens = z.infer<typeof appTokensSchema>;
 export const refreshTokenSchema = z.object({ refreshToken: z.string().min(20).max(100) });
 
 /**
+ * Chosen by the device and saved there before it asks for a new login. When the answer is lost,
+ * the device asks again with the same id and gets the same new token.
+ */
+const renewalId = z.string().min(20).max(100);
+
+export const appRenewalSchema = refreshTokenSchema.extend({ renewalId });
+export type AppRenewal = z.infer<typeof appRenewalSchema>;
+
+/** The website sends its token as a cookie. Pages opened before an update send no body. */
+export const webRenewalSchema = z.object({ renewalId: renewalId.optional() }).optional();
+export type WebRenewal = z.infer<typeof webRenewalSchema>;
+
+/**
  * Measured by the phone between the step and sending it, so a wrong clock does not matter
  * and a step without internet keeps its real time.
  */

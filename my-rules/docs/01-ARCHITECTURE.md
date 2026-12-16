@@ -40,6 +40,7 @@ Apps depend on packages, never the other way round.
 ## How the driver app works
 
 - It uses the same login. `POST /v1/auth/app/login` gives the tokens in the answer, and the app sends them in the `Authorization` header. The refresh token is in the Keychain or Keystore.
+- Before a login is renewed, the device saves a random `renewalId` and sends it along. If the answer is lost, it repeats the request with the same id and gets the same new token. An old token with another id still ends the session after 30 seconds, because it may be stolen. The website does the same.
 - All its routes are under `/v1/companies/:id/driver` and need the role Driver with a connected driver record. A driver sees only their own runs.
 - Every action is first saved on the phone and then sent in order. An action is removed only after the server has answered. `requestId` makes a repeated step harmless.
 - The phone sends how many seconds ago a step happened, so a wrong clock does not matter. The API saves it as `happenedAt` of the trip event.

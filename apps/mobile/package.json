@@ -32,6 +32,7 @@
     "vitest": "catalog:"
   },
   "exports": {
+    "./renewal": "./src/lib/renewal.web.ts",
     "./web": "./src/web.tsx"
   }
 }
