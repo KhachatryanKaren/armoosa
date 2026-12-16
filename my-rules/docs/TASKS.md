@@ -137,7 +137,7 @@ The items marked done were tested with an in-memory database. They start working
 
 ## 7. Insight
 
-- [~] Overview: counters, today's trips and documents. The movable widgets are missing
+- [x] Overview: counters, the next pickups of today, open problems and documents. Every person chooses which boxes to see, in which order and how wide
 - [x] Reports with Excel export: trips, trips not done, runs, drivers, revenue, vehicle and member lists
 - [x] Adjustments: miles and revenue of a trip and hours of a run, corrected by hand with a reason. The calculated figure stays next to it, and invoices do not change
 - [ ] Analytics maps

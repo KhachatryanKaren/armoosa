@@ -10,7 +10,7 @@ import {
   type RecordItem,
   type RecordKind,
 } from '@armoosa/contracts';
-import type { Permission } from '@armoosa/domain';
+import { arrangeBoxes, type Permission } from '@armoosa/domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startTestApi, type Browser, type TestApi } from '../testing.js';
 
@@ -419,10 +419,9 @@ describe('records', () => {
     const all = await overview(owner);
     expect(all).toMatchObject({ activeMembers: 1, activeDrivers: 1, openIncidents: 1 });
     expect(all.deadlines).toMatchObject([{ field: 'licenseExpiresOn', date: '2020-01-31' }]);
-    expect(await overview(await employee(['vehicles:view']))).toEqual({
-      activeVehicles: 1,
-      deadlines: [],
-    });
+    const { boxes, ...rest } = await overview(await employee(['vehicles:view']));
+    expect(rest).toEqual({ activeVehicles: 1, deadlines: [] });
+    expect(boxes).toEqual(arrangeBoxes([]));
     await owner.put(path('drivers', `/${id('drivers')}`)).send(examples.drivers());
   });
 

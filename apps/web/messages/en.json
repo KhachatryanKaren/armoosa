@@ -102,25 +102,45 @@
   },
   "dashboard": {
     "title": "Hello, {name}",
+    "boxes": {
+      "PROBLEMS": "Open problems on runs",
+      "TODAY": "Today",
+      "FLEET": "People and fleet",
+      "PICKUPS": "Next pickups today",
+      "DEADLINES": "Documents that need attention"
+    },
     "counters": {
       "activeMembers": "Active members",
       "activeDrivers": "Active drivers",
       "activeVehicles": "Active vehicles",
       "openIncidents": "Open incidents"
     },
-    "deadlines": "Documents that need attention",
     "noDeadlines": "All documents are up to date",
     "noDeadlinesText": "Documents appear here 30 days before they end.",
     "today": {
-      "title": "Today",
       "trips": "Trips",
       "unassigned": "Not assigned",
       "willCalls": "Will-calls",
       "inProgress": "On the way now",
       "completed": "Completed"
     },
-    "fleet": "People and fleet",
-    "problems": "Open problems on runs"
+    "noPickups": "No more pickups today",
+    "noPickupsText": "Planned trips of today appear here until the passenger is on board.",
+    "allHidden": "All boxes are hidden",
+    "allHiddenText": "Choose \"Arrange page\" to show them again.",
+    "arrange": {
+      "open": "Arrange page",
+      "title": "Arrange your overview",
+      "text": "Choose what you want to see. Drag a box or use the arrows to move it. Only your own page changes.",
+      "wide": "Full width",
+      "wideBox": "{box}: full width",
+      "up": "Move up: {box}",
+      "down": "Move down: {box}",
+      "moved": "{box} is now number {place}",
+      "save": "Save",
+      "cancel": "Cancel",
+      "reset": "Usual order"
+    }
   },
   "records": {
     "search": "Search",

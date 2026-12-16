@@ -1,22 +1,45 @@
-import type { Deadline, Overview, RunProblem } from '@armoosa/contracts';
+import {
+  overviewBoxSchema,
+  overviewLayoutSchema,
+  type Deadline,
+  type Overview,
+  type OverviewLayout,
+  type Pickup,
+  type RunProblem,
+} from '@armoosa/contracts';
 import { together, type Transaction } from '@armoosa/database';
 import {
+  arrangeBoxes,
   bySeverity,
   can,
   isCancelled,
   toLocal,
+  type OverviewBox,
   type Permission,
   type TripStatus,
 } from '@armoosa/domain';
-import { Controller, Get } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Put } from '@nestjs/common';
 import { CurrentMember, RequiresOffice, type Member } from '../auth/access.js';
+import { QuietChange } from '../changes/change.interceptor.js';
 import { toProblem } from '../problems/problem.service.js';
+import { personName } from '../trips/trip-data.js';
 
 const DEADLINE_DAYS = 30;
 const DEADLINE_COUNT = 20;
 const PROBLEM_COUNT = 50;
+const PICKUP_COUNT = 8;
 
 const VEHICLE_DATES = ['insuranceExpiresOn', 'registrationExpiresOn', 'inspectionDueOn'] as const;
+
+/** A box that does not exist any more is left out. */
+async function chosenBoxes(tx: Transaction, membershipId: string): Promise<OverviewBox[]> {
+  const { overviewBoxes } = await tx.membership.findUniqueOrThrow({
+    where: { id: membershipId },
+    select: { overviewBoxes: true },
+  });
+  const saved: unknown[] = Array.isArray(overviewBoxes) ? overviewBoxes : [];
+  return arrangeBoxes(saved.flatMap((box) => overviewBoxSchema.safeParse(box).data ?? []));
+}
 
 async function tripsToday(tx: Transaction, companyId: string): Promise<Overview['today']> {
   const { timezone } = await tx.companySettings.findUniqueOrThrow({ where: { companyId } });
@@ -34,6 +57,41 @@ async function tripsToday(tx: Transaction, companyId: string): Promise<Overview[
     inProgress: count((status) => ['EN_ROUTE', 'ARRIVED', 'ON_BOARD'].includes(status)),
     completed: count((status) => status === 'COMPLETED'),
   };
+}
+
+interface PickupRow {
+  readonly tripId: string;
+  readonly status: TripStatus;
+  readonly firstName: string;
+  readonly lastName: string;
+  readonly pickupAt: Date;
+  readonly from: string;
+  readonly to: string;
+  readonly runName: string | null;
+}
+
+/** The database finds the day and the names itself, so it is one question and not three. */
+async function nextPickups(tx: Transaction, companyId: string): Promise<Pickup[]> {
+  const rows = await tx.$queryRaw<PickupRow[]>`
+    SELECT t.id AS "tripId", t.status, m.first_name AS "firstName", m.last_name AS "lastName",
+      t.pickup_at AS "pickupAt", r.name AS "runName",
+      COALESCE(t.pickup_label, t.pickup_address) AS "from",
+      COALESCE(t.dropoff_label, t.dropoff_address) AS "to"
+    FROM "company_settings" s
+    JOIN "trip" t ON t.company_id = s.company_id
+      AND t.service_date = (now() AT TIME ZONE s.timezone)::date
+    JOIN "member" m ON m.company_id = t.company_id AND m.id = t.member_id
+    LEFT JOIN "run" r ON r.company_id = t.company_id AND r.id = t.run_id
+    WHERE s.company_id = ${companyId}::uuid
+      AND t.status IN ('SCHEDULED', 'ASSIGNED', 'EN_ROUTE', 'ARRIVED')
+      AND t.pickup_at IS NOT NULL
+    ORDER BY t.pickup_at, t.id
+    LIMIT ${PICKUP_COUNT}`;
+  return rows.map(({ firstName, lastName, pickupAt, ...row }) => ({
+    ...row,
+    memberName: personName({ firstName, lastName }),
+    pickupAt: pickupAt.toISOString(),
+  }));
 }
 
 /** Open problems of every day, so one from yesterday is not forgotten. */
@@ -114,16 +172,17 @@ export class OverviewController {
   @Get()
   @RequiresOffice()
   read(@CurrentMember() member: Member): Promise<Overview> {
-    const { companyId } = member;
+    const { companyId, membershipId } = member;
     const active = { companyId, status: 'ACTIVE' };
     const until = new Date(Date.now() + DEADLINE_DAYS * 86_400_000);
 
     return member.run(async (tx) => {
-      const overview: Overview = { deadlines: [] };
+      const overview: Overview = { boxes: [], deadlines: [] };
       const deadlines: (Omit<Deadline, 'date'> & { date: Date | null })[] = [];
 
       const parts: readonly (readonly [Permission, () => Promise<unknown>])[] = [
         ['trips:view', async () => (overview.today = await tripsToday(tx, companyId))],
+        ['trips:view', async () => (overview.pickups = await nextPickups(tx, companyId))],
         ['dispatch:view', async () => (overview.problems = await openProblems(tx, companyId))],
         [
           'members:view',
@@ -153,7 +212,10 @@ export class OverviewController {
             })),
         ],
       ];
-      await together(...parts.filter(([needed]) => can(member, needed)).map(([, read]) => read));
+      await together(
+        async () => (overview.boxes = await chosenBoxes(tx, membershipId)),
+        ...parts.filter(([needed]) => can(member, needed)).map(([, read]) => read),
+      );
 
       overview.deadlines = deadlines
         .flatMap(({ date, ...rest }) =>
@@ -164,6 +226,20 @@ export class OverviewController {
         .sort((a, b) => a.date.localeCompare(b.date))
         .slice(0, DEADLINE_COUNT);
       return overview;
+    });
+  }
+
+  /** Only the own page of this person, so nobody else is told about it. */
+  @Put('boxes')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequiresOffice()
+  @QuietChange()
+  arrange(
+    @CurrentMember() { membershipId, run }: Member,
+    @Body({ schema: overviewLayoutSchema }) { boxes }: OverviewLayout,
+  ): Promise<void> {
+    return run(async (tx) => {
+      await tx.membership.update({ where: { id: membershipId }, data: { overviewBoxes: boxes } });
     });
   }
 }

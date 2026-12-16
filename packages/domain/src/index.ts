@@ -2,6 +2,7 @@ export * from './alerts.js';
 export * from './charges.js';
 export * from './dispatchers.js';
 export * from './invoices.js';
+export * from './overview.js';
 export * from './permissions.js';
 export * from './reports.js';
 export * from './problems.js';

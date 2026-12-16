@@ -201,15 +201,17 @@ model CompanySettings {
 }
 
 model Membership {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  companyId   String   @map("company_id") @db.Uuid
-  userId      String   @map("user_id") @db.Uuid
-  role        Role
-  permissions String[] @default([])
+  id            String   @id @default(uuid(7)) @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  role          Role
+  permissions   String[] @default([])
   /// The driver record of this person. Only for the role DRIVER.
-  driverId    String?  @map("driver_id") @db.Uuid
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  driverId      String?  @map("driver_id") @db.Uuid
+  /// How this person arranged the own overview. Empty: the usual order.
+  overviewBoxes Json?    @map("overview_boxes")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
