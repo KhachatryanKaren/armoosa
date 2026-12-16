@@ -137,6 +137,26 @@ describe('database isolation', () => {
     expect(await database.client.auditEvent.count()).toBe(1);
   });
 
+  it('never changes or deletes a seal of the history, and hides it from other companies', async () => {
+    const data = { companyId: ownCompany, day: new Date('2020-03-01'), events: 1, seal: 'x' };
+    await inContext(database.client, { companyId: ownCompany }, (tx) =>
+      tx.auditSeal.create({ data }),
+    );
+    const { client } = database;
+    await expect(
+      client.$transaction((tx) => tx.auditSeal.updateMany({ data: { events: 2 } })),
+    ).rejects.toThrow(/append-only/);
+    await expect(client.$transaction((tx) => tx.auditSeal.deleteMany())).rejects.toThrow(
+      /append-only/,
+    );
+    await expect(
+      inContext(client, { companyId: ownCompany }, (tx) => tx.auditSeal.deleteMany()),
+    ).rejects.toThrow(/permission denied/);
+    await inContext(client, { companyId: otherCompany }, async (tx) => {
+      expect(await tx.auditSeal.count()).toBe(0);
+    });
+  });
+
   it('protects every company table', async () => {
     const unprotected = await database.client.$queryRaw<{ name: string }[]>`
       SELECT relname::text AS name FROM pg_class

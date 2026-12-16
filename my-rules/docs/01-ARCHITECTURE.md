@@ -87,4 +87,8 @@ Apps depend on packages, never the other way round.
 
 - Every company-owned table has `companyId`. The API checks it on every read and write, and the database checks it again.
 - Trip status changes and the audit log are append-only.
+- Shortly after midnight (UTC) the API seals the events of each finished day in `audit_seal` and checks all older days. A seal is signed with a key derived from `DATA_KEY` and includes the seal before it. With another `DATA_KEY` all older seals stop fitting.
+- What goes into a seal must never change. A test keeps one fixed seal for this.
+- A wrong day is written into the history once, and the owners get an email. Seals are also written to the server log, because somebody with full access to the database could delete all of them there.
+- The history opens for 15 minutes per device and company after the password. The event `READ history` is the proof, so there is no other place to store it.
 - Interface texts live in `apps/web/messages`, not in components.

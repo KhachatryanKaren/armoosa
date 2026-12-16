@@ -95,6 +95,7 @@ describe('own login', () => {
   describe('name', () => {
     const rename = (input: object) => owner.put(`${AUTH}/name`).send(input);
     const teamEvents = async () => {
+      await api.openHistory(owner, companyId);
       const audit = await owner.get(`/api/v1/companies/${companyId}/audit?entityType=team_member`);
       return auditPageSchema.parse(audit.body).items;
     };
@@ -139,6 +140,7 @@ describe('own login', () => {
       await signIn(PASSWORD, 401);
       await signIn(NEW_PASSWORD);
 
+      await api.openHistory(owner, companyId, NEW_PASSWORD);
       const audit = await owner.get(`/api/v1/companies/${companyId}/audit?entityType=team_member`);
       expect(auditPageSchema.parse(audit.body).items[0]?.after).toEqual({
         email,

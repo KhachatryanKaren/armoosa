@@ -450,6 +450,7 @@ describe('records', () => {
 
     it('records who opened a member', async () => {
       await owner.get(path('members', `/${id('members')}`)).expect(200);
+      await api.openHistory(owner, companyId);
       const response = await owner.get(
         `/api/v1/companies/${companyId}/audit?action=READ&entityType=member`,
       );

@@ -31,3 +31,17 @@ export const invitationEmail = (
   button: { label: 'Open the invitation', url },
   footer: 'The link works once, for 24 hours. Do not give it to anybody else.',
 });
+
+export const historyChangedEmail = (
+  companyName: string,
+  days: readonly string[],
+  url: string,
+): EmailContent => ({
+  subject: `The change history of ${companyName} was changed`,
+  paragraphs: [
+    'The daily check found events that do not fit their seal. The app never changes saved events, so somebody may have changed them directly in the database.',
+    `Days (UTC): ${days.slice(0, 10).join(', ')}${days.length > 10 ? ` and ${days.length - 10} more` : ''}.`,
+    'Open the change history to see the details, and tell the people who run your server.',
+  ],
+  button: { label: 'Open the change history', url },
+});

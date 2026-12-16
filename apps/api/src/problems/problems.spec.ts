@@ -163,6 +163,7 @@ describe('problems on a run', () => {
       .expect(200);
     expect(await problems()).toHaveLength(2);
 
+    await api.openHistory(owner, companyId);
     const history = auditPageSchema.parse(
       (await owner.get(path('audit?entityType=incident')).expect(200)).body,
     );

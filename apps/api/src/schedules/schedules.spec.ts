@@ -373,6 +373,7 @@ describe('repeating plans', () => {
 
       const opened = openedTripSchema.parse((await owner.get(path(`trips/${tripId}`))).body);
       expect(opened.events.at(-1)?.note).toBe('–, – → Dan Driver, –');
+      await api.openHistory(owner, companyId);
       const history = auditPageSchema.parse(
         (await owner.get(path('audit?entityType=scheduled_run')).expect(200)).body,
       );
@@ -510,7 +511,10 @@ describe('repeating plans', () => {
     expect(own.body).toEqual({ created: 0, skipped: [] });
 
     await create('trips', inDays(2));
-    const history = auditPageSchema.parse((await owner.get(path('audit')).expect(200)).body);
+    await api.openHistory(owner, companyId);
+    const history = auditPageSchema.parse(
+      (await owner.get(path('audit?action=CREATE')).expect(200)).body,
+    );
     expect(history.items[0]).toMatchObject({
       action: 'CREATE',
       entityType: 'created_trips',

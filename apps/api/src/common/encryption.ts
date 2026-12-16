@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from 'node:crypto';
 import { env } from '../config/env.js';
 
 const KEY = Buffer.from(env.DATA_KEY, 'base64');
@@ -28,4 +28,13 @@ export function decrypt(sealed: string, place: string): string {
     .setAAD(Buffer.from(place))
     .setAuthTag(Buffer.from(tag, 'base64url'));
   return decipher.update(data, 'base64url', 'utf8') + decipher.final('utf8');
+}
+
+/**
+ * Signs a text, so a later change is noticed. Each purpose has its own key.
+ * With another DATA_KEY all older signatures are wrong.
+ */
+export function sign(text: string, purpose: string): string {
+  const key = Buffer.from(hkdfSync('sha256', KEY, '', purpose, 32));
+  return createHmac('sha256', key).update(text).digest('base64url');
 }

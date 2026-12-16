@@ -215,6 +215,10 @@ describe('two-step login', () => {
 
   it('is part of the history and the team list, without secrets', async () => {
     const { secret } = await turnOn();
+    const open = (proof: object) => owner.post(path('audit/open')).send(proof);
+    const refused = await open({ password: PASSWORD }).expect(401);
+    expect(refused.body).toMatchObject(problem('code_needed'));
+    await open({ password: PASSWORD, code: codeOf(secret) }).expect(204);
     const audit = await owner.get(path('audit?entityType=team_member')).expect(200);
     expect(auditPageSchema.parse(audit.body).items[0]).toMatchObject({
       action: 'UPDATE',

@@ -115,6 +115,7 @@ model Company {
   memberships           Membership[]
   invitations           Invitation[]
   auditEvents           AuditEvent[]
+  auditSeals            AuditSeal[]
   levelsOfService       LevelOfService[]
   noShowReasons         NoShowReason[]
   facilities            Facility[]
@@ -265,6 +266,22 @@ model AuditEvent {
   @@index([companyId, createdAt(sort: Desc)])
   @@index([companyId, entityType, entityId])
   @@map("audit_event")
+}
+
+/// One finished day (UTC) of the change history. A later change of its events, also directly in
+/// the database, no longer fits the seal. Days without events have none.
+model AuditSeal {
+  companyId String   @map("company_id") @db.Uuid
+  day       DateTime @db.Date
+  events    Int
+  /// Signed with a key that is not in the database. Includes the seal before this one.
+  seal      String
+  sealedAt  DateTime @default(now()) @map("sealed_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@id([companyId, day])
+  @@map("audit_seal")
 }
 
 // Master data. The pair (company, id) is used in relations, so a record can never point to

@@ -5,6 +5,7 @@ import { Test } from '@nestjs/testing';
 import { createServer, type RequestListener } from 'node:http';
 import request from 'supertest';
 import { AppModule } from './app.module.js';
+import { SealService } from './audit/seal.service.js';
 import { createSecretToken, hashToken } from './auth/tokens.js';
 import { env } from './config/env.js';
 import { configureApp } from './configure-app.js';
@@ -25,6 +26,10 @@ export interface TestApi {
   createCompany(slug: string): Promise<{ companyId: string; ownerEmail: string; token: string }>;
   /** Accepts an invitation as a new person and returns their browser. */
   join(token: string): Promise<Browser>;
+  /** Gives the password again, so this browser may read the change history. */
+  openHistory(browser: Browser, companyId: string, password?: string): Promise<void>;
+  /** What the server does after each midnight. */
+  sealHistories(now?: Date): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -112,6 +117,10 @@ export async function startTestApi(): Promise<TestApi> {
         .expect(204);
       return agent;
     },
+    async openHistory(agent, companyId, password = PASSWORD) {
+      await agent.post(`/api/v1/companies/${companyId}/audit/open`).send({ password }).expect(204);
+    },
+    sealHistories: (now) => app.get(SealService).run(now),
     async close() {
       await app.close();
       await database.close();

@@ -8,7 +8,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 ## Now
 
 - Trips, runs and the dispatch board work
-- Units, standing orders and run schedules work. The migrations up to `20261216140000_two_step_login` are applied to the development database
+- Units, standing orders and run schedules work. The migrations up to `20261216150000_history_seals` are applied to the development database
 - During the day: change of driver or vehicle, correction of how a finished trip ended, moving trips by dragging, cancelling the trips of a standing order together
 - New sidebar, and today's trip counters on the overview
 - The layout was checked at phone width on every page
@@ -37,6 +37,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - Odometer history of a vehicle, and a sound for new alerts
 - A lost answer while renewing the login no longer signs a person out
 - Profile page: everybody in the office can change their own name and the text size
+- The change history asks for the password again, every finished day is sealed, and a change made directly in the database is noticed and reported to the owners
 - Next: tasks that wait for a service (email, maps, files)
 
 ## Waiting for

@@ -6,6 +6,8 @@ import { AlertController } from './alerts/alert.controller.js';
 import { AlertService } from './alerts/alert.service.js';
 import { AuditController } from './audit/audit.controller.js';
 import { AuditService } from './audit/audit.service.js';
+import { HistoryService } from './audit/history.service.js';
+import { SealService } from './audit/seal.service.js';
 import { AccessGuard } from './auth/access.guard.js';
 import { AppAuthController, AuthController } from './auth/auth.controller.js';
 import { AccountController } from './auth/account.controller.js';
@@ -90,6 +92,8 @@ import { TripService } from './trips/trip.service.js';
     PasswordResetService,
     TeamService,
     AuditService,
+    HistoryService,
+    SealService,
     RecordService,
     ImportService,
     TripService,

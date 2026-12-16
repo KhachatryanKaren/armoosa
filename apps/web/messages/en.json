@@ -222,7 +222,8 @@
     "invalid_reset": "This link was already used or is older than 30 minutes. Ask for a new one.",
     "edited_meanwhile": "Another person has changed this record while you had it open, so your changes were not saved. Open the newest version and enter your changes again.",
     "import_changed": "Another person has just added one of these records. Check the file again.",
-    "too_large": "This is too much at once. Use a smaller file."
+    "too_large": "This is too much at once. Use a smaller file.",
+    "password_needed": "Enter your password again to open the change history."
   },
   "fieldErrors": {
     "invalid": "Check this value.",
@@ -672,7 +673,9 @@
     "twoStepRequired": "Two-step login for the office",
     "newPassword": "New password",
     "signedOut": "Signed out by the office",
-    "newLink": "New link"
+    "newLink": "New link",
+    "day": "Day",
+    "events": "Events"
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
@@ -894,9 +897,24 @@
       "report_adjustment": "Report adjustment",
       "driver_shift": "Driver shift",
       "vehicle_inspection": "Vehicle check",
-      "handled_alert": "Alert"
+      "handled_alert": "Alert",
+      "history": "Change history",
+      "history_seal": "Seal of the history"
     },
-    "reason": "Reason: {reason}"
+    "reason": "Reason: {reason}",
+    "openText": "Enter your password to open the history. It stays open for 15 minutes on this device.",
+    "open": "Open history",
+    "seal": {
+      "checking": "Checking the history…",
+      "none": "Each finished day is sealed at night. The first seal comes next night.",
+      "good": "Checked now: {count, plural, one {the # sealed event is} other {all # sealed events are}} unchanged. Last sealed day: {day}.",
+      "bad": "The history was changed outside of the app",
+      "badText": "The app never changes saved events. Somebody may have changed them directly in the database. Tell the people who run your server. Days are counted in UTC.",
+      "changed": "{day}: an event or the seal was changed",
+      "otherNumber": "{day}: sealed with {sealed, plural, one {# event} other {# events}}, now there {found, plural, one {is #} other {are #}}",
+      "noSeal": "{day}: {found, plural, one {# event} other {# events}} without a seal",
+      "more": "And {count, plural, one {# more day} other {# more days}}."
+    }
   },
   "team": {
     "title": "Team",

@@ -41,7 +41,8 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 - [x] Invitations: valid 24 hours, work once, can be cancelled
 - [~] Invitations by email, and a new link for an old invitation. Test mode only, so the link is still copied by hand
 - [x] Change history with before and after values, cannot be edited or deleted
-- [ ] Daily seal and integrity check of the history, password again before opening it
+- [x] Daily seal and integrity check of the history, password again before opening it
+- [ ] Keep the server logs with the copies of the seals in a separate place (needs hosting)
 - [x] Company settings: timezone, currency, units, states, dispatch rules
 - [ ] Settings of later phases: alerts, calls, speed, AI, offices
 - [x] Office layout, light and dark theme, phone layout

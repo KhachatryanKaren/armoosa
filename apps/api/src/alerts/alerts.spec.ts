@@ -241,6 +241,7 @@ describe('alerts', () => {
     expect((await alerts())[0]?.handled).toBeNull();
     expect(codeOf(await handle(alert).expect(409))).toBe('alert_over');
 
+    await api.openHistory(owner, companyId);
     const audit = await owner.get(path('audit?entityType=handled_alert')).expect(200);
     expect(auditPageSchema.parse(audit.body).items).toMatchObject([{ entityId: id }]);
   });

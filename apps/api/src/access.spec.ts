@@ -167,6 +167,7 @@ describe('login, team, settings and audit', () => {
       await browser.get(path('team', id)).expect(200);
       expect(await api.client.levelOfService.count({ where: { companyId: id } })).toBe(3);
 
+      await api.openHistory(browser, id);
       const audit = await browser.get(path('audit?entityType=company', id)).expect(200);
       expect(auditPageSchema.parse(audit.body).items).toMatchObject([
         { action: 'CREATE', actorName: 'Anna Petrosyan' },
@@ -394,7 +395,8 @@ describe('login, team, settings and audit', () => {
         .put(path(`team/${await memberId(adminEmail)}`))
         .send({ role: 'ADMIN', permissions: [] })
         .expect(403);
-      await admin.get(path('audit')).expect(403);
+      const closed = await admin.post(path('audit/open')).send({ password: PASSWORD }).expect(403);
+      expect(closed.body).toMatchObject({ error: { code: 'forbidden' } });
     });
 
     it('refuses to make someone an owner', async () => {
@@ -481,6 +483,7 @@ describe('login, team, settings and audit', () => {
       await owner.get(path('team')).expect(200);
 
       await phone.post('/api/v1/auth/login').send({ email, password: PASSWORD }).expect(204);
+      await api.openHistory(owner, companyId);
       const audit = await owner.get(path('audit?entityType=team_member')).expect(200);
       expect(auditPageSchema.parse(audit.body).items[0]).toMatchObject({
         action: 'UPDATE',
@@ -529,6 +532,7 @@ describe('login, team, settings and audit', () => {
       .send({ ...before, dwellMinutes: 20 })
       .expect(200);
 
+    await api.openHistory(owner, companyId);
     const response = await owner.get(path('audit?entityType=settings')).expect(200);
     const { items } = auditPageSchema.parse(response.body);
     expect(items).toHaveLength(1);
@@ -550,6 +554,7 @@ describe('login, team, settings and audit', () => {
         entityId: String(index),
       })),
     });
+    await api.openHistory(owner, companyId);
     const seen = new Set<string>();
     let cursor: string | null = null;
     do {

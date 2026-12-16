@@ -11,7 +11,8 @@ interface StepFormProps {
   readonly busy: boolean;
   readonly submit: string;
   readonly danger?: boolean;
-  readonly onCancel: () => void;
+  /** Missing when the form is the whole page. */
+  readonly onCancel?: () => void;
   readonly onSubmit: () => void;
   readonly children: ReactNode;
 }
@@ -46,7 +47,7 @@ export function StepForm({
         <Button type="submit" variant={danger ? 'danger' : 'primary'} busy={busy}>
           {submit}
         </Button>
-        <Button onClick={onCancel}>{t('cancel')}</Button>
+        {onCancel !== undefined && <Button onClick={onCancel}>{t('cancel')}</Button>}
       </div>
     </form>
   );

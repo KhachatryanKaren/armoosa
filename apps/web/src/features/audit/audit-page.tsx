@@ -1,17 +1,19 @@
 'use client';
 
 import { auditPageSchema, type AuditEvent } from '@armoosa/contracts';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/button';
 import { Badge, EmptyState, Notice, Skeleton, type Tone } from '@/components/feedback';
 import { Select } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
 import { useCompany } from '@/features/auth/session';
-import { api } from '@/lib/api-client';
+import { api, ApiError } from '@/lib/api-client';
 import { useFormat } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
+import { OpenHistory } from './open-history';
+import { SealState } from './seal-state';
 
 const ACTIONS = ['CREATE', 'UPDATE', 'DELETE', 'READ'] as const;
 const TONES: Record<(typeof ACTIONS)[number], Tone> = {
@@ -25,6 +27,7 @@ export function AuditPage() {
   const t = useTranslations('audit');
   const records = useTranslations('records');
   const errorText = useErrorText();
+  const client = useQueryClient();
   const { path, can } = useCompany();
   const [action, setAction] = useState('');
   const url = path('audit');
@@ -43,13 +46,36 @@ export function AuditPage() {
     getNextPageParam: ({ nextCursor }) => nextCursor,
   });
 
+  // Then the events also disappear from a screen that somebody left open.
+  const closesInSeconds = events.data?.pages.at(-1)?.closesInSeconds;
+  const closesAt =
+    closesInSeconds === undefined ? null : events.dataUpdatedAt + closesInSeconds * 1000;
+  useEffect(() => {
+    if (closesAt === null) {
+      return;
+    }
+    const timer = setTimeout(
+      () => void client.resetQueries({ queryKey: [url] }),
+      closesAt - Date.now() + 1000,
+    );
+    return () => clearTimeout(timer);
+  }, [client, closesAt, url]);
+
   if (!mayView) {
     return <EmptyState title={records('noAccessTitle')} text={records('noAccessText')} />;
+  }
+  if (events.error instanceof ApiError && events.error.code === 'password_needed') {
+    return (
+      <Page title={t('title')} text={t('text')}>
+        <OpenHistory onOpened={() => client.resetQueries({ queryKey: [url] })} />
+      </Page>
+    );
   }
   const items = events.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
     <Page title={t('title')} text={t('text')}>
+      {events.isSuccess && <SealState url={url} />}
       <Select
         aria-label={t('filter')}
         className="max-w-52"
