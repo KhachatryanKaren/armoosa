@@ -1,5 +1,5 @@
 import type { AuditPage, AuditQuery } from '@armoosa/contracts';
-import type { Prisma, Transaction } from '@armoosa/database';
+import { actAs, type Prisma, type Transaction } from '@armoosa/database';
 import { Injectable } from '@nestjs/common';
 import type { Device } from '../common/device.js';
 import { DatabaseService } from '../database/database.service.js';
@@ -53,6 +53,34 @@ export class AuditService {
         ...event,
       },
     });
+  }
+
+  /** The login belongs to the person, but each of their companies must see the change. */
+  async recordForPerson(
+    tx: Transaction,
+    userId: string,
+    device: Device,
+    before: AuditValues,
+    after: AuditValues,
+  ): Promise<void> {
+    const user = await tx.user.findUniqueOrThrow({
+      where: { id: userId },
+      include: { memberships: true },
+    });
+    for (const { id, companyId } of user.memberships) {
+      await actAs(tx, { companyId, userId });
+      await this.record(
+        tx,
+        { companyId, userId, actorName: `${user.firstName} ${user.lastName}`, device },
+        {
+          action: 'UPDATE',
+          entityType: 'team_member',
+          entityId: id,
+          before: { email: user.email, ...before },
+          after: { email: user.email, ...after },
+        },
+      );
+    }
   }
 
   async list(companyId: string, { cursor, action, entityType }: AuditQuery): Promise<AuditPage> {

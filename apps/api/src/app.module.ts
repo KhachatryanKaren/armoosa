@@ -8,6 +8,8 @@ import { AuditController } from './audit/audit.controller.js';
 import { AuditService } from './audit/audit.service.js';
 import { AccessGuard } from './auth/access.guard.js';
 import { AppAuthController, AuthController } from './auth/auth.controller.js';
+import { AccountController } from './auth/account.controller.js';
+import { AccountService } from './auth/account.service.js';
 import { AuthService } from './auth/auth.service.js';
 import { TwoStepController } from './auth/two-step.controller.js';
 import { TwoStepService } from './auth/two-step.service.js';
@@ -52,6 +54,7 @@ import { TripService } from './trips/trip.service.js';
     AuthController,
     AppAuthController,
     TwoStepController,
+    AccountController,
     TeamController,
     SettingsController,
     AuditController,
@@ -73,6 +76,7 @@ import { TripService } from './trips/trip.service.js';
     { provide: APP_GUARD, useClass: AccessGuard },
     AuthService,
     TwoStepService,
+    AccountService,
     TeamService,
     AuditService,
     RecordService,

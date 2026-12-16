@@ -10,7 +10,7 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 
 | Phase | State |
 |---|---|
-| 1. Foundation | Works. Email, password reset and the list of signed-in devices are missing |
+| 1. Foundation | Works. Email and password reset are missing |
 | 2. Master data | Works. File uploads and nested member data are missing |
 | 3. Operations | Trips with stops, runs, dispatch board, units and repeating plans work. The route map is missing |
 | 4. Driver app | Login, shift, trip steps, signature, work without internet and GPS recording are built. Not tried on a real phone yet |
@@ -33,7 +33,9 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 - [x] Two-step login for everybody, with recovery codes. A company can require it from its office
 - [ ] Help for a person who lost both the phone and the recovery codes. Until then only the database can open that login again
 - [ ] Password reset, email verification (needs an email service)
-- [ ] List of signed-in devices, signing out of all devices
+- [x] List of signed-in devices, signing out one or all others
+- [x] Changing the own password, which signs other devices out
+- [ ] Signing out a team member from the office, for example when a driver lost the phone. Today: remove the person from the team
 - [x] Roles and rights per area, ready-made sets, nobody can give more than they have
 - [x] Invitations: valid 24 hours, work once, can be cancelled
 - [ ] Sending invitations by email. Today the link is copied by hand

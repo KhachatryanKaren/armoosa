@@ -261,7 +261,8 @@
     "wrong_code": "This code is not correct. Enter the 6 digits that the app shows now, or a recovery code.",
     "wrong_password": "The password is not correct.",
     "driver_missing": "Choose the driver record. Without it this person sees no runs.",
-    "two_step_first": "Turn on two-step login for yourself first."
+    "two_step_first": "Turn on two-step login for yourself first.",
+    "same_password": "This is your password already. Choose a new one."
   },
   "recordSections": {
     "identity": "Identity",
@@ -658,7 +659,8 @@
     "kind": "Kind",
     "twoStep": "Two-step login",
     "newRecoveryCodes": "New recovery codes",
-    "twoStepRequired": "Two-step login for the office"
+    "twoStepRequired": "Two-step login for the office",
+    "newPassword": "New password"
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
@@ -1784,7 +1786,14 @@
   "accountPage": {
     "title": "Your login",
     "text": "It is the same in all companies you work for.",
-    "twoStep": "Two-step login"
+    "twoStep": "Two-step login",
+    "password": "Password",
+    "changePassword": "Change password",
+    "passwordText": "All your other devices will be signed out.",
+    "newPassword": "New password",
+    "newPasswordHint": "At least 12 characters. A short sentence works well.",
+    "passwordChanged": "Your password is changed. Your other devices are signed out.",
+    "devices": "Signed-in devices"
   },
   "twoStep": {
     "offText": "After your password, the login also asks for a code from an app on your phone. A stolen password alone is then not enough to open the data of your passengers.",
@@ -1820,5 +1829,16 @@
     "back": "Back",
     "neededTitle": "Protect your login first",
     "neededText": "{company} asks everybody in the office to use two-step login. It takes about two minutes."
+  },
+  "devices": {
+    "text": "If you do not know one of these devices, sign it out and change your password.",
+    "current": "This device",
+    "driverApp": "Driver app",
+    "unknown": "Unknown program",
+    "onSystem": "{program} on {system}",
+    "details": "Last used {used} · signed in {signedIn} · address {ip}",
+    "signOut": "Sign out",
+    "signOutNamed": "Sign out {name}",
+    "signOutOthers": "Sign out all other devices"
   }
 }

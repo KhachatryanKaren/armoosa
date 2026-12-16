@@ -5,7 +5,7 @@ import { permissionSchema } from './permissions.js';
 import { distanceUnitSchema, timezoneSchema } from './settings.js';
 
 /** A long password is stronger than a short one with special characters. */
-const newPasswordSchema = z
+export const newPasswordSchema = z
   .string()
   .min(1)
   .max(128)

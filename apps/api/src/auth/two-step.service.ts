@@ -1,8 +1,8 @@
 import type { RecoveryCodes, TwoStep, TwoStepProof, TwoStepSecret } from '@armoosa/contracts';
-import { actAs, type Transaction, type User } from '@armoosa/database';
+import type { Transaction, User } from '@armoosa/database';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
-import { AuditService, type AuditValues } from '../audit/audit.service.js';
+import { AuditService } from '../audit/audit.service.js';
 import { AppError, conflict, unauthenticated } from '../common/app-error.js';
 import type { Device } from '../common/device.js';
 import { decrypt, encrypt } from '../common/encryption.js';
@@ -102,31 +102,31 @@ export class TwoStepService {
         data: { revokedAt: new Date() },
       });
       const codes = await this.replaceRecoveryCodes(tx, userId);
-      await this.record(tx, userId, device, { twoStep: false }, { twoStep: true });
+      await this.audit.recordForPerson(tx, userId, device, { twoStep: false }, { twoStep: true });
       return codes;
     });
   }
 
   async renewRecoveryCodes(
     userId: string,
-    { password, code }: TwoStepProof,
+    proof: TwoStepProof,
     device: Device,
   ): Promise<RecoveryCodes> {
-    await this.prove(userId, password, code);
+    await this.prove(userId, proof);
     return this.database.run({ userId }, async (tx) => {
       const codes = await this.replaceRecoveryCodes(tx, userId);
-      await this.record(tx, userId, device, {}, { newRecoveryCodes: true });
+      await this.audit.recordForPerson(tx, userId, device, {}, { newRecoveryCodes: true });
       return codes;
     });
   }
 
-  async turnOff(userId: string, { password, code }: TwoStepProof, device: Device): Promise<void> {
-    await this.prove(userId, password, code);
+  async turnOff(userId: string, proof: TwoStepProof, device: Device): Promise<void> {
+    await this.prove(userId, proof);
     await this.database.run({ userId }, async (tx) => {
       await tx.user.update({ where: { id: userId }, data: { twoStepAt: null } });
       await tx.twoStep.deleteMany({ where: { userId } });
       await tx.recoveryCode.deleteMany({ where: { userId } });
-      await this.record(tx, userId, device, { twoStep: true }, { twoStep: false });
+      await this.audit.recordForPerson(tx, userId, device, { twoStep: true }, { twoStep: false });
     });
   }
 
@@ -178,12 +178,20 @@ export class TwoStepService {
     }
   }
 
-  private async prove(userId: string, password: string, code: string): Promise<void> {
+  /** Asks a signed-in person for the password again, and for a code when they use one. */
+  async identify(userId: string, password: string, code: string | undefined): Promise<User> {
     const user = await this.withPassword(userId, password);
-    if (user.twoStepAt === null) {
+    if (user.twoStepAt !== null) {
+      await this.check(userId, code);
+    }
+    return user;
+  }
+
+  private async prove(userId: string, { password, code }: TwoStepProof): Promise<void> {
+    const { twoStepAt } = await this.identify(userId, password, code);
+    if (twoStepAt === null) {
       throw conflict('two_step_off', 'Two-step login is already off');
     }
-    await this.check(userId, code);
   }
 
   private async withPassword(userId: string, password: string): Promise<User> {
@@ -209,33 +217,5 @@ export class TwoStepService {
       data: codes.map((code) => ({ userId, codeHash: hashToken(code) })),
     });
     return { codes: codes.map(readable) };
-  }
-
-  /** The login belongs to the person, but each of their companies must see the change. */
-  private async record(
-    tx: Transaction,
-    userId: string,
-    device: Device,
-    before: AuditValues,
-    after: AuditValues,
-  ): Promise<void> {
-    const user = await tx.user.findUniqueOrThrow({
-      where: { id: userId },
-      include: { memberships: true },
-    });
-    for (const { id, companyId } of user.memberships) {
-      await actAs(tx, { companyId, userId });
-      await this.audit.record(
-        tx,
-        { companyId, userId, actorName: `${user.firstName} ${user.lastName}`, device },
-        {
-          action: 'UPDATE',
-          entityType: 'team_member',
-          entityId: id,
-          before: { email: user.email, ...before },
-          after: { email: user.email, ...after },
-        },
-      );
-    }
   }
 }

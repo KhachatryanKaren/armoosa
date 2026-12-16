@@ -31,7 +31,8 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - Alerts for dispatch, calculated from the trips, shifts and problems of now. Only the answer "I take care of it" is saved
 - Two-step login with an authenticator app, on the website and in the driver app. A company can require it from its office in the settings
 - A driver login cannot be created without a driver record any more
-- Next: the list of signed-in devices, then tasks that wait for a service (email, maps, files)
+- Own login page: two-step login, password, signed-in devices
+- Next: tasks that wait for a service (email, maps, files)
 
 ## Waiting for
 

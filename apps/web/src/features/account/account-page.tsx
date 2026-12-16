@@ -3,6 +3,8 @@
 import { useTranslations } from 'next-intl';
 import { Page, Panel } from '@/components/layout';
 import { useCompany } from '@/features/auth/session';
+import { ChangePassword } from './change-password';
+import { DeviceList } from './device-list';
 import { TwoStepSettings } from './two-step-settings';
 
 /** The login of the signed-in person. It is the same in all of their companies. */
@@ -18,6 +20,14 @@ export function AccountPage() {
       <Panel className="p-5">
         <h2 className="mb-3 font-semibold">{t('twoStep')}</h2>
         <TwoStepSettings />
+      </Panel>
+      <Panel className="p-5">
+        <h2 className="mb-3 font-semibold">{t('password')}</h2>
+        <ChangePassword />
+      </Panel>
+      <Panel className="p-5">
+        <h2 className="mb-3 font-semibold">{t('devices')}</h2>
+        <DeviceList />
       </Panel>
     </Page>
   );

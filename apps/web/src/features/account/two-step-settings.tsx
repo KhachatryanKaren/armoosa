@@ -15,15 +15,16 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { QRCodeSVG } from 'qrcode.react';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/button';
 import { Badge, Notice, Skeleton } from '@/components/feedback';
-import { Field, fieldAria, Input } from '@/components/field';
 import { CodeField } from '@/features/auth/code-field';
 import { SESSION_KEY, useSession } from '@/features/auth/session';
-import { api, namesFields } from '@/lib/api-client';
+import { api } from '@/lib/api-client';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { useZodForm } from '@/lib/use-zod-form';
+import { PasswordField } from './password-field';
+import { StepForm } from './step-form';
 
 const URL = '/auth/two-step';
 const FEW_CODES = 3;
@@ -128,52 +129,6 @@ export function TwoStepSettings({ onDone }: { onDone?: () => void }) {
   );
 }
 
-interface StepFormProps {
-  readonly text?: string;
-  readonly error: unknown;
-  readonly busy: boolean;
-  readonly submit: string;
-  readonly danger?: boolean;
-  readonly onCancel: () => void;
-  readonly onSubmit: () => void;
-  readonly children: ReactNode;
-}
-
-function StepForm({
-  text,
-  error,
-  busy,
-  submit,
-  danger = false,
-  onCancel,
-  onSubmit,
-  children,
-}: StepFormProps) {
-  const t = useTranslations('twoStep');
-  const errorText = useErrorText();
-  return (
-    <form
-      method="post"
-      noValidate
-      className="flex max-w-sm flex-col gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSubmit();
-      }}
-    >
-      {text !== undefined && <p className="text-muted">{text}</p>}
-      {error !== null && !namesFields(error) && <Notice tone="danger">{errorText(error)}</Notice>}
-      {children}
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant={danger ? 'danger' : 'primary'} busy={busy}>
-          {submit}
-        </Button>
-        <Button onClick={onCancel}>{t('cancel')}</Button>
-      </div>
-    </form>
-  );
-}
-
 interface PasswordFormProps {
   readonly onCancel: () => void;
   readonly onStarted: (secret: TwoStepSecret) => void;
@@ -202,15 +157,7 @@ function PasswordForm({ onCancel, onStarted }: PasswordFormProps) {
       onCancel={onCancel}
       onSubmit={() => void form.handleSubmit((input) => start.mutate(input))()}
     >
-      <Field id="password" label={t('password')} error={error}>
-        <Input
-          type="password"
-          autoComplete="current-password"
-          autoFocus
-          {...fieldAria('password', error)}
-          {...form.register('password')}
-        />
-      </Field>
+      <PasswordField autoFocus error={error} {...form.register('password')} />
     </StepForm>
   );
 }
@@ -313,15 +260,7 @@ function ProofForm({ action, onCancel, onDone }: ProofFormProps) {
       onCancel={onCancel}
       onSubmit={() => void form.handleSubmit((proof) => send.mutate(proof))()}
     >
-      <Field id="password" label={t('password')} error={passwordError}>
-        <Input
-          type="password"
-          autoComplete="current-password"
-          autoFocus
-          {...fieldAria('password', passwordError)}
-          {...form.register('password')}
-        />
-      </Field>
+      <PasswordField autoFocus error={passwordError} {...form.register('password')} />
       <CodeField
         hint={t('codeHint')}
         error={fieldError(errors.code?.message)}
