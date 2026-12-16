@@ -1,17 +1,17 @@
 import type { HistoryCheck, HistoryProblem } from '@armoosa/contracts';
 import type { Transaction } from '@armoosa/database';
 import { Injectable, Logger } from '@nestjs/common';
+import { startDaily } from '../common/daily.js';
 import { sign } from '../common/encryption.js';
 import { env } from '../config/env.js';
-import { DatabaseService } from '../database/database.service.js';
+import { companyIds, DatabaseService } from '../database/database.service.js';
 import { historyChangedEmail } from '../email/email-texts.js';
 import { EmailService } from '../email/email.service.js';
-import { AuditService } from './audit.service.js';
+import { AuditService, systemActor } from './audit.service.js';
 
 const DAY_MS = 24 * 60 * 60_000;
 /** A change that started before midnight has surely ended by then. */
 const WAIT_MS = 10 * 60_000;
-/** After a start, the first requests are more important. */
 const FIRST_RUN_MS = 30_000;
 
 interface SealedDay {
@@ -65,24 +65,13 @@ export class SealService {
 
   /** Now and shortly after each midnight (UTC). Several servers may do it at the same time. */
   startDaily(): void {
-    const runAfter = (delay: number) =>
-      // Must not keep a stopping server alive.
-      setTimeout(() => {
-        void this.run().finally(() => {
-          runAfter(DAY_MS - (Date.now() % DAY_MS) + WAIT_MS);
-        });
-      }, delay).unref();
-    runAfter(FIRST_RUN_MS);
+    startDaily(() => this.run(), { firstAfterMs: FIRST_RUN_MS, afterMidnightMs: WAIT_MS });
   }
 
   /** Never throws. A problem in one company does not stop the others. */
   async run(now = new Date()): Promise<void> {
     try {
-      const companies = await this.database.run(
-        {},
-        (tx) => tx.$queryRaw<{ id: string }[]>`SELECT "company_ids_to_seal"() AS "id"`,
-      );
-      for (const { id } of companies) {
+      for (const id of await companyIds(this.database)) {
         await this.sealAndCheck(id, now).catch((error: unknown) => {
           this.logger.error(`The history of company ${id} could not be sealed`, error);
         });
@@ -192,12 +181,7 @@ export class SealService {
     }
     await this.audit.recordMany(
       tx,
-      {
-        companyId,
-        userId: null,
-        actorName: 'Armoosa',
-        device: { ip: null, userAgent: null },
-      },
+      systemActor(companyId),
       fresh.map(({ day, sealedEvents, foundEvents }) => ({
         action: 'UPDATE',
         entityType,

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { optionalTextSchema, textSchema } from './common.js';
 import { optionalEmail, optionalPhone } from './records/fields.js';
+import { MAX_DAYS_AHEAD } from './schedules.js';
 
 export const distanceUnitSchema = z.enum(['MILE', 'KILOMETER']);
 
@@ -30,6 +31,8 @@ export const companySettingsSchema = z.object({
   /** Zero turns the alert off. */
   pickupSoonMinutes: z.int().min(0).max(240),
   appointmentRiskMinutes: z.int().min(0).max(240),
+  /** Runs are created this many days ahead every night. Zero: only by hand. */
+  runDaysAhead: z.int().min(0).max(MAX_DAYS_AHEAD),
   allowFinishedTripCorrection: z.boolean(),
   /** Everybody except drivers must use two-step login. */
   twoStepRequired: z.boolean(),

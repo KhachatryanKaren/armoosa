@@ -40,3 +40,12 @@ export class DatabaseService implements OnApplicationShutdown {
     await this.client.$disconnect();
   }
 }
+
+/** Only for the daily work, which no person starts. It reads the rest inside each company. */
+export async function companyIds(database: Pick<DatabaseService, 'run'>): Promise<string[]> {
+  const rows = await database.run(
+    {},
+    (tx) => tx.$queryRaw<{ id: string }[]>`SELECT "company_ids_to_seal"() AS "id"`,
+  );
+  return rows.map(({ id }) => id);
+}

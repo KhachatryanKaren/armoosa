@@ -12,6 +12,14 @@ export interface AuditActor {
   readonly device: Device;
 }
 
+/** The product itself, for work that no person has started. */
+export const systemActor = (companyId: string): AuditActor => ({
+  companyId,
+  userId: null,
+  actorName: 'Armoosa',
+  device: { ip: null, userAgent: null },
+});
+
 interface NewAuditEvent {
   readonly action: 'CREATE' | 'UPDATE' | 'DELETE' | 'READ';
   readonly entityType: string;

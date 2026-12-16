@@ -41,6 +41,7 @@ import { ImportService } from './records/import.service.js';
 import { recordControllers } from './records/record.controller.js';
 import { RecordService } from './records/record.service.js';
 import { ScheduleController } from './schedules/schedule.controller.js';
+import { AutomaticRunsService } from './schedules/automatic-runs.service.js';
 import { RunUpdateService } from './schedules/run-update.service.js';
 import { ScheduleService } from './schedules/schedule.service.js';
 import { SettingsController } from './settings/settings.controller.js';
@@ -94,6 +95,7 @@ import { TripService } from './trips/trip.service.js';
     AuditService,
     HistoryService,
     SealService,
+    AutomaticRunsService,
     RecordService,
     ImportService,
     TripService,

@@ -678,7 +678,8 @@
     "day": "Day",
     "events": "Events",
     "fullName": "Full name",
-    "fullNameLastFirst": "Full name, last name first"
+    "fullNameLastFirst": "Full name, last name first",
+    "runDaysAhead": "Create runs ahead (days)"
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
@@ -815,7 +816,8 @@
       "noShowWaitMinutes": "No-show wait (minutes)",
       "allowFinishedTripCorrection": "Allow corrections of finished trips, with a reason",
       "pickupSoonMinutes": "Warning before a pickup (minutes)",
-      "appointmentRiskMinutes": "Warning before an appointment (minutes)"
+      "appointmentRiskMinutes": "Warning before an appointment (minutes)",
+      "runDaysAhead": "Create runs ahead (days)"
     },
     "ruleHint": {
       "pickupWindowMinutes": "How long the pickup can last after its planned time.",
@@ -825,7 +827,8 @@
       "onTimeToleranceMinutes": "After this a trip counts as late.",
       "noShowWaitMinutes": "The driver must wait this long before a no-show.",
       "pickupSoonMinutes": "When nobody has left for it. 0 turns the alert off.",
-      "appointmentRiskMinutes": "When the passenger is not on board. 0 turns the alert off."
+      "appointmentRiskMinutes": "When the passenger is not on board. 0 turns the alert off.",
+      "runDaysAhead": "Every night, from the active run schedules. 0: only with the button \"Create runs\"."
     },
     "save": "Save settings",
     "saved": "Saved",
@@ -1214,7 +1217,7 @@
     "runSchedules": {
       "open": "Create runs",
       "title": "Create runs",
-      "text": "Creates the runs of all active schedules from today. Days that were already created are left out, also when a run was deleted.",
+      "text": "Creates the runs of all active schedules from today. Days that were already created are left out, also when a run was deleted. This also happens every night, unless it is turned off in the settings.",
       "result": "{count, plural, =0 {No new runs. Everything until this day was already created.} one {# run created.} other {# runs created.}}"
     },
     "untilHint": "Up to 31 days ahead.",

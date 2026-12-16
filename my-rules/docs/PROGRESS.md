@@ -8,7 +8,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 ## Now
 
 - Trips, runs and the dispatch board work
-- Units, standing orders and run schedules work. The migrations up to `20261216150000_history_seals` are applied to the development database
+- Units, standing orders and run schedules work. The migrations up to `20261216180000_automatic_runs` are applied to the development database
 - During the day: change of driver or vehicle, correction of how a finished trip ended, moving trips by dragging, cancelling the trips of a standing order together
 - New sidebar, and today's trip counters on the overview
 - The layout was checked at phone width on every page
@@ -39,6 +39,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - Profile page: everybody in the office can change their own name and the text size
 - The change history asks for the password again, every finished day is sealed, and a change made directly in the database is noticed and reported to the owners
 - Pages open faster: fewer trips to the database for each request, and the pages of the menu are loaded early. `pnpm start` runs the fast version, `pnpm run dev` is slower because it prepares each page when it is opened first
+- Runs of the run schedules are created every night, 14 days ahead. The number of days is in the settings, and 0 turns it off
 - The import divides a column with the whole name into first, middle and last name, and shows the names that can be divided in more than one way
 - New look in white and grey for the office, the driver app, the front page and the emails. Red and amber are only for problems and warnings
 - Next: tasks that wait for a service (email, maps, files)

@@ -1,6 +1,7 @@
 import {
   auditPageSchema,
   boardSchema,
+  companySettingsSchema,
   createdInvitationSchema,
   createdPlannedSchema,
   openedTripSchema,
@@ -288,6 +289,42 @@ describe('repeating plans', () => {
         schedule('Night', { validFrom: today, startTime: '22:00', endTime: '06:00' }),
       );
       expect((await create('runs', today)).created).toBe(1);
+    });
+
+    it('creates the runs of the next two weeks every night, and each day only once', async () => {
+      await add('runSchedules', schedule('Morning'));
+      await add('runSchedules', schedule('Old', { status: 'INACTIVE' }));
+      await Promise.all([api.createAutomaticRuns(), api.createAutomaticRuns()]);
+      const created = await runs();
+      expect(created.map(({ name }) => name)).toEqual(Array(14).fill('Morning'));
+
+      await owner.delete(path(`records/runs/${created[0]?.id}`)).expect(204);
+      await api.createAutomaticRuns();
+      expect(await runs()).toHaveLength(13);
+
+      await api.openHistory(owner, companyId);
+      const history = await owner.get(path('audit?entityType=created_runs')).expect(200);
+      expect(auditPageSchema.parse(history.body).items).toMatchObject([
+        { actorName: 'Armoosa', after: { count: 14, until: inDays(14) } },
+      ]);
+    });
+
+    it('follows the days in the settings, and zero turns it off', async () => {
+      await add('runSchedules', schedule('Morning'));
+      const response = await owner.get(path('settings')).expect(200);
+      const settings = companySettingsSchema.parse(response.body);
+      const save = (runDaysAhead: number) =>
+        owner.put(path('settings')).send({ ...settings, runDaysAhead });
+
+      await save(0).expect(200);
+      await api.createAutomaticRuns();
+      expect(await runs()).toHaveLength(0);
+
+      await save(3).expect(200);
+      await api.createAutomaticRuns();
+      expect(await runs()).toHaveLength(3);
+
+      await save(32).expect(400);
     });
   });
 

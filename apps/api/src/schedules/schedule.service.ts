@@ -16,7 +16,7 @@ import {
 } from '@armoosa/domain';
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { AuditService } from '../audit/audit.service.js';
+import { AuditService, type AuditActor } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
 import { conflict, invalid, notFound } from '../common/app-error.js';
 import { decrypt } from '../common/encryption.js';
@@ -108,7 +108,11 @@ export class ScheduleService {
     });
   }
 
-  async createRuns(member: Member, until: string): Promise<CreatedPlanned> {
+  /** For a person, or for the product itself every night. */
+  async createRuns(
+    member: AuditActor & Pick<Member, 'run'>,
+    until: string,
+  ): Promise<CreatedPlanned> {
     const { companyId } = member;
     try {
       return await member.run(async (tx) => {
@@ -340,7 +344,7 @@ export class ScheduleService {
 
   private async record(
     tx: Transaction,
-    member: Member,
+    member: AuditActor,
     entityType: 'created_trips' | 'created_runs',
     count: number,
     until: string,

@@ -90,7 +90,7 @@ The items marked done were tested with an in-memory database. They start working
 - [x] Moving trips by dragging onto a run or back to "Not assigned"
 - [x] Units: usual driver, vehicle and garage. Choosing a unit fills them in a run
 - [x] Standing orders (repeating trips), also with the way back. "Create trips" never creates a day twice
-- [~] Run schedules (repeating runs). "Create runs" works by hand. Missing: automatic creation two weeks ahead (needs the worker)
+- [x] Run schedules (repeating runs). The runs of the next 14 days are created every night. The settings change the number of days, and the button "Create runs" still works
 - [x] Updating created runs when their schedule changes: a person chooses which ones. Changes by hand are marked, started work stays
 - [x] Cancelling the created trips of a standing order together, for a period
 - [x] Vehicle or driver change during the day, with a reason

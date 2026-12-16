@@ -181,6 +181,8 @@ model CompanySettings {
   pickupSoonMinutes           Int          @default(30) @map("pickup_soon_minutes")
   /// The same before the appointment, while the passenger is not on board.
   appointmentRiskMinutes      Int          @default(30) @map("appointment_risk_minutes")
+  /// Runs of the run schedules are created this many days ahead every night. Zero: only by hand.
+  runDaysAhead                Int          @default(14) @map("run_days_ahead")
   allowFinishedTripCorrection Boolean      @default(true) @map("allow_finished_trip_correction")
   /// Everybody except drivers must use two-step login.
   twoStepRequired             Boolean      @default(false) @map("two_step_required")

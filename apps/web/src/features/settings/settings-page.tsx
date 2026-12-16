@@ -24,6 +24,7 @@ const RULES = [
   'noShowWaitMinutes',
   'pickupSoonMinutes',
   'appointmentRiskMinutes',
+  'runDaysAhead',
 ] as const;
 
 export function SettingsPage() {

@@ -6,6 +6,7 @@ import { createServer, type RequestListener } from 'node:http';
 import request from 'supertest';
 import { AppModule } from './app.module.js';
 import { SealService } from './audit/seal.service.js';
+import { AutomaticRunsService } from './schedules/automatic-runs.service.js';
 import { createSecretToken, hashToken } from './auth/tokens.js';
 import { env } from './config/env.js';
 import { configureApp } from './configure-app.js';
@@ -30,6 +31,8 @@ export interface TestApi {
   openHistory(browser: Browser, companyId: string, password?: string): Promise<void>;
   /** What the server does after each midnight. */
   sealHistories(now?: Date): Promise<void>;
+  /** The nightly work of the run schedules. */
+  createAutomaticRuns(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -121,6 +124,7 @@ export async function startTestApi(): Promise<TestApi> {
       await agent.post(`/api/v1/companies/${companyId}/audit/open`).send({ password }).expect(204);
     },
     sealHistories: (now) => app.get(SealService).run(now),
+    createAutomaticRuns: () => app.get(AutomaticRunsService).run(),
     async close() {
       await app.close();
       await database.close();
