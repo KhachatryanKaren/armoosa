@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { loginCodeSchema, loginSchema, newPasswordSchema } from './auth.js';
+import { loginCodeSchema, loginSchema, newPasswordSchema, registerSchema } from './auth.js';
 import { idSchema } from './common.js';
 
 /** One place where the person is signed in: a browser or the driver app. */
@@ -17,6 +17,9 @@ export const signedInDeviceSchema = z.object({
 export type SignedInDevice = z.infer<typeof signedInDeviceSchema>;
 
 export const signedInDevicesSchema = z.array(signedInDeviceSchema);
+
+export const changeNameSchema = registerSchema.pick({ firstName: true, lastName: true });
+export type ChangeNameInput = z.infer<typeof changeNameSchema>;
 
 export const changePasswordSchema = loginSchema
   .pick({ password: true })

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Public_Sans } from 'next/font/google';
-import { THEME_SCRIPT } from '@/lib/theme-script';
+import { DISPLAY_SCRIPT } from '@/lib/display-script';
 import './globals.css';
 import { Providers } from './providers';
 
@@ -15,10 +15,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    // The script below sets the theme before React starts, so this attribute may differ.
+    // The script below sets the theme and the text size before React starts, so they may differ.
     <html lang={await getLocale()} className={publicSans.variable} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: DISPLAY_SCRIPT }} />
       </head>
       <body>
         <NextIntlClientProvider>

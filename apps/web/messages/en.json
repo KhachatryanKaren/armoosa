@@ -98,7 +98,7 @@
       "light": "Use light theme",
       "dark": "Use dark theme"
     },
-    "open": "Your login"
+    "open": "Your profile"
   },
   "dashboard": {
     "title": "Hello, {name}",
@@ -835,7 +835,7 @@
     "security": "Security",
     "securityText": "After the password, two-step login asks for a code from an app on the phone. Drivers are not affected.",
     "twoStepRequired": "Everybody in the office must use two-step login",
-    "toAccount": "Open your login"
+    "toAccount": "Open your profile"
   },
   "audit": {
     "title": "Change history",
@@ -1817,8 +1817,18 @@
     "soundHint": "Keep this website open, another tab may be in front. After opening or reloading the page, click on it once: browsers allow no sound before that."
   },
   "accountPage": {
-    "title": "Your login",
+    "title": "Your profile",
     "text": "It is the same in all companies you work for.",
+    "changeName": "Change name",
+    "nameText": "Your team sees this name. Older events in the change history keep the old one.",
+    "saveName": "Save name",
+    "textSize": "Text size",
+    "textSizeText": "Only for this browser.",
+    "textSizes": {
+      "normal": "Normal",
+      "large": "Large",
+      "largest": "Largest"
+    },
     "twoStep": "Two-step login",
     "password": "Password",
     "changePassword": "Change password",

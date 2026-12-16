@@ -1,4 +1,9 @@
-import { auditPageSchema, signedInDevicesSchema, twoStepSecretSchema } from '@armoosa/contracts';
+import {
+  auditPageSchema,
+  sessionSchema,
+  signedInDevicesSchema,
+  twoStepSecretSchema,
+} from '@armoosa/contracts';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PASSWORD, startTestApi, type Browser, type TestApi } from '../testing.js';
@@ -84,6 +89,42 @@ describe('own login', () => {
       await second.post(`${AUTH}/devices/sign-out-others`).expect(401);
       await second.get(`${AUTH}/devices`).expect(401);
       await owner.get(`${AUTH}/session`).expect(200);
+    });
+  });
+
+  describe('name', () => {
+    const rename = (input: object) => owner.put(`${AUTH}/name`).send(input);
+    const teamEvents = async () => {
+      const audit = await owner.get(`/api/v1/companies/${companyId}/audit?entityType=team_member`);
+      return auditPageSchema.parse(audit.body).items;
+    };
+
+    it('changes it and keeps the old one in the history', async () => {
+      const before = sessionSchema.parse((await owner.get(`${AUTH}/session`)).body).user;
+      const name = { firstName: 'Maria', lastName: 'New' };
+      await rename({ firstName: ' Maria ', lastName: 'New', email: 'other@example.com' }).expect(
+        204,
+      );
+      const after = sessionSchema.parse((await owner.get(`${AUTH}/session`)).body).user;
+      expect(after).toEqual({ ...before, ...name });
+
+      const events = await teamEvents();
+      expect(events[0]).toMatchObject({
+        actorName: 'Maria New',
+        before: { firstName: before.firstName, lastName: before.lastName },
+        after: name,
+      });
+      // Saving the same name again is not a change.
+      await rename(name).expect(204);
+      expect(await teamEvents()).toHaveLength(events.length);
+    });
+
+    it('needs both names and a signed-in device', async () => {
+      const refused = await rename({ firstName: ' ', lastName: 'New' }).expect(400);
+      expect(refused.body).toMatchObject({ error: { fields: { firstName: 'missing' } } });
+      const second = await signIn();
+      await owner.post(`${AUTH}/devices/sign-out-others`).expect(204);
+      await second.put(`${AUTH}/name`).send({ firstName: 'A', lastName: 'B' }).expect(401);
     });
   });
 

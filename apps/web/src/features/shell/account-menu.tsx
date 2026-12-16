@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { Button } from '@/components/button';
 import { useCompany, useSession, useSignOut } from '@/features/auth/session';
-import { setTheme, useTheme } from '@/lib/theme';
+import { setTheme, useTheme } from '@/lib/display';
 
 export function AccountMenu({ onNavigate }: { onNavigate?: () => void }) {
   const t = useTranslations('account');

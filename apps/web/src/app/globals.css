@@ -57,6 +57,16 @@
 }
 
 @layer base {
+  /* Almost every size on the page is in rem, so the whole page follows. Paper does not. */
+  @media screen {
+    [data-text-size='large'] {
+      font-size: 112.5%;
+    }
+    [data-text-size='largest'] {
+      font-size: 125%;
+    }
+  }
+
   body {
     @apply bg-canvas text-ink font-sans text-sm antialiased;
   }

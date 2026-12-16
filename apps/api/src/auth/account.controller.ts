@@ -1,6 +1,8 @@
 import {
+  changeNameSchema,
   changePasswordSchema,
   idSchema,
+  type ChangeNameInput,
   type ChangePasswordInput,
   type SignedInDevice,
 } from '@armoosa/contracts';
@@ -13,6 +15,7 @@ import {
   HttpStatus,
   Param,
   Post,
+  Put,
   Req,
 } from '@nestjs/common';
 import type { Request } from 'express';
@@ -43,6 +46,16 @@ export class AccountController {
   @HttpCode(HttpStatus.NO_CONTENT)
   signOutOthers(@CurrentClaims() claims: AccessClaims): Promise<void> {
     return this.account.signOutOthers(claims);
+  }
+
+  @Put('name')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  changeName(
+    @CurrentClaims() claims: AccessClaims,
+    @Body({ schema: changeNameSchema }) input: ChangeNameInput,
+    @Req() request: Request,
+  ): Promise<void> {
+    return this.account.changeName(claims, input, deviceOf(request));
   }
 
   @GuessLimit()

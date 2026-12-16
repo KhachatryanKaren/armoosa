@@ -1,4 +1,4 @@
-import type { ChangePasswordInput, SignedInDevice } from '@armoosa/contracts';
+import type { ChangeNameInput, ChangePasswordInput, SignedInDevice } from '@armoosa/contracts';
 import type { Transaction } from '@armoosa/database';
 import { Injectable } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
@@ -52,6 +52,19 @@ export class AccountService {
 
   signOutOthers(claims: AccessClaims): Promise<void> {
     return this.run(claims, (tx) => this.closeOthers(tx, claims));
+  }
+
+  /** Older events in the change history keep the name of their time. */
+  changeName(claims: AccessClaims, name: ChangeNameInput, device: Device): Promise<void> {
+    const { userId } = claims;
+    return this.run(claims, async (tx) => {
+      const { firstName, lastName } = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+      if (firstName === name.firstName && lastName === name.lastName) {
+        return;
+      }
+      await tx.user.update({ where: { id: userId }, data: name });
+      await this.audit.recordForPerson(tx, userId, device, { firstName, lastName }, name);
+    });
   }
 
   /** Every other device must sign in again: somebody may know the old password. */
