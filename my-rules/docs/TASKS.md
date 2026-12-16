@@ -24,7 +24,7 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 - [x] Monorepo, `pnpm run dev`, one `.env`, checks and CI file
 - [x] Company data separated twice: in the API and by PostgreSQL row-level security
 - [x] The API works as a limited database role inside every transaction
-- [ ] Separate database login for the API, so it never connects as the owner
+- [x] Separate database login for the API, so it never connects as the owner. `pnpm run db:login` creates it or changes its password, and the API warns in its log while it still uses the owner
 - [x] Sign in, sign out, 15-minute access with automatic renewal, stolen-token detection
 - [x] Limit of 10 password or invitation attempts per minute per address
 - [x] Company registration page

@@ -51,7 +51,8 @@ Apps depend on packages, never the other way round.
 
 ## Database connection
 
-- `DATABASE_URL` is the pooled Neon link, used by the API. `DIRECT_URL` is the direct link, used only for migrations.
+- `DATABASE_URL` is the pooled Neon link, used by the API. `DIRECT_URL` is the direct link of the owner, used only for migrations and commands.
+- The API has its own login `armoosa_login`. It has no rights of its own and can only switch to the limited role `armoosa_api`, so a query outside of `DatabaseService.run` reads nothing. `pnpm run db:login` creates the login, checks it and saves the link in `.env`. Running it again changes the password
 - The time of a page is mostly the number of trips to the database, so they are kept few. Reads that do not need each other use `together(...)`. `FastClient` sends BEGIN with the first query and does not wait for the COMMIT of a transaction that has only read. The context of row-level security is always confirmed before the first query of the work
 - `GET /v1/health` says the API runs. `GET /v1/health/ready` also checks the database, and answers 503 when it is down.
 - Queries run only through `DatabaseService.run(context, work)`. It opens a transaction, switches to the limited role `armoosa_api`, and sets the company and user for row-level security. Both end with the transaction.

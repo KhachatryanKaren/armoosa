@@ -9,6 +9,8 @@ Needs Node.js 24 and pnpm 12.
 ```bash
 pnpm install
 cp .env.example .env   # then fill in the empty values
+pnpm run db:migrate
+pnpm run db:login      # the API stops using the owner of the database
 pnpm run dev
 ```
 
@@ -27,6 +29,7 @@ pnpm run dev
 | `pnpm run test`           | Runs unit tests                      |
 | `pnpm run format`         | Formats all files                    |
 | `pnpm run db:migrate`     | Applies new database migrations      |
+| `pnpm run db:login`       | Gives the API its own database login |
 | `pnpm run company:create` | Creates a company and its owner link |
 
 ## Environment
