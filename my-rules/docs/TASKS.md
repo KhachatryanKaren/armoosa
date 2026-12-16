@@ -67,7 +67,7 @@ Every list has search, pages, create, edit, delete, rights, history and checks o
 - [ ] Address search and map position (needs a maps provider)
 - [ ] Claim rules per payer (with phase 6)
 - [ ] Odometer history of a vehicle
-- [ ] Import from Excel
+- [x] Import from Excel or CSV: members, authorizations, drivers, credentials, vehicles, garages, facilities and payers. Titles are matched, every row is checked before saving, and nothing is saved twice
 
 ## 3. Operations
 

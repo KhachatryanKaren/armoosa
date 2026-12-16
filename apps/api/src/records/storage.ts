@@ -263,6 +263,19 @@ export function tableOf(tx: Transaction, kind: RecordKind): RecordTable {
   return tx[STORAGE[kind].table];
 }
 
+interface ManyRows {
+  createManyAndReturn(args: { data: readonly object[] }): Promise<Row[]>;
+}
+
+/** Saves many rows with one trip to the database. The rows are checked like for `tableOf`. */
+export function createMany(
+  tx: Transaction,
+  kind: RecordKind,
+  data: readonly object[],
+): Promise<Row[]> {
+  return (tx[STORAGE[kind].table] as unknown as ManyRows).createManyAndReturn({ data });
+}
+
 export function labelOf(kind: RecordKind, row: Row): string {
   return STORAGE[kind].label
     .map((column) => row[column])

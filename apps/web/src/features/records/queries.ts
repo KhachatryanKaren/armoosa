@@ -73,7 +73,7 @@ export function useRecordOptions(
 }
 
 /** Refreshes every list of the company, because other kinds can show the changed name. */
-function useRefresh() {
+export function useRefresh() {
   const client = useQueryClient();
   return () => client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[1] !== 'one' });
 }

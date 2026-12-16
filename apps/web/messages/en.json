@@ -220,7 +220,9 @@
     "two_step_off": "Two-step login is already off. Reload the page.",
     "two_step_not_started": "The setup was changed in another window. Start again.",
     "invalid_reset": "This link was already used or is older than 30 minutes. Ask for a new one.",
-    "edited_meanwhile": "Another person has changed this record while you had it open, so your changes were not saved. Open the newest version and enter your changes again."
+    "edited_meanwhile": "Another person has changed this record while you had it open, so your changes were not saved. Open the newest version and enter your changes again.",
+    "import_changed": "Another person has just added one of these records. Check the file again.",
+    "too_large": "This is too much at once. Use a smaller file."
   },
   "fieldErrors": {
     "invalid": "Check this value.",
@@ -266,7 +268,11 @@
     "wrong_password": "The password is not correct.",
     "driver_missing": "Choose the driver record. Without it this person sees no runs.",
     "two_step_first": "Turn on two-step login for yourself first.",
-    "same_password": "This is your password already. Choose a new one."
+    "same_password": "This is your password already. Choose a new one.",
+    "name_not_found": "Nothing in the app has this name. Add it first, or leave this column out.",
+    "name_not_unique": "Several records have this name. Use the number instead, or add this one by hand.",
+    "already_saved": "This is already in the app.",
+    "twice_in_table": "This is in the file more than once."
   },
   "recordSections": {
     "identity": "Identity",
@@ -1891,5 +1897,49 @@
     "invalidTitle": "This link does not work",
     "invalidText": "It was already used or is older than 30 minutes.",
     "again": "Ask for a new link"
+  },
+  "import": {
+    "open": "Import",
+    "title": "Import: {kind}",
+    "close": "Close",
+    "text": "Add many records at once from an Excel or CSV file. First you see what fits and what does not. Nothing is saved before you agree.",
+    "choose": "Choose a file, or drop it here",
+    "reading": "Reading the file…",
+    "limits": ".xlsx or .csv, at most {rows, number} rows",
+    "templateTitle": "No file yet?",
+    "templateText": "Start with an empty file that has the right titles. Only these are needed: {fields}.",
+    "template": "Save an empty file",
+    "fileProblems": {
+      "unreadable_file": "This file cannot be read. Save it as .xlsx or .csv and try again.",
+      "old_excel_file": "This is an old Excel file, or it has a password. Open it in Excel, save it as .xlsx without a password, and try again.",
+      "file_too_large": "This file is too large. Split it into smaller files.",
+      "empty_file": "This file has no rows."
+    },
+    "otherFile": "Choose another file",
+    "sheet": "Sheet",
+    "matchText": "{count, plural, =0 {There are no rows under the titles.} one {# row found. Check what each column of your file means.} other {# rows found. Check what each column of your file means.}}",
+    "tooManyRows": "A file can have at most {rows, number} rows. Split it into smaller files.",
+    "missing": "Choose the column for: {fields}.",
+    "noTitle": "Column without a title",
+    "noValues": "No values",
+    "sample": "For example: {value}",
+    "leaveOut": "Do not import",
+    "check": "Check the rows",
+    "back": "Back to the columns",
+    "checked": "{good, plural, =0 {No row can be imported.} one {# row can be imported.} other {# rows can be imported.}} {bad, plural, =0 {No problems found.} one {# row has a problem and will be left out.} other {# rows have a problem and will be left out.}}",
+    "save": "{count, plural, one {Import # row} other {Import # rows}}",
+    "saved": "{count, plural, one {# record was added.} other {# records were added.}}",
+    "problems": "Problems",
+    "problemsText": "You can import the good rows now. Save the others as a file, correct them there, and import that file later.",
+    "leftOut": "Rows that were left out",
+    "leftOutText": "Save them as a file, correct them there, and import that file.",
+    "leftOutName": "Rows with problems",
+    "download": "Save as a file",
+    "problem": "Problem",
+    "fieldValue": "{field}: {value}",
+    "options": "Use one of these: {options}.",
+    "rows": "{count, plural, one {Row {numbers}} other {Rows {numbers}}}{more, plural, =0 {} other { and # more}}",
+    "moreProblems": "{count, plural, one {And # more problem.} other {And # more problems.}}",
+    "notADay": "This is not a date, or this day does not exist."
   }
 }

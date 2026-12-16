@@ -1,6 +1,6 @@
 'use client';
 
-import { recordDefinition, type RecordKind } from '@armoosa/contracts';
+import { isImportKind, recordDefinition, type RecordKind } from '@armoosa/contracts';
 import { CalendarSync, CalendarX2, Plus, UserRoundCog } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
@@ -15,6 +15,7 @@ import { Page, Panel } from '@/components/layout';
 import { Sheet } from '@/components/sheet';
 import { useCompany } from '@/features/auth/session';
 import { DriverDispatchers } from '@/features/dispatchers/dispatcher-form';
+import { ImportRecords } from '@/features/import/import-records';
 import { CancelPlanned } from '@/features/schedules/cancel-planned';
 import { CreatePlanned, isPlanKind } from '@/features/schedules/create-planned';
 import { UpdateRuns, useHasDifferences } from '@/features/schedules/update-runs';
@@ -65,6 +66,7 @@ export function RecordsPage({ section }: { section: Section }) {
         mayEdit && (
           <div className="flex flex-wrap gap-2">
             {isPlanKind(kind) && <CreatePlanned kind={kind} />}
+            {isImportKind(kind) && <ImportRecords key={kind} kind={kind} />}
             <Button variant="primary" onClick={() => router.push(address(NEW), { scroll: false })}>
               <Plus aria-hidden className="size-4" />
               {kinds(`${kind}.add`)}

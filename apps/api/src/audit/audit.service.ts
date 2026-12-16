@@ -44,14 +44,23 @@ export class AuditService {
 
   /** Must run in the same transaction as the change: either both are saved or neither. */
   async record(tx: Transaction, actor: AuditActor, event: NewAuditEvent): Promise<void> {
-    await tx.auditEvent.create({
-      data: {
+    await this.recordMany(tx, actor, [event]);
+  }
+
+  /** One trip to the database for all events. */
+  async recordMany(
+    tx: Transaction,
+    actor: AuditActor,
+    events: readonly NewAuditEvent[],
+  ): Promise<void> {
+    await tx.auditEvent.createMany({
+      data: events.map((event) => ({
         companyId: actor.companyId,
         actorId: actor.userId,
         actorName: actor.actorName,
         ...actor.device,
         ...event,
-      },
+      })),
     });
   }
 

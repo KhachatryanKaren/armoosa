@@ -33,6 +33,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - A driver login cannot be created without a driver record any more
 - Own login page: two-step login, password, signed-in devices
 - Password reset and invitations by email, in test mode: no email service is connected, so in development the emails are files in `.emails`
+- Import from Excel or CSV for eight kinds of records. The browser reads the file without a library, the API checks every row and saves all good rows together
 - Next: tasks that wait for a service (email, maps, files)
 
 ## Waiting for

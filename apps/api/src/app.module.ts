@@ -34,6 +34,8 @@ import { ReportService } from './reports/report.service.js';
 import { OverviewController } from './overview/overview.controller.js';
 import { ProblemController } from './problems/problem.controller.js';
 import { ProblemService } from './problems/problem.service.js';
+import { importControllers } from './records/import.controller.js';
+import { ImportService } from './records/import.service.js';
 import { recordControllers } from './records/record.controller.js';
 import { RecordService } from './records/record.service.js';
 import { ScheduleController } from './schedules/schedule.controller.js';
@@ -75,6 +77,7 @@ import { TripService } from './trips/trip.service.js';
     InspectionController,
     AlertController,
     ...recordControllers,
+    ...importControllers,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
@@ -86,6 +89,7 @@ import { TripService } from './trips/trip.service.js';
     TeamService,
     AuditService,
     RecordService,
+    ImportService,
     TripService,
     RunUpdateService,
     ScheduleService,
