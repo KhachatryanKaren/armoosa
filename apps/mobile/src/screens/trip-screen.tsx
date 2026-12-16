@@ -16,6 +16,8 @@ interface TripScreenProps {
   readonly trip: DriverTrip;
   readonly isOnShift: boolean;
   readonly work: DriverWork;
+  /** What the office changed, shown above the trip and never above the signature. */
+  readonly notice: ReactNode;
   readonly onBack: () => void;
   readonly onStep: (step: NewStep) => void;
 }
@@ -32,7 +34,7 @@ function openMaps(address: string): void {
   ).catch(() => undefined);
 }
 
-export function TripScreen({ trip, isOnShift, work, onBack, onStep }: TripScreenProps) {
+export function TripScreen({ trip, isOnShift, work, notice, onBack, onStep }: TripScreenProps) {
   const { timezone, noShowWaitMinutes, noShowReasons } = work;
   const [saving, setSaving] = useState<DriverStep | null>(null);
   const [form, setForm] = useState<'no-show' | 'signature' | null>(null);
@@ -104,6 +106,7 @@ export function TripScreen({ trip, isOnShift, work, onBack, onStep }: TripScreen
 
   return (
     <View style={{ flex: 1 }}>
+      {notice}
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <Button kind="quiet" title={`‹ ${texts.back}`} onPress={onBack} />

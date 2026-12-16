@@ -5,12 +5,17 @@ import { endRecording, sendPositions } from './recorder';
 /** A sign-out does not wait longer for a bad connection. */
 const MOST_MS = 3000;
 
+const forgetPlan = async (account: Account) => {
+  await forget(storageName(account, 'work'));
+  await forget(storageName(account, 'seen'));
+};
+
 /** Remembers whose work is open here. */
 export async function enter(account: Account): Promise<void> {
   const previous = await load('account', accountSchema);
   if (previous !== null && previous.userId !== account.userId) {
     // The steps of the other driver wait for their next login. Their plan does not.
-    await forget(storageName(previous, 'work'));
+    await forgetPlan(previous);
   }
   await save('account', account);
 }
@@ -32,7 +37,7 @@ export async function leave(
   const hasPositions = await endRecording(account);
   await forget('account');
   if (hasSteps || hasPositions) {
-    await forget(storageName(account, 'work'));
+    await forgetPlan(account);
   } else {
     await forgetAccount(account);
   }

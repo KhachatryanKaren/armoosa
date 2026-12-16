@@ -110,7 +110,8 @@ The items marked done were tested with an in-memory database. They start working
 - [~] No-show evidence: waiting time, location and call attempt are saved and used for the price. A photo needs file storage
 - [~] Vehicle checks before and after the shift: 14 points, an unsafe vehicle is a problem on the board, and the office records the repair. Photos need file storage
 - [x] Changes of the office appear at once while the app is open. Without this connection, and when the change was made on another API server, they come every 20 seconds. Not tried on a real phone yet
-- [ ] Telling the driver what has changed in the plan: a notice on the screen, and a notification while the app is closed (needs the Apple and Google accounts)
+- [x] Notice about changes of today's plan: new, cancelled and lost trips, new times, places and vehicle. It stays until the driver confirms it. Changes of the next days appear in the plan without a notice
+- [ ] Notification on the phone while the app is closed (needs the Apple and Google accounts)
 - [x] Work without internet: the plan and the steps are saved encrypted on the phone and sent later with their real time
 
 ## 5. Billing

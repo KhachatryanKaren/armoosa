@@ -100,6 +100,47 @@ describe('work store', () => {
     expect(store.getSnapshot().refusals).toEqual([]);
   });
 
+  it('shows changes of the office until the driver confirms them, also after a restart', async () => {
+    const day = (vehicleName: string): DriverWork => ({
+      ...emptyWork,
+      runs: [
+        {
+          id: RUN,
+          name: 'North',
+          serviceDate: emptyWork.today,
+          startTime: '08:00',
+          endTime: '16:00',
+          vehicleName,
+          vehicleHasLift: false,
+          notes: null,
+          shift: null,
+          trips: [],
+        },
+      ],
+    });
+    const kinds = (store: WorkStore) => store.getSnapshot().changes.map(({ kind }) => kind);
+    fetchWork.mockResolvedValue(day('Van 1'));
+    const first = newStore();
+    await first.open();
+    expect(kinds(first)).toEqual([]);
+
+    fetchWork.mockResolvedValue(day('Van 2'));
+    await first.sync();
+    await first.sync();
+    await first.saved();
+    expect(kinds(first)).toEqual(['run-changed']);
+
+    const second = newStore();
+    await second.open();
+    expect(kinds(second)).toEqual(['run-changed']);
+    second.confirmPlan();
+    expect(kinds(second)).toEqual([]);
+    await second.saved();
+    const third = newStore();
+    await third.open();
+    expect(kinds(third)).toEqual([]);
+  });
+
   it('keeps everything when the login has ended', async () => {
     send.mockRejectedValue(new SignedOutError());
     const store = newStore();

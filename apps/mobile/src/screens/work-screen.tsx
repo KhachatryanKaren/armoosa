@@ -14,6 +14,7 @@ import { openShiftOf, useRecording } from '../work/use-recording';
 import { useWork, type WatchOffice } from '../work/use-work';
 import type { WorkSnapshot, WorkStore } from '../work/work-store';
 import { InspectionForm } from './inspection-form';
+import { PlanNotice } from './plan-notice';
 import { RunCard } from './run-card';
 import { TripScreen } from './trip-screen';
 
@@ -34,6 +35,13 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
     readonly phase: InspectionPhase;
   } | null>(null);
   const { work } = snapshot;
+  const planNotice = work !== null && (
+    <PlanNotice
+      changes={snapshot.changes}
+      timezone={work.timezone}
+      onRead={() => store.confirmPlan()}
+    />
+  );
   const isInside = openedId !== null || inspecting !== null;
 
   // The back button of Android goes to the list and does not close the app.
@@ -60,6 +68,7 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
         trip={trip}
         isOnShift={run.shift !== null && run.shift.endedAt === null}
         work={work}
+        notice={planNotice}
         onBack={() => setOpenedId(null)}
         onStep={(step: Omit<StepAction, 'id' | 'kind' | 'runId' | 'tripId'>) =>
           store.add({ ...step, id: randomId(), kind: 'step', runId: run.id, tripId: trip.id })
@@ -94,56 +103,59 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
   const days = [...new Set(work?.runs.map(({ serviceDate }) => serviceDate))];
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 40 }}>
-      <Header account={account} snapshot={snapshot} store={store} onSignOut={onSignOut} />
-      {recording !== null && <RecordingNotice status={recording} />}
-      {snapshot.problem !== null && <Notice tone="danger">{errorText(snapshot.problem)}</Notice>}
-      {snapshot.refusals.map(({ action, code }) => (
-        <Notice key={action.id} tone="danger">
-          <Label tone="danger" strong>
-            {texts.sync.refused}
-          </Label>
-          <Label tone="danger">
-            {[
-              nameOf(action, work?.runs ?? []),
-              work && formatTime(new Date(action.at).toISOString(), work.timezone),
-            ]
-              .filter((part) => part !== null)
-              .join(', ')}
-          </Label>
-          <Label tone="danger">{errorText(code)}</Label>
-          <Button title={texts.sync.read} onPress={() => store.dismiss(action.id)} />
-        </Notice>
-      ))}
-      {work === null && snapshot.problem === null && !snapshot.isOffline && (
-        <ActivityIndicator color={colors.accent} accessibilityLabel={texts.loading} />
-      )}
-      {work?.runs.length === 0 && <Label tone="muted">{texts.runs.none}</Label>}
-      {work !== null &&
-        days.map((day) => (
-          <View key={day} style={{ gap: 12 }}>
-            <Label size="large" strong accessibilityRole="header">
-              {day === work.today ? `${texts.runs.today}, ${formatDay(day)}` : formatDay(day)}
+    <View style={{ flex: 1 }}>
+      {planNotice}
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 40 }}>
+        <Header account={account} snapshot={snapshot} store={store} onSignOut={onSignOut} />
+        {recording !== null && <RecordingNotice status={recording} />}
+        {snapshot.problem !== null && <Notice tone="danger">{errorText(snapshot.problem)}</Notice>}
+        {snapshot.refusals.map(({ action, code }) => (
+          <Notice key={action.id} tone="danger">
+            <Label tone="danger" strong>
+              {texts.sync.refused}
             </Label>
-            {work.runs
-              .filter(({ serviceDate }) => serviceDate === day)
-              .map((run) => (
-                <RunCard
-                  key={run.id}
-                  run={run}
-                  timezone={work.timezone}
-                  canStart={day <= work.today}
-                  hasOtherShift={openShift !== undefined && openShift.id !== run.id}
-                  onOpen={setOpenedId}
-                  onInspect={(phase) => setInspecting({ runId: run.id, phase })}
-                  onShift={(kind, odometer) => {
-                    store.add({ id: randomId(), kind, runId: run.id, at: Date.now(), odometer });
-                  }}
-                />
-              ))}
-          </View>
+            <Label tone="danger">
+              {[
+                nameOf(action, work?.runs ?? []),
+                work && formatTime(new Date(action.at).toISOString(), work.timezone),
+              ]
+                .filter((part) => part !== null)
+                .join(', ')}
+            </Label>
+            <Label tone="danger">{errorText(code)}</Label>
+            <Button title={texts.sync.read} onPress={() => store.dismiss(action.id)} />
+          </Notice>
         ))}
-    </ScrollView>
+        {work === null && snapshot.problem === null && !snapshot.isOffline && (
+          <ActivityIndicator color={colors.accent} accessibilityLabel={texts.loading} />
+        )}
+        {work?.runs.length === 0 && <Label tone="muted">{texts.runs.none}</Label>}
+        {work !== null &&
+          days.map((day) => (
+            <View key={day} style={{ gap: 12 }}>
+              <Label size="large" strong accessibilityRole="header">
+                {day === work.today ? `${texts.runs.today}, ${formatDay(day)}` : formatDay(day)}
+              </Label>
+              {work.runs
+                .filter(({ serviceDate }) => serviceDate === day)
+                .map((run) => (
+                  <RunCard
+                    key={run.id}
+                    run={run}
+                    timezone={work.timezone}
+                    canStart={day <= work.today}
+                    hasOtherShift={openShift !== undefined && openShift.id !== run.id}
+                    onOpen={setOpenedId}
+                    onInspect={(phase) => setInspecting({ runId: run.id, phase })}
+                    onShift={(kind, odometer) => {
+                      store.add({ id: randomId(), kind, runId: run.id, at: Date.now(), odometer });
+                    }}
+                  />
+                ))}
+            </View>
+          ))}
+      </ScrollView>
+    </View>
   );
 }
 

@@ -10,6 +10,7 @@ import {
   type Action,
   type Refusal,
 } from './actions';
+import { planChanges, type PlanChange } from './plan-changes';
 
 export interface WorkPorts {
   readonly fetchWork: () => Promise<DriverWork>;
@@ -25,6 +26,8 @@ export interface WorkSnapshot {
   readonly work: DriverWork | null;
   readonly waiting: number;
   readonly refusals: readonly Refusal[];
+  /** What the office changed since the driver confirmed the plan. */
+  readonly changes: readonly PlanChange[];
   readonly isOffline: boolean;
   /** Why the server does not give the work, for example `driver_not_connected`. */
   readonly problem: string | null;
@@ -36,6 +39,8 @@ export interface WorkSnapshot {
  */
 export class WorkStore {
   private base: DriverWork | null = null;
+  /** The plan that the driver knows. */
+  private seen: DriverWork | null = null;
   private actions: readonly Action[] = [];
   private refusals: readonly Refusal[] = [];
   private isReady = false;
@@ -61,6 +66,7 @@ export class WorkStore {
   /** Reads what is saved on the phone. Nothing can be added before. */
   async open(): Promise<void> {
     this.base = await this.ports.load('work', driverWorkSchema);
+    this.seen = (await this.ports.load('seen', driverWorkSchema)) ?? this.base;
     this.actions = (await this.ports.load('actions', z.array(actionSchema))) ?? [];
     this.refusals = (await this.ports.load('refusals', z.array(refusalSchema))) ?? [];
     this.isReady = true;
@@ -77,6 +83,12 @@ export class WorkStore {
   dismiss(actionId: string): void {
     this.refusals = this.refusals.filter(({ action }) => action.id !== actionId);
     this.changed('refusals');
+  }
+
+  /** The driver has read what the office changed. */
+  confirmPlan(): void {
+    this.seen = this.base;
+    this.changed('seen');
   }
 
   /** Waits until everything is on the disk. */
@@ -106,7 +118,11 @@ export class WorkStore {
         this.base = await this.ports.fetchWork();
         this.problem = null;
         this.isOffline = false;
-        this.changed('work');
+        // Also the first plan, and changes that need no notice. Otherwise they would come up later.
+        if (this.seen === null || planChanges(this.seen, this.base).length === 0) {
+          this.seen = this.base;
+        }
+        this.changed('work', 'seen');
       } while (this.runAgain || this.actions.length > 0);
     } catch (error) {
       if (error instanceof SignedOutError) {
@@ -142,9 +158,14 @@ export class WorkStore {
     }
   }
 
-  private changed(...names: ('work' | 'actions' | 'refusals')[]): void {
+  private changed(...names: ('work' | 'seen' | 'actions' | 'refusals')[]): void {
     this.snapshot = this.toSnapshot();
-    const values = { work: this.base, actions: this.actions, refusals: this.refusals };
+    const values = {
+      work: this.base,
+      seen: this.seen,
+      actions: this.actions,
+      refusals: this.refusals,
+    };
     // One after another, so an older value never replaces a newer one.
     this.saving = this.saving.then(async () => {
       for (const name of names) {
@@ -160,6 +181,7 @@ export class WorkStore {
       work: this.base && withActions(this.base, this.actions),
       waiting: this.actions.length,
       refusals: this.refusals,
+      changes: this.base && this.seen ? planChanges(this.seen, this.base) : [],
       isOffline: this.isOffline,
       problem: this.problem,
     };
