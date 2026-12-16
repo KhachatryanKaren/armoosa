@@ -41,13 +41,47 @@ model User {
   lastName     String    @map("last_name")
   passwordHash String    @map("password_hash")
   disabledAt   DateTime? @map("disabled_at") @db.Timestamptz(3)
+  /// Since when the login asks for a second step. Null: only the password.
+  twoStepAt    DateTime? @map("two_step_at") @db.Timestamptz(3)
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  sessions    Session[]
-  memberships Membership[]
+  sessions      Session[]
+  memberships   Membership[]
+  twoStep       TwoStep?
+  recoveryCodes RecoveryCode[]
 
   @@map("app_user")
+}
+
+/// The shared secret with the authenticator app of one person. Without `User.twoStepAt` it waits
+/// for its first code. Only the person can reach it, never their colleagues.
+model TwoStep {
+  userId       String    @id @map("user_id") @db.Uuid
+  /// Encrypted.
+  secret       String
+  /// Number of the 30 seconds of the last used code, so nobody can use a seen code again.
+  lastStep     Int       @default(0) @map("last_step")
+  wrongCodes   Int       @default(0) @map("wrong_codes")
+  blockedUntil DateTime? @map("blocked_until") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("two_step")
+}
+
+/// Opens the login once when the phone is lost. Deleted when it is used.
+model RecoveryCode {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  codeHash  String   @map("code_hash")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, codeHash])
+  @@map("recovery_code")
 }
 
 /// One signed-in device. Only hashes of refresh tokens are stored.
@@ -147,6 +181,8 @@ model CompanySettings {
   /// The same before the appointment, while the passenger is not on board.
   appointmentRiskMinutes      Int          @default(30) @map("appointment_risk_minutes")
   allowFinishedTripCorrection Boolean      @default(true) @map("allow_finished_trip_correction")
+  /// Everybody except drivers must use two-step login.
+  twoStepRequired             Boolean      @default(false) @map("two_step_required")
   /// Printed on invoices, like the next four.
   billingAddress              String?      @map("billing_address")
   billingPhone                String?      @map("billing_phone")

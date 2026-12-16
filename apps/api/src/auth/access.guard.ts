@@ -103,7 +103,12 @@ export class AccessGuard implements CanActivate {
           disabledAt: null,
           sessions: { some: { id: sessionId, revokedAt: null } },
         },
-        include: { memberships: { where: { companyId: id.data, company: { status: 'ACTIVE' } } } },
+        include: {
+          memberships: {
+            where: { companyId: id.data, company: { status: 'ACTIVE' } },
+            include: { company: { include: { settings: true } } },
+          },
+        },
       }),
     );
     if (user === null) {
@@ -112,6 +117,17 @@ export class AccessGuard implements CanActivate {
     const membership = user.memberships[0];
     if (membership === undefined) {
       throw notFound();
+    }
+    if (
+      membership.company.settings?.twoStepRequired === true &&
+      membership.role !== 'DRIVER' &&
+      user.twoStepAt === null
+    ) {
+      throw new AppError(
+        HttpStatus.FORBIDDEN,
+        'two_step_needed',
+        'This company asks for two-step login. Turn it on first',
+      );
     }
 
     return {

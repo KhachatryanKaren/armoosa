@@ -7,18 +7,23 @@ import { Button } from '@/components/button';
 import { useCompany, useSession, useSignOut } from '@/features/auth/session';
 import { setTheme, useTheme } from '@/lib/theme';
 
-export function AccountMenu() {
+export function AccountMenu({ onNavigate }: { onNavigate?: () => void }) {
   const t = useTranslations('account');
   const theme = useTheme();
   const signOut = useSignOut();
-  const { user } = useCompany();
+  const { user, company } = useCompany();
   const severalCompanies = (useSession().data?.companies.length ?? 0) > 1;
   const nextTheme = theme === 'dark' ? 'light' : 'dark';
   const ThemeIcon = theme === 'dark' ? Sun : Moon;
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-3 px-1">
+      <Link
+        href={`/${company.slug}/account`}
+        title={t('open')}
+        {...(onNavigate && { onClick: onNavigate })}
+        className="hover:bg-canvas flex items-center gap-3 rounded-md px-1 py-1 transition-colors"
+      >
         <span
           aria-hidden
           className="bg-accent-soft text-accent grid size-9 shrink-0 place-items-center rounded-full font-semibold"
@@ -29,7 +34,7 @@ export function AccountMenu() {
           <p className="truncate font-medium">{`${user.firstName} ${user.lastName}`}</p>
           <p className="text-muted truncate text-xs">{user.email}</p>
         </div>
-      </div>
+      </Link>
       <div className="flex gap-2">
         <Button className="flex-1" onClick={() => void signOut()}>
           <LogOut aria-hidden className="size-4" />

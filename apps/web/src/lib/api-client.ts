@@ -19,6 +19,10 @@ export class ApiError extends Error {
   }
 }
 
+/** The problem is shown next to its field, so the form needs no second message. */
+export const namesFields = (error: unknown): boolean =>
+  error instanceof ApiError && Object.keys(error.fields).length > 0;
+
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
 async function call(method: Method, path: string, body?: unknown): Promise<Response> {

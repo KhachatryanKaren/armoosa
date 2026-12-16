@@ -16,6 +16,8 @@ interface LoginScreenProps {
 export function LoginScreen({ hasEnded, onSignedIn }: LoginScreenProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  /** `null` until the server asks for it. */
+  const [code, setCode] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [choice, setChoice] = useState<{ userId: string; companies: SessionCompany[] } | null>(
@@ -26,7 +28,7 @@ export function LoginScreen({ hasEnded, onSignedIn }: LoginScreenProps) {
     setIsBusy(true);
     setProblem(null);
     try {
-      await signIn(email.trim(), password);
+      await signIn({ email: email.trim(), password, ...(code !== null && { code }) });
       const { user, companies } = await api.get('auth/session', sessionSchema);
       const own = companies.filter(({ role }) => role === 'DRIVER');
       const [first] = own;
@@ -39,7 +41,15 @@ export function LoginScreen({ hasEnded, onSignedIn }: LoginScreenProps) {
         setChoice({ userId: user.id, companies: own });
       }
     } catch (error) {
-      setProblem(errorText(error instanceof RefusedError ? error.code : 'unreachable'));
+      if (error instanceof RefusedError && error.code === 'code_needed') {
+        setCode('');
+        return;
+      }
+      const reason = error instanceof RefusedError ? error.code : 'unreachable';
+      // Letters that can be no code are refused as a wrong value.
+      setProblem(
+        errorText(code !== null && reason === 'validation_failed' ? 'wrong_code' : reason),
+      );
     } finally {
       setIsBusy(false);
     }
@@ -63,35 +73,61 @@ export function LoginScreen({ hasEnded, onSignedIn }: LoginScreenProps) {
         ))
       ) : (
         <>
-          <Label tone="muted">{texts.login.text}</Label>
+          <Label tone="muted">{code === null ? texts.login.text : texts.login.codeText}</Label>
           {hasEnded && problem === null && <Notice tone="warning">{texts.login.ended}</Notice>}
           {problem !== null && <Notice tone="danger">{problem}</Notice>}
-          <Input
-            label={texts.login.email}
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="email"
-            keyboardType="email-address"
-            textContentType="username"
-          />
-          <Input
-            label={texts.login.password}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            autoComplete="current-password"
-            textContentType="password"
-            onSubmitEditing={() => void submit()}
-          />
+          {code === null ? (
+            <>
+              <Input
+                label={texts.login.email}
+                value={email}
+                onChangeText={setEmail}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="email"
+                keyboardType="email-address"
+                textContentType="username"
+              />
+              <Input
+                label={texts.login.password}
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry
+                autoComplete="current-password"
+                textContentType="password"
+                onSubmitEditing={() => void submit()}
+              />
+            </>
+          ) : (
+            <Input
+              key="code"
+              label={texts.login.code}
+              value={code}
+              onChangeText={setCode}
+              autoFocus
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="one-time-code"
+              textContentType="oneTimeCode"
+              onSubmitEditing={() => void submit()}
+            />
+          )}
           <Button
             kind="primary"
             title={texts.login.submit}
             busy={isBusy}
-            disabled={email.trim() === '' || password === ''}
+            disabled={email.trim() === '' || password === '' || code?.trim() === ''}
             onPress={() => void submit()}
           />
+          {code !== null && (
+            <Button
+              title={texts.back}
+              onPress={() => {
+                setCode(null);
+                setProblem(null);
+              }}
+            />
+          )}
         </>
       )}
     </ScrollView>

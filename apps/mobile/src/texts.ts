@@ -16,6 +16,9 @@ export const texts = {
     text: 'Sign in with the email and password of your invitation.',
     email: 'Email',
     password: 'Password',
+    code: 'Code',
+    codeText:
+      'This login also needs a code: 6 digits from your authenticator app, or one of your recovery codes.',
     submit: 'Sign in',
     ended: 'Your login has ended. Sign in again. Nothing you did is lost.',
     noDriver: 'This login is not for drivers. Use the office website.',
@@ -160,6 +163,8 @@ export const texts = {
   },
   errors: {
     wrong_login: 'The email or password is not correct.',
+    wrong_code: 'The code is not correct. Wait for the next code in the app and try again.',
+    code_blocked: 'Too many wrong codes. Wait 15 minutes and try again.',
     unreachable: 'No connection to the server. Try again.',
     changed_meanwhile: 'The office has changed this trip. Call the office.',
     not_found: 'This run or trip is not yours any more. Call the office.',

@@ -10,7 +10,7 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 
 | Phase | State |
 |---|---|
-| 1. Foundation | Works. Two-step login, email and password reset are missing |
+| 1. Foundation | Works. Email, password reset and the list of signed-in devices are missing |
 | 2. Master data | Works. File uploads and nested member data are missing |
 | 3. Operations | Trips with stops, runs, dispatch board, units and repeating plans work. The route map is missing |
 | 4. Driver app | Login, shift, trip steps, signature, work without internet and GPS recording are built. Not tried on a real phone yet |
@@ -30,7 +30,8 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 - [x] Company registration page
 - [x] Company creation from the terminal: `pnpm run company:create`
 - [x] One login for several companies
-- [ ] Two-step login for owners and administrators
+- [x] Two-step login for everybody, with recovery codes. A company can require it from its office
+- [ ] Help for a person who lost both the phone and the recovery codes. Until then only the database can open that login again
 - [ ] Password reset, email verification (needs an email service)
 - [ ] List of signed-in devices, signing out of all devices
 - [x] Roles and rights per area, ready-made sets, nobody can give more than they have
@@ -96,7 +97,7 @@ The items marked done were tested with an in-memory database. They start working
 ## 4. Driver app
 
 - [x] The same driver screens on the website: a driver who signs in there sees them instead of the office
-- [x] App start, login, driver connected to a user (chosen on the Team page)
+- [x] App start, login, driver connected to a user (required on the Team page, where a new driver can be added too)
 - [x] Shift, trip steps, signature
 - [ ] Try the app on a real Android phone and a real iPhone, most of all GPS with a locked screen. This needs a development build, because Expo Go gives no location in the background
 - [ ] If the connection breaks exactly while the login is renewed, the driver has to sign in again. Nothing is lost, but it should not happen

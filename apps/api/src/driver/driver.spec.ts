@@ -258,17 +258,19 @@ describe('driver app', () => {
 
   it('is only for drivers who are connected to a driver record', async () => {
     await owner.get(path('driver/work')).expect(403);
-    const body = invitation(null);
-    const response = await owner.post(path('team/invitations')).send(body).expect(201);
-    await api.join(createdInvitationSchema.parse(response.body).token);
-    const other = await Phone.login(body.email);
+    const refused = await owner.post(path('team/invitations')).send(invitation(null)).expect(400);
+    expect(refused.body).toMatchObject({ error: { fields: { driverId: 'driver_missing' } } });
+
+    const { email, driverId } = await driver('Unconnected');
+    await api.client.membership.updateMany({ where: { driverId }, data: { driverId: null } });
+    const other = await Phone.login(email);
     expect(codeOf(await other.get('driver/work').expect(403))).toBe('driver_not_connected');
     // A driver still sees nothing of the office.
     await phone.get('trips').expect(403);
     await phone.get('team').expect(403);
 
     const team = teamSchema.parse((await owner.get(path('team')).expect(200)).body);
-    const member = team.members.find(({ email }) => email === body.email);
+    const member = team.members.find((candidate) => candidate.email === email);
     const connect = (driverId: string, role = 'DRIVER') =>
       owner.put(path(`team/${member?.id}`)).send({ role, permissions: [], driverId });
     expect(codeOf(await connect(dan.driverId).expect(409))).toBe('driver_connected');

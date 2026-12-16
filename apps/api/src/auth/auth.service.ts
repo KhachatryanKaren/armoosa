@@ -5,7 +5,7 @@ import type {
   RegisterInput,
   Session,
 } from '@armoosa/contracts';
-import { actAs, isUniqueViolation, type Transaction } from '@armoosa/database';
+import { actAs, isUniqueViolation, type Transaction, type User } from '@armoosa/database';
 import { ALL_PERMISSIONS, effectivePermissions, isPermission } from '@armoosa/domain';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -16,6 +16,7 @@ import { newCompany, slugForAttempt } from '../companies/new-company.js';
 import { DatabaseService } from '../database/database.service.js';
 import { hashPassword, verifyPassword } from './passwords.js';
 import { createSecretToken, hashToken, SESSION_SECONDS, signAccessToken } from './tokens.js';
+import { TwoStepService } from './two-step.service.js';
 
 /** Two tabs can refresh at the same moment. The slower one still has the old token. */
 const REFRESH_GRACE_MS = 30_000;
@@ -40,16 +41,11 @@ export class AuthService {
   constructor(
     private readonly database: DatabaseService,
     private readonly audit: AuditService,
+    private readonly twoStep: TwoStepService,
   ) {}
 
-  async login({ email, password }: LoginInput, device: Device): Promise<IssuedTokens> {
-    const user = await this.database.run({ email }, (tx) =>
-      tx.user.findUnique({ where: { email } }),
-    );
-    const correct = await verifyPassword(user?.passwordHash, password);
-    if (user === null || !correct || user.disabledAt !== null) {
-      throw wrongLogin();
-    }
+  async login(input: LoginInput, device: Device): Promise<IssuedTokens> {
+    const user = await this.identify(input);
     return this.database.run({ userId: user.id }, (tx) => this.openSession(tx, user.id, device));
   }
 
@@ -161,6 +157,7 @@ export class AuthService {
         email: user.email,
         firstName: user.firstName,
         lastName: user.lastName,
+        twoStep: user.twoStepAt !== null,
       },
       companies: user.memberships.map(({ company, role, permissions }) => ({
         id: company.id,
@@ -173,6 +170,7 @@ export class AuthService {
         timezone: company.settings?.timezone ?? 'UTC',
         currency: company.settings?.currency ?? 'USD',
         distanceUnit: company.settings?.distanceUnit ?? 'MILE',
+        twoStepRequired: company.settings?.twoStepRequired ?? false,
       })),
     };
   }
@@ -199,6 +197,12 @@ export class AuthService {
     const tokenHash = hashToken(input.token);
     // Hashing is slow on purpose, so it happens before the transaction opens.
     const newHash = input.hasAccount ? undefined : await hashPassword(input.password);
+    if (input.hasAccount) {
+      const { email } = await this.database.run({ tokenHash }, (tx) =>
+        this.openInvitation(tx, tokenHash),
+      );
+      await this.identify({ ...input, email });
+    }
 
     try {
       return await this.database.run({ tokenHash }, async (tx) => {
@@ -209,12 +213,7 @@ export class AuthService {
         await actAs(tx, { companyId, email });
 
         const account = await tx.user.findUnique({ where: { email } });
-        if (input.hasAccount) {
-          const correct = await verifyPassword(account?.passwordHash, input.password);
-          if (account === null || !correct || account.disabledAt !== null) {
-            throw wrongLogin();
-          }
-        } else if (account !== null) {
+        if (!input.hasAccount && account !== null) {
           throw conflict('account_exists', 'This email already has an account');
         }
 
@@ -267,6 +266,21 @@ export class AuthService {
       }
       throw error;
     }
+  }
+
+  /** Checks the password, and the code of a person who uses two-step login. */
+  private async identify({ email, password, code }: LoginInput): Promise<User> {
+    const user = await this.database.run({ email }, (tx) =>
+      tx.user.findUnique({ where: { email } }),
+    );
+    const correct = await verifyPassword(user?.passwordHash, password);
+    if (user === null || !correct || user.disabledAt !== null) {
+      throw wrongLogin();
+    }
+    if (user.twoStepAt !== null) {
+      await this.twoStep.check(user.id, code);
+    }
+    return user;
   }
 
   private createCompany(

@@ -3,6 +3,7 @@
 import {
   createdInvitationSchema,
   inviteSchema,
+  recordSchema,
   teamSchema,
   type InviteInput,
   type TeamMember,
@@ -81,6 +82,7 @@ export function TeamPage() {
                 <th scope="col">{t('email')}</th>
                 <th scope="col">{t('role')}</th>
                 <th scope="col">{t('access')}</th>
+                <th scope="col">{t('twoStep')}</th>
                 <th scope="col">
                   <span className="sr-only">{t('actions')}</span>
                 </th>
@@ -97,11 +99,16 @@ export function TeamPage() {
                   <td data-label={t('access')} className="text-muted">
                     {member.role === 'OWNER' && t('everything')}
                     {member.role === 'DRIVER' &&
-                      (member.driverName === null
-                        ? t('noDriver')
-                        : t('driverApp', { name: member.driverName }))}
+                      (member.driverName === null ? (
+                        <Badge tone="warning">{t('noDriver')}</Badge>
+                      ) : (
+                        t('driverApp', { name: member.driverName })
+                      ))}
                     {(member.role === 'ADMIN' || member.role === 'EMPLOYEE') &&
                       t('rights', { count: member.permissions.length })}
+                  </td>
+                  <td data-label={t('twoStep')} className="text-muted">
+                    {member.twoStep ? t('twoStepOn') : t('twoStepOff')}
                   </td>
                   <td className="md:text-right">
                     {member.userId !== user.id && canManage(self, member) && (
@@ -166,7 +173,7 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
   const roles = useTranslations('companies.roles');
   const errorText = useErrorText();
   const fieldError = useFieldErrorText();
-  const { can } = useCompany();
+  const { can, path } = useCompany();
   const client = useQueryClient();
   const refresh = () => client.invalidateQueries({ queryKey: [url] });
   const [asksToRemove, setAsksToRemove] = useState(false);
@@ -182,7 +189,11 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
       permissions: member?.permissions ?? PRESETS.dispatcher.filter(can),
     },
   });
-  const role = useWatch({ control: form.control, name: 'role' });
+  const [role, firstName, lastName] = useWatch({
+    control: form.control,
+    name: ['role', 'firstName', 'lastName'],
+  });
+  const personName = `${firstName} ${lastName}`.trim();
   const { errors } = form.formState;
 
   const save = useMutation({
@@ -207,6 +218,19 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
       }
     },
     onError: form.showApiProblems,
+  });
+  const addDriver = useMutation({
+    mutationFn: () =>
+      api.submit(
+        'POST',
+        path('records/drivers'),
+        { firstName, lastName, urgentButton: true, status: 'ACTIVE' },
+        recordSchema,
+      ),
+    onSuccess: async ({ id }) => {
+      form.setValue('driverId', id, { shouldDirty: true, shouldValidate: true });
+      await client.invalidateQueries({ queryKey: [path('records/drivers')] });
+    },
   });
   const remove = useMutation({
     mutationFn: () => api.send('DELETE', `${url}/${member?.id}`),
@@ -270,20 +294,34 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
                   <Field
                     id="driverId"
                     label={t('driver')}
+                    required
                     hint={t('driverHint')}
                     error={fieldError(errors.driverId?.message)}
                   >
                     <ReferencePicker
                       kind="drivers"
                       value={field.value ?? ''}
-                      savedName={member?.driverName ?? ''}
-                      required={false}
+                      savedName={addDriver.isSuccess ? personName : (member?.driverName ?? '')}
+                      required
                       onChange={(id) => field.onChange(id === '' ? null : id)}
                       {...fieldAria('driverId', errors.driverId?.message, t('driverHint'))}
                     />
                   </Field>
                 )}
               />
+              {addDriver.isError && <Notice tone="danger">{errorText(addDriver.error)}</Notice>}
+              {can('drivers:edit') && !addDriver.isSuccess && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p className="text-muted">{t('addDriverText')}</p>
+                  <Button
+                    busy={addDriver.isPending}
+                    disabled={firstName.trim() === '' || lastName.trim() === ''}
+                    onClick={() => addDriver.mutate()}
+                  >
+                    {personName === '' ? t('addDriver') : t('addDriverNamed', { name: personName })}
+                  </Button>
+                </div>
+              )}
             </>
           ) : (
             <Controller

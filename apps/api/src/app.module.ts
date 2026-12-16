@@ -9,6 +9,8 @@ import { AuditService } from './audit/audit.service.js';
 import { AccessGuard } from './auth/access.guard.js';
 import { AppAuthController, AuthController } from './auth/auth.controller.js';
 import { AuthService } from './auth/auth.service.js';
+import { TwoStepController } from './auth/two-step.controller.js';
+import { TwoStepService } from './auth/two-step.service.js';
 import { ChargeController } from './charges/charge.controller.js';
 import { ChargeService } from './charges/charge.service.js';
 import { loggerOptions } from './config/logger.js';
@@ -49,6 +51,7 @@ import { TripService } from './trips/trip.service.js';
     HealthController,
     AuthController,
     AppAuthController,
+    TwoStepController,
     TeamController,
     SettingsController,
     AuditController,
@@ -69,6 +72,7 @@ import { TripService } from './trips/trip.service.js';
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AccessGuard },
     AuthService,
+    TwoStepService,
     TeamService,
     AuditService,
     RecordService,

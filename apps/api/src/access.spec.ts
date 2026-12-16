@@ -22,7 +22,7 @@ describe('login, team, settings and audit', () => {
   async function invite(
     by: Browser,
     email: string,
-    access: Omit<AccessInput, 'driverId'>,
+    access: Omit<AccessInput, 'driverId'> & { driverId?: string },
   ): Promise<string> {
     const response = await by
       .post(path('team/invitations'))
@@ -403,10 +403,20 @@ describe('login, team, settings and audit', () => {
     });
 
     it('gives drivers no office access', async () => {
+      const { id: driverId } = await api.client.driver.create({
+        data: {
+          companyId,
+          firstName: 'New',
+          lastName: 'Driver',
+          urgentButton: false,
+          status: 'ACTIVE',
+        },
+      });
       const driver = await api.join(
         await invite(owner, `driver@${companyId}.com`, {
           role: 'DRIVER',
           permissions: ['trips:view'],
+          driverId,
         }),
       );
       await driver.get(path('team')).expect(403);

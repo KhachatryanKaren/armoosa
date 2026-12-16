@@ -7,10 +7,15 @@ import { ApiError } from '@/lib/api-client';
 
 const RETRIES = 2;
 
-/** Asks for the session again when it has ended, and the open page then leads to the login. */
+const SESSION_PROBLEMS = new Set(['unauthenticated', 'two_step_needed']);
+
+/**
+ * Asks for the session again when it has ended, or when the company now wants two-step login.
+ * The open page then leads to the login or to the setup.
+ */
 function createClient(): QueryClient {
   const checkSession = (error: unknown) => {
-    if (error instanceof ApiError && error.code === 'unauthenticated') {
+    if (error instanceof ApiError && SESSION_PROBLEMS.has(error.code)) {
       void client.invalidateQueries({ queryKey: SESSION_KEY });
     }
   };

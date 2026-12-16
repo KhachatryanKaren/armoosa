@@ -31,6 +31,8 @@ export const companySettingsSchema = z.object({
   pickupSoonMinutes: z.int().min(0).max(240),
   appointmentRiskMinutes: z.int().min(0).max(240),
   allowFinishedTripCorrection: z.boolean(),
+  /** Everybody except drivers must use two-step login. */
+  twoStepRequired: z.boolean(),
   /** Printed on invoices. */
   billingAddress: optionalTextSchema(300),
   billingPhone: optionalPhone,

@@ -4,6 +4,7 @@ import { companySettingsSchema, type CompanySettings } from '@armoosa/contracts'
 import { US_STATES } from '@armoosa/domain';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
+import Link from 'next/link';
 import { Button } from '@/components/button';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { Checkbox, Field, fieldAria, Input, Select, Textarea } from '@/components/field';
@@ -56,10 +57,12 @@ function SettingsForm({ url, saved }: { url: string; saved: CompanySettings }) {
   const errorText = useErrorText();
   const fieldError = useFieldErrorText();
   const client = useQueryClient();
-  const mayEdit = useCompany().can('settings:edit');
-  const { register, handleSubmit, formState, reset } = useZodForm<CompanySettings, CompanySettings>(
-    { schema: companySettingsSchema, defaultValues: saved },
-  );
+  const { can, company } = useCompany();
+  const mayEdit = can('settings:edit');
+  const { register, handleSubmit, formState, reset, showApiProblems } = useZodForm<
+    CompanySettings,
+    CompanySettings
+  >({ schema: companySettingsSchema, defaultValues: saved });
   const save = useMutation({
     mutationFn: (input: CompanySettings) => api.submit('PUT', url, input, companySettingsSchema),
     onSuccess: async (result) => {
@@ -68,6 +71,7 @@ function SettingsForm({ url, saved }: { url: string; saved: CompanySettings }) {
       // The name, timezone and currency are also part of the session.
       await client.invalidateQueries({ queryKey: ['session'] });
     },
+    onError: showApiProblems,
   });
   const problem = (name: keyof CompanySettings) => fieldError(formState.errors[name]?.message);
 
@@ -160,6 +164,23 @@ function SettingsForm({ url, saved }: { url: string; saved: CompanySettings }) {
             label={t('rule.allowFinishedTripCorrection')}
             {...register('allowFinishedTripCorrection')}
           />
+        </Panel>
+        <Panel className="p-5">
+          <h2 className="font-semibold">{t('security')}</h2>
+          <p className="text-muted mt-1 mb-2 max-w-prose">{t('securityText')}</p>
+          <Checkbox
+            label={t('twoStepRequired')}
+            {...fieldAria('twoStepRequired', problem('twoStepRequired'))}
+            {...register('twoStepRequired')}
+          />
+          {problem('twoStepRequired') !== undefined && (
+            <p id="twoStepRequired-note" className="text-danger">
+              {problem('twoStepRequired')}{' '}
+              <Link href={`/${company.slug}/account`} className="font-medium underline">
+                {t('toAccount')}
+              </Link>
+            </p>
+          )}
         </Panel>
       </fieldset>
       {save.isError && <Notice tone="danger">{errorText(save.error)}</Notice>}

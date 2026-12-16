@@ -74,6 +74,7 @@ export class TeamService {
           email: membership.user.email,
           firstName: membership.user.firstName,
           lastName: membership.user.lastName,
+          twoStep: membership.user.twoStepAt !== null,
           driverId: membership.driverId,
           driverName: driverName(membership.driver),
           ...person(membership),

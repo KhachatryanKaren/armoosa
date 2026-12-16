@@ -10,14 +10,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Button } from '@/components/button';
 import { Notice, Skeleton } from '@/components/feedback';
 import { Field, fieldAria, Input } from '@/components/field';
-import { api } from '@/lib/api-client';
+import { api, ApiError, namesFields } from '@/lib/api-client';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { useZodForm } from '@/lib/use-zod-form';
 import { AuthCard } from './auth-card';
+import { CodeField } from './code-field';
 
 function subscribeToHash(listener: () => void): () => void {
   window.addEventListener('hashchange', listener);
@@ -63,7 +64,7 @@ interface InvitationFormProps {
   readonly preview: InvitationPreview;
 }
 
-type Values = Record<'firstName' | 'lastName' | 'password', string>;
+type Values = Record<'firstName' | 'lastName' | 'password' | 'code', string>;
 
 function InvitationForm({ token, preview }: InvitationFormProps) {
   const t = useTranslations('invitation');
@@ -73,10 +74,25 @@ function InvitationForm({ token, preview }: InvitationFormProps) {
   const client = useQueryClient();
   const { hasAccount, companyName, email } = preview;
 
-  const { register, handleSubmit, formState } = useZodForm<Values, AcceptInvitationInput>({
+  const twoStep = useTranslations('twoStep');
+  const [asksCode, setAsksCode] = useState(false);
+  const { register, handleSubmit, formState, showApiProblems } = useZodForm<
+    Values,
+    AcceptInvitationInput
+  >({
     schema: acceptInvitationSchema,
-    defaultValues: { firstName: preview.firstName, lastName: preview.lastName, password: '' },
-    prepare: (values) => ({ ...values, token, hasAccount }),
+    defaultValues: {
+      firstName: preview.firstName,
+      lastName: preview.lastName,
+      password: '',
+      code: '',
+    },
+    prepare: ({ code, ...values }) => ({
+      ...values,
+      token,
+      hasAccount,
+      ...(asksCode && { code }),
+    }),
   });
   const accept = useMutation({
     mutationFn: (input: AcceptInvitationInput) =>
@@ -84,6 +100,14 @@ function InvitationForm({ token, preview }: InvitationFormProps) {
     onSuccess: () => {
       client.clear();
       router.replace('/companies');
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === 'code_needed') {
+        setAsksCode(true);
+        accept.reset();
+      } else {
+        showApiProblems(error);
+      }
     },
   });
 
@@ -100,7 +124,9 @@ function InvitationForm({ token, preview }: InvitationFormProps) {
         className="flex flex-col gap-4"
         onSubmit={(event) => void handleSubmit((input) => accept.mutate(input))(event)}
       >
-        {accept.isError && <Notice tone="danger">{errorText(accept.error)}</Notice>}
+        {accept.isError && !namesFields(accept.error) && (
+          <Notice tone="danger">{errorText(accept.error)}</Notice>
+        )}
         {/* Tells password managers which login this password belongs to. */}
         <input type="hidden" name="username" autoComplete="username" value={email} readOnly />
         {!hasAccount &&
@@ -121,6 +147,14 @@ function InvitationForm({ token, preview }: InvitationFormProps) {
             {...register('password')}
           />
         </Field>
+        {asksCode && (
+          <CodeField
+            autoFocus
+            hint={twoStep('codeHint')}
+            error={problem('code')}
+            {...register('code')}
+          />
+        )}
         <Button type="submit" variant="primary" busy={accept.isPending || accept.isSuccess}>
           {t('submit')}
         </Button>

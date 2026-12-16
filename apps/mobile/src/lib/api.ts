@@ -1,4 +1,9 @@
-import { appTokensSchema, errorResponseSchema, type AppTokens } from '@armoosa/contracts';
+import {
+  appTokensSchema,
+  errorResponseSchema,
+  type AppTokens,
+  type LoginInput,
+} from '@armoosa/contracts';
 import Constants from 'expo-constants';
 import type { z } from 'zod';
 import { RefusedError, SignedOutError, UnreachableError } from './api-errors';
@@ -112,8 +117,9 @@ export const api = {
   },
 };
 
-export async function signIn(email: string, password: string): Promise<void> {
-  await keep(appTokensSchema.parse(await request('auth/app/login', 'POST', { email, password })));
+/** Refused with `code_needed` when the person uses two-step login and gave no code. */
+export async function signIn(login: LoginInput): Promise<void> {
+  await keep(appTokensSchema.parse(await request('auth/app/login', 'POST', login)));
 }
 
 export async function signOut(): Promise<void> {

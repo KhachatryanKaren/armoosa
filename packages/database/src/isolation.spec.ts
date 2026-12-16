@@ -92,6 +92,20 @@ describe('database isolation', () => {
     expect(companies).toEqual([{ id: otherCompany }]);
   });
 
+  it('shows the second step of a login to nobody else, also not to colleagues', async () => {
+    await database.client.user.update({
+      where: { id: anna },
+      data: { twoStep: { create: { secret: 'x' } }, recoveryCodes: { create: { codeHash: 'x' } } },
+    });
+    const seen = (userId: string) =>
+      inContext(database.client, { companyId: ownCompany, userId }, async (tx) => [
+        await tx.twoStep.count(),
+        await tx.recoveryCode.count(),
+      ]);
+    expect(await seen(anna)).toEqual([1, 1]);
+    expect(await seen(boris)).toEqual([0, 0]);
+  });
+
   it('does not keep the limited role or the context after the transaction', async () => {
     await inContext(database.client, { companyId: ownCompany }, (tx) => tx.company.count());
     const [row] = await database.client.$queryRaw<{ role: string; company: string | null }[]>`

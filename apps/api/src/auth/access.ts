@@ -1,6 +1,7 @@
 import type { Transaction } from '@armoosa/database';
 import type { AccessHolder, Permission } from '@armoosa/domain';
 import { createParamDecorator, SetMetadata, type ExecutionContext } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import type { AuditActor } from '../audit/audit.service.js';
 import type { AccessClaims } from './tokens.js';
@@ -10,6 +11,9 @@ export const REQUIRED = 'access:required';
 
 /** Works without signing in. */
 export const Public = () => SetMetadata(PUBLIC, true);
+
+/** Passwords, codes and invitation links can be guessed only a few times per minute. */
+export const GuessLimit = () => Throttle({ default: { limit: 10, ttl: 60_000 } });
 
 /** The permission needed inside the company of the address. Without it the route is closed. */
 export const Requires = (permission: Permission) => SetMetadata(REQUIRED, permission);

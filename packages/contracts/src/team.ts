@@ -7,19 +7,24 @@ import { optionalReference } from './records/fields.js';
 /** Owners are added only by the platform, never from the team page. */
 const grantableRoleSchema = z.enum(['ADMIN', 'EMPLOYEE', 'DRIVER']);
 
-export const accessSchema = z.object({
+const accessFields = z.object({
   role: grantableRoleSchema,
   permissions: z.array(permissionSchema),
-  /** The driver record of this person. Ignored for other roles. */
+  /** The driver record of this person. Needed for drivers, ignored for other roles. */
   driverId: optionalReference,
 });
+
+/** Without the record a driver can sign in but sees no runs. */
+const hasDriverRecord = ({ role, driverId }: z.infer<typeof accessFields>) =>
+  role !== 'DRIVER' || driverId !== null;
+const DRIVER_MISSING = { path: ['driverId'], message: 'driver_missing' };
+
+export const accessSchema = accessFields.refine(hasDriverRecord, DRIVER_MISSING);
 export type AccessInput = z.infer<typeof accessSchema>;
 
-export const inviteSchema = accessSchema.extend({
-  email: emailSchema,
-  firstName: textSchema(60),
-  lastName: textSchema(60),
-});
+export const inviteSchema = accessFields
+  .extend({ email: emailSchema, firstName: textSchema(60), lastName: textSchema(60) })
+  .refine(hasDriverRecord, DRIVER_MISSING);
 export type InviteInput = z.infer<typeof inviteSchema>;
 
 const personSchema = z.object({
@@ -33,7 +38,7 @@ const personSchema = z.object({
   driverName: z.string().nullable(),
 });
 
-export const teamMemberSchema = personSchema.extend({ userId: idSchema });
+export const teamMemberSchema = personSchema.extend({ userId: idSchema, twoStep: z.boolean() });
 export type TeamMember = z.infer<typeof teamMemberSchema>;
 
 export const invitationSchema = personSchema.extend({ expiresAt: z.iso.datetime() });
