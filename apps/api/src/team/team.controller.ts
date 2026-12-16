@@ -61,6 +61,17 @@ export class TeamController {
     return this.team.changeAccess(member, id, input);
   }
 
+  /** For a lost phone or computer. The person stays in the team and can sign in again. */
+  @Post(':id/sign-out')
+  @Requires('team:edit')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  signOut(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+  ): Promise<void> {
+    return this.team.signOut(member, id);
+  }
+
   @Delete(':id')
   @Requires('team:edit')
   @HttpCode(HttpStatus.NO_CONTENT)

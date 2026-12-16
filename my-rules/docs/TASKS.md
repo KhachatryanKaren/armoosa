@@ -35,7 +35,7 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 - [ ] Password reset, email verification (needs an email service)
 - [x] List of signed-in devices, signing out one or all others
 - [x] Changing the own password, which signs other devices out
-- [ ] Signing out a team member from the office, for example when a driver lost the phone. Today: remove the person from the team
+- [x] Signing out a team member from the office, for example when a driver lost the phone
 - [x] Roles and rights per area, ready-made sets, nobody can give more than they have
 - [x] Invitations: valid 24 hours, work once, can be cancelled
 - [ ] Sending invitations by email. Today the link is copied by hand
@@ -157,8 +157,8 @@ The items marked done were tested with an in-memory database. They start working
 |---|---|
 | Launch country and states | Claims, privacy rules |
 | Who pays first: Medicaid, brokers or private | Order of billing and claims |
-| Maps provider | Addresses, route map, miles |
-| Email provider | Invitations, password reset |
+| Maps provider. Google Maps is not possible: its terms forbid health data under HIPAA. Possible: Amazon Location Service (HIPAA eligible), or own servers with OpenStreetMap. Not decided, nothing is built | Addresses, route map, miles |
+| Email provider. Decided: Amazon SES, with the AWS agreement for health data (BAA). Needs an AWS account and a domain | Invitations, password reset |
 | Cloudflare R2 keys, and a signed BAA for patient files | Uploads |
 | Apple and Google developer accounts. Decided: only after the business is registered, as a company account, so the stores show its name | The driver app in the stores. Not needed for development |
 | How long to keep the positions of drivers. Now nothing is deleted | Privacy rules, size of the database |

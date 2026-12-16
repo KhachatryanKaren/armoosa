@@ -1,5 +1,5 @@
 import type { AccessInput, CreatedInvitation, InviteInput, Team } from '@armoosa/contracts';
-import type { Prisma, Transaction } from '@armoosa/database';
+import { actAs, type Prisma, type Transaction } from '@armoosa/database';
 import {
   canManage,
   isPermission,
@@ -164,6 +164,26 @@ export class TeamService {
     });
   }
 
+  /** Ends the login on every device, also for other companies: it is one login. */
+  signOut(member: Member, id: string): Promise<void> {
+    return member.run(async (tx) => {
+      const { email, userId } = await this.findManaged(tx, member, id);
+      await this.audit.record(tx, member, {
+        action: 'UPDATE',
+        entityType: 'team_member',
+        entityId: id,
+        before: { email },
+        after: { email, signedOut: true },
+      });
+      // Only the person can reach their sessions, so the rights checked above come first.
+      await actAs(tx, { userId });
+      await tx.session.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    });
+  }
+
   remove(member: Member, id: string): Promise<void> {
     return member.run(async (tx) => {
       const { before, email } = await this.findManaged(tx, member, id);
@@ -214,6 +234,6 @@ export class TeamService {
     if (target.userId === member.userId || !canManage(member, before)) {
       throw forbidden();
     }
-    return { before, email: target.user.email };
+    return { before, email: target.user.email, userId: target.userId };
   }
 }

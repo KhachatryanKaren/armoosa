@@ -402,6 +402,38 @@ describe('login, team, settings and audit', () => {
       await worker.get(path('team')).expect(404);
     });
 
+    it('signs a person out on every device, and only with the right to do it', async () => {
+      const email = `lost@${companyId}.com`;
+      const worker = await api.join(
+        await invite(owner, email, { role: 'EMPLOYEE', permissions: ['team:view'] }),
+      );
+      const phone = api.browser();
+      await phone.post('/api/v1/auth/login').send({ email, password: PASSWORD }).expect(204);
+      const id = await memberId(email);
+      const ownerId = await memberId(ownerEmail);
+
+      await worker.post(path(`team/${ownerId}/sign-out`)).expect(403);
+      // The own devices are on the own login page.
+      await owner.post(path(`team/${ownerId}/sign-out`)).expect(403);
+      const other = await api.createCompany(`sign-out-${companyNumber}`);
+      const stranger = await api.join(other.token);
+      await stranger.post(path(`team/${id}/sign-out`, other.companyId)).expect(404);
+      await phone.get(path('team')).expect(200);
+
+      await owner.post(path(`team/${id}/sign-out`)).expect(204);
+      await phone.get(path('team')).expect(401);
+      await phone.post('/api/v1/auth/refresh').expect(401);
+      await worker.get(path('team')).expect(401);
+      await owner.get(path('team')).expect(200);
+
+      await phone.post('/api/v1/auth/login').send({ email, password: PASSWORD }).expect(204);
+      const audit = await owner.get(path('audit?entityType=team_member')).expect(200);
+      expect(auditPageSchema.parse(audit.body).items[0]).toMatchObject({
+        action: 'UPDATE',
+        after: { email, signedOut: true },
+      });
+    });
+
     it('gives drivers no office access', async () => {
       const { id: driverId } = await api.client.driver.create({
         data: {

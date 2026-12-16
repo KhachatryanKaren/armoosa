@@ -189,9 +189,9 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
       permissions: member?.permissions ?? PRESETS.dispatcher.filter(can),
     },
   });
-  const [role, firstName, lastName] = useWatch({
+  const [role, driverId, firstName, lastName] = useWatch({
     control: form.control,
-    name: ['role', 'firstName', 'lastName'],
+    name: ['role', 'driverId', 'firstName', 'lastName'],
   });
   const personName = `${firstName} ${lastName}`.trim();
   const { errors } = form.formState;
@@ -232,6 +232,9 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
       await client.invalidateQueries({ queryKey: [path('records/drivers')] });
     },
   });
+  const signOut = useMutation({
+    mutationFn: () => api.send('POST', `${url}/${member?.id}/sign-out`),
+  });
   const remove = useMutation({
     mutationFn: () => api.send('DELETE', `${url}/${member?.id}`),
     onSuccess: async () => {
@@ -259,6 +262,7 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
         <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-5">
           {save.isError && <Notice tone="danger">{errorText(save.error)}</Notice>}
           {remove.isError && <Notice tone="danger">{errorText(remove.error)}</Notice>}
+          {signOut.isError && <Notice tone="danger">{errorText(signOut.error)}</Notice>}
           <div className="grid gap-4 sm:grid-cols-2">
             {member === null &&
               NAME_FIELDS.map((name) => {
@@ -310,7 +314,7 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
                 )}
               />
               {addDriver.isError && <Notice tone="danger">{errorText(addDriver.error)}</Notice>}
-              {can('drivers:edit') && !addDriver.isSuccess && (
+              {can('drivers:edit') && driverId === null && (
                 <div className="flex flex-wrap items-center gap-3">
                   <p className="text-muted">{t('addDriverText')}</p>
                   <Button
@@ -331,6 +335,21 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
                 <PermissionEditor value={field.value} onChange={field.onChange} />
               )}
             />
+          )}
+          {member !== null && (
+            <section className="border-line flex flex-col items-start gap-3 border-t pt-5">
+              <h3 className="font-semibold">{t('lostDevice')}</h3>
+              {signOut.isSuccess ? (
+                <Notice tone="good">{t('signedOut')}</Notice>
+              ) : (
+                <>
+                  <p className="text-muted max-w-prose">{t('lostDeviceText')}</p>
+                  <Button busy={signOut.isPending} onClick={() => signOut.mutate()}>
+                    {t('signOut')}
+                  </Button>
+                </>
+              )}
+            </section>
           )}
         </div>
         <footer className="border-line flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3.5">

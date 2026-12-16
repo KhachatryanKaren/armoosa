@@ -660,7 +660,8 @@
     "twoStep": "Two-step login",
     "newRecoveryCodes": "New recovery codes",
     "twoStepRequired": "Two-step login for the office",
-    "newPassword": "New password"
+    "newPassword": "New password",
+    "signedOut": "Signed out by the office"
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
@@ -962,7 +963,11 @@
     "twoStepOff": "Off",
     "addDriverText": "Not in the list of drivers yet?",
     "addDriver": "Add as a new driver",
-    "addDriverNamed": "Add {name} as a new driver"
+    "addDriverNamed": "Add {name} as a new driver",
+    "lostDevice": "Lost phone or computer",
+    "lostDeviceText": "Signs this person out on every device. They stay in the team and can sign in again with their password.",
+    "signOut": "Sign out everywhere",
+    "signedOut": "This person is signed out everywhere. If somebody may know the password, ask them to change it."
   },
   "trips": {
     "title": "Trips",
