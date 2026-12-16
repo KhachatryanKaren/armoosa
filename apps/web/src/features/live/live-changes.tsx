@@ -15,10 +15,6 @@ export function LiveChanges() {
   const { company } = useCompany();
 
   useEffect(() => {
-    // Old browsers, and addresses without https.
-    if (!('locks' in navigator)) {
-      return;
-    }
     const base = `/companies/${company.id}`;
     const live = new Set<unknown>(LIVE.map((name) => `${base}/${name}`));
     return watchFeed(

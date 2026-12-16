@@ -32,6 +32,7 @@ export class ChangeInterceptor implements NestInterceptor {
     ) {
       return next.handle();
     }
-    return next.handle().pipe(tap({ complete: () => this.feed.announce(member.companyId) }));
+    const change = { companyId: member.companyId, byDriver: member.role === 'DRIVER' };
+    return next.handle().pipe(tap({ complete: () => this.feed.announce(change) }));
   }
 }

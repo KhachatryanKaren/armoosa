@@ -1,8 +1,6 @@
+import { calmly } from '@armoosa/mobile/calmly';
+
 const RETRY_MS = 5_000;
-/** A busy company changes often. Every open page still asks at most this often. */
-const SHORTEST_PAUSE_MS = 2_000;
-/** Changes that belong together arrive together. */
-const COLLECT_MS = 150;
 
 /**
  * Keeps one connection to the feed and calls `onChange` for each change.
@@ -43,25 +41,6 @@ function connect(url: string, onChange: () => void, renewAccess: () => Promise<v
   };
 }
 
-/** Joins many changes into few calls. */
-function calmly(action: () => void): { run: () => void; stop: () => void } {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let last = 0;
-  return {
-    run: () => {
-      timer ??= setTimeout(
-        () => {
-          timer = undefined;
-          last = Date.now();
-          action();
-        },
-        Math.max(COLLECT_MS, last + SHORTEST_PAUSE_MS - Date.now()),
-      );
-    },
-    stop: () => clearTimeout(timer),
-  };
-}
-
 /**
  * A browser opens only six connections to one site, so all tabs share one: the tab that holds the
  * lock is connected and tells the others. When it closes, the next tab takes over.
@@ -71,6 +50,10 @@ export function watchFeed(
   onChange: () => void,
   renewAccess: () => Promise<void>,
 ): () => void {
+  // Old browsers, and addresses without https.
+  if (!('locks' in navigator)) {
+    return () => undefined;
+  }
   const calm = calmly(onChange);
   const closing = new AbortController();
   const tabs = new BroadcastChannel(url);

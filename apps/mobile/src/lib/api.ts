@@ -5,6 +5,7 @@ import {
   type LoginInput,
 } from '@armoosa/contracts';
 import Constants from 'expo-constants';
+import { fetch as streamingFetch } from 'expo/fetch';
 import type { z } from 'zod';
 import { RefusedError, SignedOutError, UnreachableError } from './api-errors';
 import { randomId } from './random-id';
@@ -50,12 +51,28 @@ async function request(path: string, method: string, body: object | undefined, t
   if (response.ok) {
     return content;
   }
+  throw toError(response.status, content);
+}
+
+function toError(status: number, content: unknown): Error {
   const problem = errorResponseSchema.safeParse(content);
   // A proxy in between answers without our shape of an error.
-  if (!problem.success || response.status >= 500 || response.status === 429) {
-    throw new UnreachableError();
+  return !problem.success || status >= 500 || status === 429
+    ? new UnreachableError()
+    : new RefusedError(status, problem.data.error.code);
+}
+
+/** The normal `fetch` of a phone gives an answer only when it is complete, and this never is. */
+async function openStream(path: string, token: string, signal: AbortSignal) {
+  const response = await streamingFetch(BASE + path, {
+    credentials: 'omit',
+    signal,
+    headers: { Accept: 'text/event-stream', Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok || response.body === null) {
+    throw toError(response.status, await response.json().catch(() => null));
   }
-  throw new RefusedError(response.status, problem.data.error.code);
+  return response.body;
 }
 
 async function keep(tokens: AppTokens): Promise<void> {
@@ -99,13 +116,14 @@ const refreshOnce = () =>
     refreshing = null;
   }));
 
-async function signedRequest(path: string, method: string, body?: object): Promise<unknown> {
+/** Asks with the access token, and once more with a new one when it is too old. */
+async function signed<T>(ask: (token: string) => Promise<T>): Promise<T> {
   if (accessToken === null) {
     await refreshOnce();
   }
   const used = accessToken;
   try {
-    return await request(path, method, body, used ?? '');
+    return await ask(used ?? '');
   } catch (error) {
     if (!(error instanceof RefusedError) || error.status !== 401) {
       throw error;
@@ -114,12 +132,15 @@ async function signedRequest(path: string, method: string, body?: object): Promi
       await refreshOnce();
     }
     try {
-      return await request(path, method, body, accessToken ?? '');
+      return await ask(accessToken ?? '');
     } catch (second) {
       throw second instanceof RefusedError && second.status === 401 ? new SignedOutError() : second;
     }
   }
 }
+
+const signedRequest = (path: string, method: string, body?: object) =>
+  signed((token) => request(path, method, body, token));
 
 export const api = {
   get: async <T>(path: string, schema: z.ZodType<T>): Promise<T> =>
@@ -127,6 +148,9 @@ export const api = {
   send: async (path: string, body: object): Promise<void> => {
     await signedRequest(path, 'POST', body);
   },
+  /** An answer that stays open, until `signal` ends it. */
+  open: (path: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> =>
+    signed((token) => openStream(path, token, signal)),
 };
 
 /** Refused with `code_needed` when the person uses two-step login and gave no code. */

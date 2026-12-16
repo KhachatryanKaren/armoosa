@@ -11,7 +11,7 @@ import { Button, Label, Notice } from '../ui';
 import type { StepAction } from '../work/actions';
 import type { TrackingStatus } from '../work/tracking';
 import { openShiftOf, useRecording } from '../work/use-recording';
-import { useWork } from '../work/use-work';
+import { useWork, type WatchOffice } from '../work/use-work';
 import type { WorkSnapshot, WorkStore } from '../work/work-store';
 import { InspectionForm } from './inspection-form';
 import { RunCard } from './run-card';
@@ -19,13 +19,14 @@ import { TripScreen } from './trip-screen';
 
 interface WorkScreenProps {
   readonly account: Account;
+  readonly watchOffice: WatchOffice;
   readonly onEnded: () => void;
   readonly onSignOut: (keeps: boolean) => Promise<void>;
 }
 
-export function WorkScreen({ account, onEnded, onSignOut }: WorkScreenProps) {
+export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScreenProps) {
   const colors = useColors();
-  const [snapshot, store] = useWork(account, onEnded);
+  const [snapshot, store] = useWork(account, onEnded, watchOffice);
   const recording = useRecording(account, snapshot, store);
   const [openedId, setOpenedId] = useState<string | null>(null);
   const [inspecting, setInspecting] = useState<{

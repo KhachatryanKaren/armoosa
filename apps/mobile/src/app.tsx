@@ -1,14 +1,16 @@
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { accountSchema, type Account } from './lib/account';
-import { hasLogin, signOut } from './lib/api';
+import { api, hasLogin, signOut } from './lib/api';
+import { watchFeed } from './lib/feed';
 import { load } from './lib/storage';
 import { LoginScreen } from './screens/login-screen';
 import { WorkScreen } from './screens/work-screen';
 import { useColors } from './theme';
 import { enter, leave } from './work/stay';
+import type { WatchOffice } from './work/use-work';
 
 type Login =
   | { readonly step: 'loading' }
@@ -22,9 +24,17 @@ async function findLogin(): Promise<Login> {
     : { step: 'signed-out', hasEnded: account !== null };
 }
 
+const watchOfficeOf =
+  ({ companyId }: Account): WatchOffice =>
+  (onChange) =>
+    watchFeed((signal) => api.open(`companies/${companyId}/driver/changes`, signal), onChange);
+
 export function App() {
   const colors = useColors();
   const [login, setLogin] = useState<Login>({ step: 'loading' });
+
+  const account = login.step === 'signed-in' ? login.account : null;
+  const watchOffice = useMemo(() => account && watchOfficeOf(account), [account]);
 
   useEffect(() => {
     void findLogin().then(setLogin);
@@ -51,11 +61,12 @@ export function App() {
         {login.step === 'signed-out' && (
           <LoginScreen hasEnded={login.hasEnded} onSignedIn={(account) => void signedIn(account)} />
         )}
-        {login.step === 'signed-in' && (
+        {account !== null && watchOffice !== null && (
           <WorkScreen
-            account={login.account}
+            account={account}
+            watchOffice={watchOffice}
             onEnded={() => setLogin({ step: 'signed-out', hasEnded: true })}
-            onSignOut={(keeps) => signedOut(login.account, keeps)}
+            onSignOut={(keeps) => signedOut(account, keeps)}
           />
         )}
       </SafeAreaView>

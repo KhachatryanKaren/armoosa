@@ -32,6 +32,7 @@
     "vitest": "catalog:"
   },
   "exports": {
+    "./calmly": "./src/lib/calmly.ts",
     "./renewal": "./src/lib/renewal.web.ts",
     "./web": "./src/web.tsx"
   }

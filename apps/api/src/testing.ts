@@ -33,8 +33,8 @@ export interface TestApi {
   sealHistories(now?: Date): Promise<void>;
   /** The nightly work of the run schedules. */
   createAutomaticRuns(): Promise<void>;
-  /** Opens the feed that a page of the website keeps open. */
-  listen(browser: Browser, companyId: string): Promise<Feed>;
+  /** Opens the feed that a page of the website keeps open, or `driver/changes` of a driver. */
+  listen(browser: Browser, companyId: string, feed?: string): Promise<Feed>;
   close(): Promise<void>;
 }
 
@@ -136,13 +136,13 @@ export async function startTestApi(): Promise<TestApi> {
     },
     sealHistories: (now) => app.get(SealService).run(now),
     createAutomaticRuns: () => app.get(AutomaticRunsService).run(),
-    listen: (agent, companyId) =>
+    listen: (agent, companyId, feed = 'changes') =>
       new Promise((resolve, reject) => {
         let received = '';
         let end: () => void;
         const ended = new Promise<void>((settle) => (end = settle));
         agent
-          .get(`/api/v1/companies/${companyId}/changes`)
+          .get(`/api/v1/companies/${companyId}/${feed}`)
           .expect(200)
           .buffer(false)
           .parse((response: request.Response) => {

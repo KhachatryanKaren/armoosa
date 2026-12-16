@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 const secrets = vi.hoisted(() => new Map<string, string>());
+const stream = vi.hoisted(() => vi.fn<typeof fetch>());
 vi.mock('expo-constants', () => ({ default: {} }));
+vi.mock('expo/fetch', () => ({ fetch: stream }));
 vi.mock('./random-id', () => ({ randomId: () => crypto.randomUUID() }));
 vi.mock('./secrets', () => ({
   readSecret: (name: string) => Promise.resolve(secrets.get(name) ?? null),
@@ -32,7 +34,11 @@ async function openApp() {
   vi.resetModules();
   const { api } = await import('./api');
   const errors = await import('./api-errors');
-  return { open: () => api.get('work', z.null()), ...errors };
+  return {
+    open: () => api.get('work', z.null()),
+    openFeed: () => api.open('changes', new AbortController().signal),
+    ...errors,
+  };
 }
 
 beforeEach(() => {
@@ -83,5 +89,23 @@ describe('renewing the login of the app', () => {
     answer = refused;
     await expect(app.open()).rejects.toThrow(app.SignedOutError);
     expect(saved()).toBeUndefined();
+  });
+});
+
+describe('opening an answer that stays open', () => {
+  it('renews the login once, and tells a refusal from a bad connection', async () => {
+    answer = renewed('second');
+    stream
+      .mockResolvedValueOnce(refused({ refreshToken: '', renewalId: '' }))
+      .mockResolvedValueOnce(new Response('event: alive'));
+    const app = await openApp();
+    expect(await new Response(await app.openFeed()).text()).toBe('event: alive');
+    expect(stream.mock.lastCall?.[1]?.headers).toMatchObject({ Authorization: 'Bearer access' });
+    expect(renewals).toHaveLength(2);
+
+    stream.mockResolvedValueOnce(new Response('Bad gateway', { status: 502 }));
+    await expect(app.openFeed()).rejects.toThrow(app.UnreachableError);
+    stream.mockImplementation(() => Promise.resolve(refused({ refreshToken: '', renewalId: '' })));
+    await expect(app.openFeed()).rejects.toThrow(app.SignedOutError);
   });
 });

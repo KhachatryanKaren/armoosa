@@ -1,4 +1,5 @@
-import { createdInvitationSchema } from '@armoosa/contracts';
+import { createdInvitationSchema, sessionSchema } from '@armoosa/contracts';
+import { toLocal } from '@armoosa/domain';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startTestApi, type Browser, type TestApi } from '../testing.js';
 
@@ -43,20 +44,15 @@ describe('feed of changes', () => {
     expect(strange.changes()).toBe(0);
   });
 
-  it('is closed to strangers, other companies and drivers', async () => {
-    const { token, companyId: otherId } = await api.createCompany('closed');
-    const stranger = await api.join(token);
-    await api.browser().get(path('changes')).expect(401);
-    await stranger.get(path('changes')).expect(404);
-
-    const driver = await stranger
-      .post(path('records/drivers', otherId))
+  async function joinDriver(boss: Browser, company: string, email: string): Promise<Browser> {
+    const driver = await boss
+      .post(path('records/drivers', company))
       .send({ firstName: 'Dan', lastName: 'Reed', urgentButton: false, status: 'ACTIVE' })
       .expect(201);
-    const invited = await stranger
-      .post(path('team/invitations', otherId))
+    const invited = await boss
+      .post(path('team/invitations', company))
       .send({
-        email: 'dan@example.com',
+        email,
         firstName: 'Dan',
         lastName: 'Reed',
         role: 'DRIVER',
@@ -64,8 +60,71 @@ describe('feed of changes', () => {
         driverId: (driver.body as { id: string }).id,
       })
       .expect(201);
-    const dan = await api.join(createdInvitationSchema.parse(invited.body).token);
+    return api.join(createdInvitationSchema.parse(invited.body).token);
+  }
+
+  it('is closed to strangers, other companies and drivers', async () => {
+    const { token, companyId: otherId } = await api.createCompany('closed');
+    const stranger = await api.join(token);
+    for (const feed of ['changes', 'driver/changes']) {
+      await api.browser().get(path(feed)).expect(401);
+      await stranger.get(path(feed)).expect(404);
+    }
+    const dan = await joinDriver(stranger, otherId, 'dan@example.com');
     await dan.get(path('changes', otherId)).expect(403);
+    await stranger.get(path('driver/changes', otherId)).expect(403);
+  });
+
+  it('tells drivers about changes of the office, and not of other drivers', async () => {
+    const company = await api.createCompany('road');
+    const boss = await api.join(company.token);
+    const dan = await joinDriver(boss, company.companyId, 'dan@road.example.com');
+    const eva = await joinDriver(boss, company.companyId, 'eva@road.example.com');
+    const me = sessionSchema.parse((await dan.get('/api/v1/auth/session').expect(200)).body).user;
+    const { driverId } = await api.client.membership.findFirstOrThrow({ where: { userId: me.id } });
+    const add = async (kind: string, record: object) => {
+      const saved = await boss
+        .post(path(`records/${kind}`, company.companyId))
+        .send(record)
+        .expect(201);
+      return (saved.body as { id: string }).id;
+    };
+    const vehicleId = await add('vehicles', {
+      fleetNumber: 'Van 1',
+      ambulatorySeats: 4,
+      wheelchairPositions: 0,
+      stretcherPositions: 0,
+      hasLift: false,
+      fuelType: 'GASOLINE',
+      plate: '8ABC123',
+      status: 'ACTIVE',
+    });
+    const feed = await api.listen(eva, company.companyId, 'driver/changes');
+    const office = await api.listen(boss, company.companyId);
+    const runId = await add('runs', {
+      name: 'North',
+      serviceDate: toLocal(new Date(), 'America/Los_Angeles').day,
+      startTime: '06:00',
+      endTime: '15:00',
+      driverId,
+      vehicleId,
+      unitId: null,
+      attendants: 0,
+      notes: '',
+      status: 'PLANNED',
+    });
+    await vi.waitFor(() => {
+      expect([feed.changes(), office.changes()]).toEqual([1, 1]);
+    });
+
+    await dan
+      .post(path(`driver/runs/${runId}/start`, company.companyId))
+      .send({ secondsAgo: 0, odometer: 1000 })
+      .expect(204);
+    await vi.waitFor(() => {
+      expect(office.changes()).toBe(2);
+    });
+    expect(feed.changes()).toBe(1);
   });
 
   it('ends all feeds when the server stops', async () => {

@@ -6,11 +6,18 @@ import { api } from '../lib/api';
 import { load, save } from '../lib/storage';
 import { WorkStore, type WorkSnapshot } from './work-store';
 
-/** Often enough to see changes of the office, and to send again soon after a tunnel. */
+/** For the case that the feed of changes does not work, and to send again soon after a tunnel. */
 const EVERY_MS = 20_000;
 
+/** Tells about changes of the office. Returns how to stop. Must not change between renders. */
+export type WatchOffice = (onChange: () => void) => () => void;
+
 /** The work of one driver. Use a `key` for another account. */
-export function useWork(account: Account, onSignedOut: () => void): [WorkSnapshot, WorkStore] {
+export function useWork(
+  account: Account,
+  onSignedOut: () => void,
+  watchOffice: WatchOffice,
+): [WorkSnapshot, WorkStore] {
   const [store] = useState(() => {
     const company = `companies/${account.companyId}/`;
     return new WorkStore({
@@ -39,6 +46,25 @@ export function useWork(account: Account, onSignedOut: () => void): [WorkSnapsho
       returned.remove();
     };
   }, [store]);
+
+  // Only while the driver looks at the app, because an open connection needs battery.
+  useEffect(() => {
+    let stop: (() => void) | null = null;
+    const apply = (state: typeof AppState.currentState) => {
+      if (state === 'active') {
+        stop ??= watchOffice(() => void store.sync());
+      } else if (state === 'background') {
+        stop?.();
+        stop = null;
+      }
+    };
+    apply(AppState.currentState);
+    const changed = AppState.addEventListener('change', apply);
+    return () => {
+      changed.remove();
+      stop?.();
+    };
+  }, [store, watchOffice]);
 
   return [useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot), store];
 }
