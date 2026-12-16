@@ -31,7 +31,7 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 - [x] Company creation from the terminal: `pnpm run company:create`
 - [x] One login for several companies
 - [x] Two-step login for everybody, with recovery codes. A company can require it from its office
-- [ ] Help for a person who lost both the phone and the recovery codes. Until then only the database can open that login again
+- [x] Help for a person who lost both the phone and the recovery codes: an owner turns off their two-step login. For owners, and for people who work in several companies, only `pnpm run two-step:reset --email ...` on the server can do it
 - [~] Password reset by email, with the code of two-step login. Test mode only: the emails become files in `.emails`, until an email service is connected
 - [ ] Email verification after registration (needs an email service)
 - [x] List of signed-in devices, signing out one or all others

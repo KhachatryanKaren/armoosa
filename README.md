@@ -31,6 +31,7 @@ pnpm run dev
 | `pnpm run db:migrate`     | Applies new database migrations      |
 | `pnpm run db:login`       | Gives the API its own database login |
 | `pnpm run company:create` | Creates a company and its owner link |
+| `pnpm run two-step:reset` | Turns off somebody's two-step login  |
 
 ## Environment
 

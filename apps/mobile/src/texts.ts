@@ -18,7 +18,7 @@ export const texts = {
     password: 'Password',
     code: 'Code',
     codeText:
-      'This login also needs a code: 6 digits from your authenticator app, or one of your recovery codes.',
+      'This login also needs a code: 6 digits from your authenticator app, or one of your recovery codes. If you lost both, ask the owner of your company.',
     submit: 'Sign in',
     ended: 'Your login has ended. Sign in again. Nothing you did is lost.',
     noDriver: 'This login is not for drivers. Use the office website.',

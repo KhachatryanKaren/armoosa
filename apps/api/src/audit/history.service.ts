@@ -1,4 +1,4 @@
-import type { AuditPage, AuditQuery, HistoryCheck, OpenHistoryInput } from '@armoosa/contracts';
+import type { AuditPage, AuditQuery, HistoryCheck, IdentityInput } from '@armoosa/contracts';
 import type { Transaction } from '@armoosa/database';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { Member } from '../auth/access.js';
@@ -22,11 +22,7 @@ export class HistoryService {
   ) {}
 
   /** Opens it for this device and company. Who opened it is a part of the history too. */
-  async open(
-    member: Member,
-    sessionId: string,
-    { password, code }: OpenHistoryInput,
-  ): Promise<void> {
+  async open(member: Member, sessionId: string, { password, code }: IdentityInput): Promise<void> {
     await this.twoStep.identify(member.userId, password, code);
     await member.run((tx) =>
       this.audit.record(tx, member, { action: 'READ', entityType: OPENED, entityId: sessionId }),

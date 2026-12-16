@@ -90,6 +90,7 @@ export function LoginForm() {
             {twoStep('back')}
           </Button>
         </form>
+        <p className="text-muted">{twoStep('lostBoth')}</p>
       </AuthCard>
     );
   }

@@ -218,6 +218,7 @@
     "two_step_needed": "This company asks for two-step login. Turn it on first.",
     "two_step_on": "Two-step login is already on. Reload the page.",
     "two_step_off": "Two-step login is already off. Reload the page.",
+    "login_shared": "This login is also used outside your company, so you cannot turn off its two-step login here. Ask our support.",
     "two_step_not_started": "The setup was changed in another window. Start again.",
     "invalid_reset": "This link was already used or is older than 30 minutes. Ask for a new one.",
     "edited_meanwhile": "Another person has changed this record while you had it open, so your changes were not saved. Open the newest version and enter your changes again.",
@@ -1002,6 +1003,12 @@
     "lostDeviceText": "Signs this person out on every device. They stay in the team and can sign in again with their password.",
     "signOut": "Sign out everywhere",
     "signedOut": "This person is signed out everywhere. If somebody may know the password, ask them to change it.",
+    "lostCodes": "Lost phone and recovery codes",
+    "lostCodesText": "Without both, this person cannot sign in. You can turn off their two-step login, so the password is enough again.",
+    "resetTwoStep": "Turn off two-step login",
+    "resetWarning": "Call {name} first, on a number that you already know. Somebody who only pretends to be them may ask for this too.",
+    "resetText": "{name} will be signed out everywhere and can then sign in with the password alone. Enter your own password to continue.",
+    "twoStepReset": "Two-step login is off. {name} can sign in with the password now, and should turn it on again with the new phone.",
     "renewInvitation": "New link",
     "expired": "Link is too old",
     "delivery": {
@@ -1893,6 +1900,7 @@
     "renewQuestion": "The old recovery codes stop working at once.",
     "loginTitle": "Enter your code",
     "loginText": "Your password is correct. This login also needs a code.",
+    "lostBoth": "Lost your phone and your recovery codes? The owner of your company or our support can turn off your two-step login.",
     "back": "Back",
     "neededTitle": "Protect your login first",
     "neededText": "{company} asks everybody in the office to use two-step login. It takes about two minutes."

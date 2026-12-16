@@ -7,6 +7,7 @@ import { AppError, conflict, unauthenticated } from '../common/app-error.js';
 import type { Device } from '../common/device.js';
 import { decrypt, encrypt } from '../common/encryption.js';
 import { DatabaseService } from '../database/database.service.js';
+import { clearTwoStep } from './clear-two-step.js';
 import { verifyPassword } from './passwords.js';
 import { hashToken, type AccessClaims } from './tokens.js';
 import { createTotpSecret, matchingStep, toBase32, totpUri } from './totp.js';
@@ -29,6 +30,8 @@ const wrongPassword = () =>
   });
 const codeBlocked = () =>
   new AppError(HttpStatus.FORBIDDEN, 'code_blocked', 'Too many wrong codes. Wait 15 minutes');
+
+export const twoStepOff = () => conflict('two_step_off', 'Two-step login is already off');
 
 const secretPlace = (userId: string) => `${userId}:two_step:secret`;
 
@@ -123,9 +126,9 @@ export class TwoStepService {
   async turnOff(userId: string, proof: TwoStepProof, device: Device): Promise<void> {
     await this.prove(userId, proof);
     await this.database.run({ userId }, async (tx) => {
-      await tx.user.update({ where: { id: userId }, data: { twoStepAt: null } });
-      await tx.twoStep.deleteMany({ where: { userId } });
-      await tx.recoveryCode.deleteMany({ where: { userId } });
+      if (!(await clearTwoStep(tx, userId))) {
+        throw twoStepOff();
+      }
       await this.audit.recordForPerson(tx, userId, device, { twoStep: true }, { twoStep: false });
     });
   }
@@ -190,7 +193,7 @@ export class TwoStepService {
   private async prove(userId: string, { password, code }: TwoStepProof): Promise<void> {
     const { twoStepAt } = await this.identify(userId, password, code);
     if (twoStepAt === null) {
-      throw conflict('two_step_off', 'Two-step login is already off');
+      throw twoStepOff();
     }
   }
 

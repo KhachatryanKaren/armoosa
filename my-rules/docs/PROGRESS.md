@@ -42,6 +42,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - Runs of the run schedules are created every night, 14 days ahead. The number of days is in the settings, and 0 turns it off
 - Instant updates: the board, trips, alerts and overview show the changes of other people at once
 - The API can use its own database login without the rights of the owner. It starts to use it after `pnpm run db:login`
+- An owner can turn off two-step login for a person who lost the phone and the recovery codes. `pnpm run two-step:reset` does it for owners and for people who work in several companies
 - The import divides a column with the whole name into first, middle and last name, and shows the names that can be divided in more than one way
 - New look in white and grey for the office, the driver app, the front page and the emails. Red and amber are only for problems and warnings
 - Next: tasks that wait for a service (email, maps, files)

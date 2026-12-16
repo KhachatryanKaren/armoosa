@@ -11,6 +11,10 @@ export type TwoStep = z.infer<typeof twoStepSchema>;
 export const startTwoStepSchema = loginSchema.pick({ password: true });
 export type StartTwoStepInput = z.infer<typeof startTwoStepSchema>;
 
+/** The password again, and a code when the person uses two-step login. */
+export const identitySchema = loginSchema.pick({ password: true, code: true });
+export type IdentityInput = z.infer<typeof identitySchema>;
+
 /** For the authenticator app: as a link inside a QR code, and as letters to type. */
 export const twoStepSecretSchema = z.object({ secret: z.string(), uri: z.string() });
 export type TwoStepSecret = z.infer<typeof twoStepSecretSchema>;

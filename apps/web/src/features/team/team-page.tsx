@@ -27,6 +27,7 @@ import { useFormat } from '@/lib/format';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { useZodForm } from '@/lib/use-zod-form';
 import { PermissionEditor } from './permission-editor';
+import { ResetTwoStep } from './reset-two-step';
 
 const ROLES = ['ADMIN', 'EMPLOYEE', 'DRIVER'] as const;
 const NAME_FIELDS = ['firstName', 'lastName', 'email'] as const;
@@ -204,10 +205,11 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
   const roles = useTranslations('companies.roles');
   const errorText = useErrorText();
   const fieldError = useFieldErrorText();
-  const { can, path } = useCompany();
+  const { can, path, company } = useCompany();
   const client = useQueryClient();
   const refresh = () => client.invalidateQueries({ queryKey: [url] });
   const [asksToRemove, setAsksToRemove] = useState(false);
+  const [resetsTwoStep, setResetsTwoStep] = useState(false);
 
   const form = useZodForm<InviteInput, InviteInput>({
     schema: inviteSchema,
@@ -273,6 +275,19 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
     return (
       <Sheet title={title} closeLabel={t('close')} onClose={onClose}>
         <InvitationLink created={save.data} onClose={onClose} />
+      </Sheet>
+    );
+  }
+  if (member !== null && resetsTwoStep) {
+    return (
+      <Sheet title={title} closeLabel={t('close')} onClose={onClose}>
+        <ResetTwoStep
+          url={`${url}/${member.id}`}
+          member={member}
+          onReset={refresh}
+          onBack={() => setResetsTwoStep(false)}
+          onClose={onClose}
+        />
       </Sheet>
     );
   }
@@ -374,6 +389,13 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
                   </Button>
                 </>
               )}
+            </section>
+          )}
+          {member?.twoStep === true && company.role === 'OWNER' && (
+            <section className="border-line flex flex-col items-start gap-3 border-t pt-5">
+              <h3 className="font-semibold">{t('lostCodes')}</h3>
+              <p className="text-muted max-w-prose">{t('lostCodesText')}</p>
+              <Button onClick={() => setResetsTwoStep(true)}>{t('resetTwoStep')}</Button>
             </section>
           )}
         </div>

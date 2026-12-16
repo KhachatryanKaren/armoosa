@@ -1,9 +1,11 @@
 import {
   accessSchema,
   idSchema,
+  identitySchema,
   inviteSchema,
   type AccessInput,
   type CreatedInvitation,
+  type IdentityInput,
   type InviteInput,
   type Team,
 } from '@armoosa/contracts';
@@ -18,7 +20,7 @@ import {
   Post,
   Put,
 } from '@nestjs/common';
-import { CurrentMember, Requires, type Member } from '../auth/access.js';
+import { CurrentMember, GuessLimit, Requires, type Member } from '../auth/access.js';
 import { TeamService } from './team.service.js';
 
 @Controller('companies/:companyId/team')
@@ -81,6 +83,19 @@ export class TeamController {
     @Param('id', { schema: idSchema }) id: string,
   ): Promise<void> {
     return this.team.signOut(member, id);
+  }
+
+  /** For a lost phone without recovery codes. The owner gives their own password again. */
+  @GuessLimit()
+  @Post(':id/two-step/reset')
+  @Requires('team:edit')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  resetTwoStep(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: identitySchema }) input: IdentityInput,
+  ): Promise<void> {
+    return this.team.resetTwoStep(member, id, input);
   }
 
   @Delete(':id')

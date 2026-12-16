@@ -1,4 +1,10 @@
-import type { AccessInput, CreatedInvitation, InviteInput, Team } from '@armoosa/contracts';
+import type {
+  AccessInput,
+  CreatedInvitation,
+  IdentityInput,
+  InviteInput,
+  Team,
+} from '@armoosa/contracts';
 import { actAs, together, type Prisma, type Transaction } from '@armoosa/database';
 import {
   canManage,
@@ -11,10 +17,12 @@ import {
 import { Injectable } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
+import { clearTwoStep, endSessions } from '../auth/clear-two-step.js';
 import { createSecretToken, hashToken } from '../auth/tokens.js';
+import { twoStepOff, TwoStepService } from '../auth/two-step.service.js';
 import { conflict, forbidden, invalid, notFound } from '../common/app-error.js';
 import { env } from '../config/env.js';
-import { invitationEmail } from '../email/email-texts.js';
+import { invitationEmail, twoStepResetEmail } from '../email/email-texts.js';
 import { EmailService } from '../email/email.service.js';
 
 const INVITATION_MS = 24 * 60 * 60 * 1000;
@@ -65,6 +73,7 @@ export class TeamService {
   constructor(
     private readonly audit: AuditService,
     private readonly email: EmailService,
+    private readonly twoStep: TwoStepService,
   ) {}
 
   list({ companyId, run }: Member): Promise<Team> {
@@ -212,11 +221,44 @@ export class TeamService {
       });
       // Only the person can reach their sessions, so the rights checked above come first.
       await actAs(tx, { userId });
-      await tx.session.updateMany({
-        where: { userId, revokedAt: null },
-        data: { revokedAt: new Date() },
-      });
+      await endSessions(tx, userId);
     });
+  }
+
+  /**
+   * For a person who lost both the phone and the recovery codes. Only an owner may do it, and
+   * only when the login opens nothing but this company: it would weaken the other ones too.
+   */
+  async resetTwoStep(member: Member, id: string, { password, code }: IdentityInput): Promise<void> {
+    if (member.role !== 'OWNER') {
+      throw forbidden();
+    }
+    await this.twoStep.identify(member.userId, password, code);
+    const { email, companyName } = await member.run(async (tx) => {
+      const { email, userId } = await this.findManaged(tx, member, id);
+      const company = await tx.company.findUniqueOrThrow({ where: { id: member.companyId } });
+      await this.audit.record(tx, member, {
+        action: 'UPDATE',
+        entityType: 'team_member',
+        entityId: id,
+        before: { email, twoStep: true },
+        after: { email, twoStep: false, signedOut: true },
+      });
+      // Only the person can reach their login, so the rights checked above come first.
+      await actAs(tx, { userId });
+      const elsewhere = await tx.membership.count({
+        where: { userId, companyId: { not: member.companyId } },
+      });
+      if (elsewhere > 0) {
+        throw conflict('login_shared', 'This login opens other companies too');
+      }
+      if (!(await clearTwoStep(tx, userId))) {
+        throw twoStepOff();
+      }
+      await endSessions(tx, userId);
+      return { email, companyName: company.name };
+    });
+    await this.email.send(email, twoStepResetEmail(`An owner of ${companyName}`));
   }
 
   remove(member: Member, id: string): Promise<void> {

@@ -1,10 +1,10 @@
 import {
   auditQuerySchema,
-  openHistorySchema,
+  identitySchema,
   type AuditPage,
   type AuditQuery,
   type HistoryCheck,
-  type OpenHistoryInput,
+  type IdentityInput,
 } from '@armoosa/contracts';
 import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query } from '@nestjs/common';
 import { CurrentClaims, CurrentMember, GuessLimit, Requires, type Member } from '../auth/access.js';
@@ -32,7 +32,7 @@ export class AuditController {
   open(
     @CurrentMember() member: Member,
     @CurrentClaims() { sessionId }: AccessClaims,
-    @Body({ schema: openHistorySchema }) input: OpenHistoryInput,
+    @Body({ schema: identitySchema }) input: IdentityInput,
   ): Promise<void> {
     return this.history.open(member, sessionId, input);
   }

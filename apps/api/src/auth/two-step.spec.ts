@@ -8,6 +8,7 @@ import {
   twoStepSecretSchema,
 } from '@armoosa/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { resetLogin } from '../cli/reset-login.js';
 import { PASSWORD, startTestApi, type Browser, type TestApi } from '../testing.js';
 import { stepAt, totpCode } from './totp.js';
 
@@ -35,9 +36,9 @@ describe('two-step login', () => {
     owner = await api.join(company.token);
   });
 
-  async function start(): Promise<string> {
+  async function start(browser = owner): Promise<string> {
     const body = await answer(
-      owner.post(`${AUTH}/two-step/start`).send({ password: PASSWORD }).expect(200),
+      browser.post(`${AUTH}/two-step/start`).send({ password: PASSWORD }).expect(200),
     );
     return twoStepSecretSchema.parse(body).secret;
   }
@@ -45,10 +46,10 @@ describe('two-step login', () => {
   /** A code of the app. Each can be used once, so a test asks for the next ones. */
   const codeOf = (secret: string, later = 0) => totpCode(secret, stepAt(Date.now()) + later);
 
-  async function turnOn(): Promise<{ secret: string; codes: string[] }> {
-    const secret = await start();
+  async function turnOn(browser = owner): Promise<{ secret: string; codes: string[] }> {
+    const secret = await start(browser);
     const body = await answer(
-      owner
+      browser
         .post(`${AUTH}/two-step/confirm`)
         .send({ code: codeOf(secret, -1) })
         .expect(200),
@@ -63,6 +64,15 @@ describe('two-step login', () => {
   const answer = async (request: PromiseLike<{ body: unknown }>): Promise<unknown> =>
     (await request).body;
   const problem = (code: string) => ({ error: { code } });
+  const invite = async (person: object) => {
+    const body = await answer(
+      owner
+        .post(path('team/invitations'))
+        .send({ firstName: 'New', lastName: 'Person', permissions: [], ...person })
+        .expect(201),
+    );
+    return api.join((body as { token: string }).token);
+  };
   const state = async () =>
     twoStepSchema.parse((await owner.get(`${AUTH}/two-step`).expect(200)).body);
 
@@ -265,15 +275,6 @@ describe('two-step login', () => {
 
     it('closes the company to office people without it, and not to drivers', async () => {
       await turnOn();
-      const invite = async (person: object) => {
-        const body = await answer(
-          owner
-            .post(path('team/invitations'))
-            .send({ firstName: 'New', lastName: 'Person', permissions: [], ...person })
-            .expect(201),
-        );
-        return api.join((body as { token: string }).token);
-      };
       const driver = await api.client.driver.create({
         data: {
           companyId,
@@ -302,6 +303,126 @@ describe('two-step login', () => {
       const session = sessionSchema.parse((await office.get(`${AUTH}/session`).expect(200)).body);
       expect(session.companies[0]?.twoStepRequired).toBe(true);
       await road.get(path('driver/work')).expect(200);
+    });
+  });
+
+  describe('of a person who lost the phone and the recovery codes', () => {
+    const workerEmail = () => `worker@${companyId}.com`;
+    const invitePerson = (role: string, permissions: string[] = []) =>
+      invite({ email: workerEmail(), role, permissions, driverId: null });
+    const signInWorker = (code?: string) =>
+      api.browser().post(`${AUTH}/login`).send({ email: workerEmail(), password: PASSWORD, code });
+    const memberId = async (person: string) => {
+      const { id } = await api.client.membership.findFirstOrThrow({
+        where: { companyId, user: { email: person } },
+      });
+      return id;
+    };
+    const reset = async (proof: object, browser = owner, person = workerEmail()) =>
+      browser.post(path(`team/${await memberId(person)}/two-step/reset`)).send(proof);
+    const usesTwoStep = async () =>
+      (await api.client.user.findUniqueOrThrow({ where: { email: workerEmail() } })).twoStepAt !==
+      null;
+
+    it('can be turned off by an owner, with their own password', async () => {
+      const worker = await invitePerson('EMPLOYEE', ['team:view']);
+      const { codes } = await turnOn(worker);
+      const wrong = await reset({ password: 'wrong password' });
+      expect(wrong.status).toBe(400);
+      expect(wrong.body).toMatchObject(problem('wrong_password'));
+      expect(await usesTwoStep()).toBe(true);
+      await worker.get(path('team')).expect(200);
+
+      expect((await reset({ password: PASSWORD })).status).toBe(204);
+      await worker.get(path('team')).expect(401);
+      await worker.post(`${AUTH}/refresh`).expect(401);
+      await owner.get(path('team')).expect(200);
+      await signInWorker().expect(204);
+      const saved = await api.client.user.findUniqueOrThrow({
+        where: { email: workerEmail() },
+        include: { twoStep: true, recoveryCodes: true },
+      });
+      expect([codes.length, saved.twoStep, saved.recoveryCodes]).toEqual([10, null, []]);
+
+      expect(api.emails.findLast(({ to }) => to === workerEmail())).toMatchObject({
+        subject: 'Your two-step login was turned off',
+      });
+      const event = await api.client.auditEvent.findFirstOrThrow({
+        where: { companyId, entityType: 'team_member' },
+        orderBy: { id: 'desc' },
+      });
+      expect(event).toMatchObject({
+        actorName: 'Test Person',
+        before: { email: workerEmail(), twoStep: true },
+        after: { email: workerEmail(), twoStep: false, signedOut: true },
+      });
+
+      const again = await reset({ password: PASSWORD });
+      expect(again.status).toBe(409);
+      expect(again.body).toMatchObject(problem('two_step_off'));
+    });
+
+    it('needs the code of an owner who uses two-step login', async () => {
+      await turnOn(await invitePerson('EMPLOYEE'));
+      const { secret } = await turnOn();
+      const refused = await reset({ password: PASSWORD });
+      expect(refused.body).toMatchObject(problem('code_needed'));
+      expect(await usesTwoStep()).toBe(true);
+      expect((await reset({ password: PASSWORD, code: codeOf(secret) })).status).toBe(204);
+    });
+
+    it('is closed to everybody who is not an owner, and for owners', async () => {
+      const admin = await invitePerson('ADMIN', ['team:view', 'team:edit']);
+      const other = `other@${companyId}.com`;
+      const worker = await invite({ email: other, role: 'EMPLOYEE', driverId: null });
+      await turnOn(worker);
+      expect((await reset({ password: PASSWORD }, admin, other)).status).toBe(403);
+      await turnOn();
+      expect((await reset({ password: PASSWORD }, admin, email)).status).toBe(403);
+      await signIn().expect(401);
+
+      const stranger = await api.createCompany(`two-step-stranger-${companyNumber}`);
+      const browser = await api.join(stranger.token);
+      await browser
+        .post(
+          `/api/v1/companies/${stranger.companyId}/team/${await memberId(other)}/two-step/reset`,
+        )
+        .send({ password: PASSWORD })
+        .expect(404);
+    });
+
+    it('stays on when the login opens another company too, except from the server', async () => {
+      const worker = await invitePerson('EMPLOYEE');
+      const second = await api.createCompany(`two-step-second-${companyNumber}`);
+      await api.client.invitation.updateMany({
+        where: { companyId: second.companyId },
+        data: { email: workerEmail() },
+      });
+      await worker
+        .post(`${AUTH}/invitations/accept`)
+        .send({ token: second.token, hasAccount: true, password: PASSWORD })
+        .expect(204);
+      await turnOn(worker);
+      const events = () => api.client.auditEvent.count({ where: { companyId } });
+      const before = await events();
+      const refused = await reset({ password: PASSWORD });
+      expect(refused.status).toBe(409);
+      expect(refused.body).toMatchObject(problem('login_shared'));
+      expect(await usesTwoStep()).toBe(true);
+      expect(await events()).toBe(before);
+
+      expect(await resetLogin(api.client, workerEmail())).toBe('done');
+      await worker.post(`${AUTH}/refresh`).expect(401);
+      await signInWorker().expect(204);
+      for (const id of [companyId, second.companyId]) {
+        const event = await api.client.auditEvent.findFirstOrThrow({
+          where: { companyId: id, entityType: 'team_member' },
+          orderBy: { id: 'desc' },
+        });
+        expect(event).toMatchObject({ actorName: 'Armoosa', after: { twoStep: false } });
+      }
+      expect(await resetLogin(api.client, workerEmail())).toBe('already_off');
+      expect(await resetLogin(api.client, 'nobody@example.com')).toBe('unknown');
     });
   });
 });

@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { loginSchema } from './auth.js';
 import { idSchema } from './common.js';
 
 export const auditActionSchema = z.enum(['CREATE', 'UPDATE', 'DELETE', 'READ']);
@@ -33,10 +32,6 @@ export const auditPageSchema = z.object({
   closesInSeconds: z.int(),
 });
 export type AuditPage = z.infer<typeof auditPageSchema>;
-
-/** The password again, and a code when the person uses two-step login. */
-export const openHistorySchema = loginSchema.pick({ password: true, code: true });
-export type OpenHistoryInput = z.infer<typeof openHistorySchema>;
 
 /** A day whose events do not fit its seal any more. */
 export const historyProblemSchema = z.object({

@@ -17,6 +17,15 @@ export const passwordChangedEmail = (): EmailContent => ({
   ],
 });
 
+export const twoStepResetEmail = (who: string): EmailContent => ({
+  subject: 'Your two-step login was turned off',
+  paragraphs: [
+    `${who} turned off your two-step login, and all your devices were signed out.`,
+    'Sign in with your password, and turn on two-step login again with your new phone.',
+    'If you did not ask for this, change your password at once and tell the administrator of your company.',
+  ],
+});
+
 interface InvitationNames {
   readonly firstName: string;
   readonly companyName: string;
