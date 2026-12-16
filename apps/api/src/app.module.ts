@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
 import { AlertController } from './alerts/alert.controller.js';
@@ -17,6 +17,9 @@ import { PasswordResetController } from './auth/password-reset.controller.js';
 import { PasswordResetService } from './auth/password-reset.service.js';
 import { TwoStepController } from './auth/two-step.controller.js';
 import { TwoStepService } from './auth/two-step.service.js';
+import { ChangeController } from './changes/change.controller.js';
+import { ChangeFeed } from './changes/change-feed.js';
+import { ChangeInterceptor } from './changes/change.interceptor.js';
 import { ChargeController } from './charges/charge.controller.js';
 import { ChargeService } from './charges/charge.service.js';
 import { loggerOptions } from './config/logger.js';
@@ -81,12 +84,15 @@ import { TripService } from './trips/trip.service.js';
     InspectionController,
     OdometerController,
     AlertController,
+    ChangeController,
     ...recordControllers,
     ...importControllers,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AccessGuard },
+    { provide: APP_INTERCEPTOR, useClass: ChangeInterceptor },
+    ChangeFeed,
     AuthService,
     TwoStepService,
     AccountService,

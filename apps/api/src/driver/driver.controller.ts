@@ -12,6 +12,7 @@ import {
 } from '@armoosa/contracts';
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
 import { CurrentDriver, CurrentMember, RequiresDriver, type Member } from '../auth/access.js';
+import { QuietChange } from '../changes/change.interceptor.js';
 import { DriverService } from './driver.service.js';
 
 /** Everything the driver app can do. A driver sees and changes only their own runs. */
@@ -59,6 +60,7 @@ export class DriverController {
   }
 
   @Post('runs/:id/positions')
+  @QuietChange()
   @HttpCode(HttpStatus.NO_CONTENT)
   savePositions(
     @CurrentMember() member: Member,

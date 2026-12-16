@@ -33,7 +33,16 @@ export interface TestApi {
   sealHistories(now?: Date): Promise<void>;
   /** The nightly work of the run schedules. */
   createAutomaticRuns(): Promise<void>;
+  /** Opens the feed that a page of the website keeps open. */
+  listen(browser: Browser, companyId: string): Promise<Feed>;
   close(): Promise<void>;
+}
+
+export interface Feed {
+  /** Changes that have arrived until now. */
+  changes(): number;
+  /** Settles when the server ends the feed. */
+  readonly ended: Promise<void>;
 }
 
 /** The whole API with a real PostgreSQL in memory. For tests only. */
@@ -70,6 +79,8 @@ export async function startTestApi(): Promise<TestApi> {
     incoming.url = incoming.url?.replace(/^\/api/, '');
     handle(incoming, outgoing);
   });
+  // Open from the start: otherwise each request opens the server, and waits for it to close.
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   let visitors = 0;
   // Every browser has its own address, because guessing limits are counted per address.
   const browser = () => {
@@ -125,8 +136,33 @@ export async function startTestApi(): Promise<TestApi> {
     },
     sealHistories: (now) => app.get(SealService).run(now),
     createAutomaticRuns: () => app.get(AutomaticRunsService).run(),
+    listen: (agent, companyId) =>
+      new Promise((resolve, reject) => {
+        let received = '';
+        let end: () => void;
+        const ended = new Promise<void>((settle) => (end = settle));
+        agent
+          .get(`/api/v1/companies/${companyId}/changes`)
+          .expect(200)
+          .buffer(false)
+          .parse((response: request.Response) => {
+            // The types know only finished answers, but this one is still arriving.
+            const stream = response as unknown as NodeJS.ReadableStream;
+            stream.on('data', (part: Buffer) => {
+              received += part.toString();
+              // The server greets each page first, so nothing is missed after this.
+              resolve({ changes: () => received.split('event: change').length - 1, ended });
+            });
+            stream.on('close', () => {
+              end();
+            });
+          })
+          .catch(reject);
+      }),
     async close() {
       await app.close();
+      server.closeAllConnections();
+      server.close();
       await database.close();
     },
   };

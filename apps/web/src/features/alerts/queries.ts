@@ -6,7 +6,7 @@ import { useDispatchers } from '@/features/dispatchers/queries';
 import { api } from '@/lib/api-client';
 import { useAlertSound } from './alert-sound';
 
-/** Until live updates exist, every open page asks by itself. */
+/** Alerts also appear when time passes and nobody changes anything, so every open page asks. */
 const REFRESH_MS = 30_000;
 
 export const alertKey = ({ kind, subjectId, moment }: HandleAlertInput): string =>

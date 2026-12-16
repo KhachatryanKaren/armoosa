@@ -67,6 +67,7 @@ Apps depend on packages, never the other way round.
 | `records` | One engine for all simple lists. A new kind needs a schema in `contracts`, a table, and a form definition in the web app |
 | `trips` | Trips, steps, assignment and the dispatch board |
 | `schedules` | Creates trips and runs from standing orders and run schedules. Used days are saved, so a day is never created twice. The runs are also created every night |
+| `changes` | Tells open pages that something in their company has changed, never what. The page then asks again with its own rights. All tabs of a browser share one connection. `QuietChange` marks writes that come too often |
 | `audit` | History of changes, saved in the same transaction as the change |
 
 ## Environment variables

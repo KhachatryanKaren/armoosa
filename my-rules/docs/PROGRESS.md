@@ -40,6 +40,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - The change history asks for the password again, every finished day is sealed, and a change made directly in the database is noticed and reported to the owners
 - Pages open faster: fewer trips to the database for each request, and the pages of the menu are loaded early. `pnpm start` runs the fast version, `pnpm run dev` is slower because it prepares each page when it is opened first
 - Runs of the run schedules are created every night, 14 days ahead. The number of days is in the settings, and 0 turns it off
+- Instant updates: the board, trips, alerts and overview show the changes of other people at once
 - The import divides a column with the whole name into first, middle and last name, and shows the names that can be divided in more than one way
 - New look in white and grey for the office, the driver app, the front page and the emails. Red and amber are only for problems and warnings
 - Next: tasks that wait for a service (email, maps, files)

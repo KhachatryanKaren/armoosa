@@ -83,7 +83,7 @@ The items marked done were tested with an in-memory database. They start working
 - [x] Assignment refused: no lift, no place, other day, inactive driver or vehicle, missing or used-up authorization
 - [x] Warnings on a run: documents over, too many people at once, trip outside the hours
 - [~] Ride length is assumed to be 60 minutes when there is no appointment (needs a maps provider)
-- [~] Updates from other dispatchers come every 15 seconds. Instant updates are missing
+- [x] Changes of other people appear at once on the board, trips, alerts and overview. The positions of drivers come every 15 seconds. It works with one API server. With several, changes made on another server come to the board and the alerts every 15 to 30 seconds, and to other pages when they are opened again
 - [x] Extra stops on the way, up to 5, in order. The way back and standing orders have none
 - [x] Correcting how a finished trip ended, and its real times, driver, vehicle, places and other details, with a reason. The passenger, the day and the planned times stay
 - [x] Recording a finished trip that was done outside the system

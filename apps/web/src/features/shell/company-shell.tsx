@@ -15,6 +15,7 @@ import { AlertCount } from '@/features/alerts/alert-count';
 import { AlertToast } from '@/features/alerts/alert-toast';
 import { CompanyContext, useSession, type CompanyContextValue } from '@/features/auth/session';
 import { DriverPage } from '@/features/driver/driver-page';
+import { LiveChanges } from '@/features/live/live-changes';
 import { ApiError } from '@/lib/api-client';
 import { useErrorText } from '@/lib/use-error-text';
 import { AccountMenu } from './account-menu';
@@ -124,6 +125,7 @@ export function CompanyShell({ slug, children }: CompanyShellProps) {
           )}
           <main className="min-w-0">{children}</main>
           <AlertToast />
+          <LiveChanges />
         </div>
       </TwoStepGate>
     </CompanyContext>
