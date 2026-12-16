@@ -44,6 +44,7 @@ import { ScheduleService } from './schedules/schedule.service.js';
 import { SettingsController } from './settings/settings.controller.js';
 import { TeamController } from './team/team.controller.js';
 import { TeamService } from './team/team.service.js';
+import { OdometerController } from './vehicles/odometer.controller.js';
 import { TripController } from './trips/trip.controller.js';
 import { TripService } from './trips/trip.service.js';
 
@@ -75,6 +76,7 @@ import { TripService } from './trips/trip.service.js';
     ReportController,
     DriverController,
     InspectionController,
+    OdometerController,
     AlertController,
     ...recordControllers,
     ...importControllers,

@@ -66,7 +66,7 @@ Every list has search, pages, create, edit, delete, rights, history and checks o
 - [ ] File uploads for documents and photos (needs Cloudflare R2 keys)
 - [ ] Address search and map position (needs a maps provider)
 - [ ] Claim rules per payer (with phase 6)
-- [ ] Odometer history of a vehicle
+- [x] Odometer history of a vehicle, collected from shifts, fuel, maintenance and changes of the vehicle. A reading lower than the one before is marked
 - [x] Import from Excel or CSV: members, authorizations, drivers, credentials, vehicles, garages, facilities and payers. Titles are matched, every row is checked before saving, and nothing is saved twice
 
 ## 3. Operations
@@ -136,7 +136,8 @@ The items marked done were tested with an in-memory database. They start working
 - [x] Adjustments: miles and revenue of a trip and hours of a run, corrected by hand with a reason. The calculated figure stays next to it, and invoices do not change
 - [ ] Analytics maps
 - [x] Alerts for dispatch: late pickup, pickup soon, appointment at risk, long wait for the way back, no location from a driver, reported problem. Counted in the menu, shown on every page, and somebody can take care of one
-- [ ] Alerts by email when nobody takes care of one (needs an email provider), and a sound
+- [x] A sound for new alerts, turned on for each computer, also while another tab is in front
+- [ ] Alerts by email when nobody takes care of one (needs an email provider)
 - [ ] Alert when a driver is far from the address (needs a maps provider)
 
 ## 8. Extras

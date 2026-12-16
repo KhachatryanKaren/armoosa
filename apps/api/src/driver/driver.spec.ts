@@ -12,6 +12,7 @@ import {
   tripSchema,
   type AppTokens,
   type DriverWork,
+  odometerHistorySchema,
   type RecordKind,
 } from '@armoosa/contracts';
 import { toLocal } from '@armoosa/domain';
@@ -354,6 +355,53 @@ describe('driver app', () => {
     expect(shift).toMatchObject({ startOdometer: 1000, endOdometer: 1040 });
     const run = await api.client.run.findUniqueOrThrow({ where: { id: ids.run } });
     expect(run.status).toBe('FINISHED');
+  });
+
+  it('keeps the odometer history of each vehicle, also when the vehicle changes', async () => {
+    const other = await add('vehicles', {
+      fleetNumber: 'V-2',
+      plate: 'XYZ789',
+      ambulatorySeats: 4,
+      wheelchairPositions: 1,
+      stretcherPositions: 0,
+      hasLift: true,
+      fuelType: 'GASOLINE',
+      odometer: 100,
+      status: 'ACTIVE',
+    });
+    const history = async (vehicleId: string) => {
+      const response = await owner.get(path(`vehicles/${vehicleId}/odometer`)).expect(200);
+      return odometerHistorySchema.parse(response.body);
+    };
+    expect(await history(ids.vehicle)).toEqual({ readings: [], hasMore: false });
+
+    await phone.shift('start', { odometer: 5000 }).expect(204);
+    await owner
+      .put(path(`runs/${ids.run}/crew`))
+      .send({ driverId: dan.driverId, vehicleId: other, reason: 'Broken lift' })
+      .expect(204);
+    // The end is read in the second vehicle, which has driven less.
+    expect((await phone.work()).runs[0]?.shift?.startOdometer).toBeNull();
+    await phone.shift('finish', { odometer: 160 }).expect(204);
+
+    const cost = { vehicleId: ids.vehicle, cost: '50' };
+    await add('fuel', { ...cost, filledOn: '2026-01-10', gallons: '15', odometer: 4800 });
+    await add('maintenance', { ...cost, doneOn: '2026-01-12', service: 'Oil', odometer: 4700 });
+    await add('maintenance', { ...cost, doneOn: '2026-01-13', service: 'Tires' });
+
+    const by = 'Dan Driver';
+    expect((await history(ids.vehicle)).readings).toEqual([
+      { value: 5000, day: TODAY, source: 'SHIFT_START', by, distance: 300 },
+      { value: 4700, day: '2026-01-12', source: 'MAINTENANCE', by: null, distance: -100 },
+      { value: 4800, day: '2026-01-10', source: 'FUEL', by: null, distance: null },
+    ]);
+    expect((await history(other)).readings).toMatchObject([
+      { value: 160, source: 'SHIFT_END', by, distance: 60 },
+      { value: 100, source: 'VEHICLE', distance: null },
+    ]);
+
+    await phone.get(`vehicles/${other}/odometer`).expect(403);
+    await owner.get(path(`vehicles/${randomUUID()}/odometer`)).expect(404);
   });
 
   it('saves a step that is sent twice only once, and keeps the order of late steps', async () => {

@@ -1,7 +1,7 @@
 'use client';
 
 import { isImportKind, recordDefinition, type RecordKind } from '@armoosa/contracts';
-import { CalendarSync, CalendarX2, Plus, UserRoundCog } from 'lucide-react';
+import { CalendarSync, CalendarX2, Gauge, Plus, UserRoundCog } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -19,6 +19,7 @@ import { ImportRecords } from '@/features/import/import-records';
 import { CancelPlanned } from '@/features/schedules/cancel-planned';
 import { CreatePlanned, isPlanKind } from '@/features/schedules/create-planned';
 import { UpdateRuns, useHasDifferences } from '@/features/schedules/update-runs';
+import { OdometerHistory } from '@/features/vehicles/odometer-history';
 import { useDebounced } from '@/lib/use-debounced';
 import { useErrorText } from '@/lib/use-error-text';
 import { fieldsOf, RECORD_FORMS } from './forms';
@@ -251,13 +252,14 @@ function RecordSheet({ kind, id, onClose }: RecordSheetProps) {
   const kinds = useTranslations('recordKinds');
   const schedules = useTranslations('schedules');
   const dispatchers = useTranslations('dispatchers');
+  const odometer = useTranslations('odometer');
   const errorText = useErrorText();
   const record = useRecord(kind, id);
   const [dirty, setDirty] = useState(false);
   const [asksToDiscard, setAsksToDiscard] = useState(false);
   /** Something else than the form is open. */
   const [task, setTask] = useState<
-    'cancelTrips' | 'dispatchers' | 'updateRuns' | 'updateRunsAfterSave' | null
+    'cancelTrips' | 'dispatchers' | 'odometer' | 'updateRuns' | 'updateRunsAfterSave' | null
   >(null);
   const endTask = () => setTask(null);
   const { can } = useCompany();
@@ -266,6 +268,7 @@ function RecordSheet({ kind, id, onClose }: RecordSheetProps) {
   const offersUpdate = kind === 'runSchedules' && can('schedules:edit');
   const hasDifferences = useHasDifferences(id ?? '');
   const offersDispatchers = kind === 'drivers' && can('dispatcherAssignment:edit');
+  const offersOdometer = kind === 'vehicles';
 
   return (
     <Sheet
@@ -283,6 +286,7 @@ function RecordSheet({ kind, id, onClose }: RecordSheetProps) {
       {task === 'dispatchers' && id !== null && (
         <DriverDispatchers driverId={id} onDone={endTask} />
       )}
+      {task === 'odometer' && id !== null && <OdometerHistory vehicleId={id} onBack={endTask} />}
       {(task === 'updateRuns' || task === 'updateRunsAfterSave') && id !== null && (
         // The form still has the values from before saving, so it is not shown again.
         <UpdateRuns
@@ -291,7 +295,7 @@ function RecordSheet({ kind, id, onClose }: RecordSheetProps) {
           onBack={task === 'updateRuns' ? endTask : onClose}
         />
       )}
-      {(offersCancel || offersUpdate || offersDispatchers) &&
+      {(offersCancel || offersUpdate || offersDispatchers || offersOdometer) &&
         id !== null &&
         ready &&
         task === null && (
@@ -313,6 +317,12 @@ function RecordSheet({ kind, id, onClose }: RecordSheetProps) {
               <Button disabled={dirty} onClick={() => setTask('dispatchers')}>
                 <UserRoundCog aria-hidden className="size-4" />
                 {dispatchers('title')}
+              </Button>
+            )}
+            {offersOdometer && (
+              <Button disabled={dirty} onClick={() => setTask('odometer')}>
+                <Gauge aria-hidden className="size-4" />
+                {odometer('title')}
               </Button>
             )}
           </div>

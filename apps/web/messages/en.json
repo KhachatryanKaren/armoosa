@@ -1812,7 +1812,9 @@
       "notLeft": "The driver has not left yet.",
       "onTheWay": "The driver is on the way.",
       "atPickup": "The driver is at the pickup."
-    }
+    },
+    "sound": "Play a sound for new alerts on this computer",
+    "soundHint": "Keep this website open, another tab may be in front. After opening or reloading the page, click on it once: browsers allow no sound before that."
   },
   "accountPage": {
     "title": "Your login",
@@ -1941,5 +1943,23 @@
     "rows": "{count, plural, one {Row {numbers}} other {Rows {numbers}}}{more, plural, =0 {} other { and # more}}",
     "moreProblems": "{count, plural, one {And # more problem.} other {And # more problems.}}",
     "notADay": "This is not a date, or this day does not exist."
+  },
+  "odometer": {
+    "title": "Odometer history",
+    "text": "Collected from shifts, fuel, maintenance and changes of the vehicle.",
+    "newest": "Newest reading: {value, number}",
+    "none": "No readings yet",
+    "noneText": "They appear here when a driver enters the odometer, or when you save fuel or maintenance with it.",
+    "since": "{distance, number} since the reading before",
+    "tooLow": "{distance, number} less than the reading before. One of the two is wrong.",
+    "more": "Only the newest {count, number} readings are shown.",
+    "back": "Back to the vehicle",
+    "source": {
+      "SHIFT_START": "Start of a shift",
+      "SHIFT_END": "End of a shift",
+      "FUEL": "Fuel",
+      "MAINTENANCE": "Maintenance",
+      "VEHICLE": "Entered in the vehicle"
+    }
   }
 }

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCompany } from '@/features/auth/session';
 import { useDispatchers } from '@/features/dispatchers/queries';
 import { api } from '@/lib/api-client';
+import { useAlertSound } from './alert-sound';
 
 /** Until live updates exist, every open page asks by itself. */
 const REFRESH_MS = 30_000;
@@ -15,11 +16,14 @@ export const alertKey = ({ kind, subjectId, moment }: HandleAlertInput): string 
 export function useAlerts() {
   const { can, path } = useCompany();
   const url = path('alerts');
+  const hasSound = useAlertSound();
   return useQuery({
     queryKey: [url],
     enabled: can('dispatch:view'),
     queryFn: () => api.get(url, alertsSchema),
     refetchInterval: REFRESH_MS,
+    // A sound is most useful while another tab is in front.
+    refetchIntervalInBackground: hasSound,
   });
 }
 

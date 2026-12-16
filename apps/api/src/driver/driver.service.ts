@@ -183,7 +183,14 @@ export class DriverService {
       if (open > 0) {
         throw conflict('trips_open', 'Some trips of the run are not finished');
       }
-      if (odometer !== null && shift.startOdometer !== null && odometer < shift.startOdometer) {
+      // After a change of the vehicle the two readings are from different vehicles.
+      const isSameVehicle = run.vehicleId === shift.vehicleId;
+      if (
+        isSameVehicle &&
+        odometer !== null &&
+        shift.startOdometer !== null &&
+        odometer < shift.startOdometer
+      ) {
         throw invalid({ odometer: 'odometer_too_low' });
       }
       const asked = ago(input.secondsAgo);
@@ -419,7 +426,8 @@ function toDriverRun(row: WorkRow): DriverRun {
       ? {
           startedAt: shift.startedAt.toISOString(),
           endedAt: isoOf(shift.endedAt),
-          startOdometer: shift.startOdometer,
+          // The app compares the last reading with it, so it must be from the same vehicle.
+          startOdometer: row.vehicleId === shift.vehicleId ? shift.startOdometer : null,
           inspected: shift.inspections.map(({ phase }) => phase as InspectionPhase),
         }
       : null,

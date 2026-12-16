@@ -12,6 +12,7 @@ import { Page, Panel } from '@/components/layout';
 import { useCompany } from '@/features/auth/session';
 import { useFormat } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
+import { setAlertSound, useAlertSound } from './alert-sound';
 import { alertKey, useAlerts, useHandleAlert, useMyOpenAlerts } from './queries';
 import { useAlertText } from './use-alert-text';
 
@@ -27,6 +28,7 @@ export function AlertsPage() {
   const [onlyMine, setOnlyMine] = useState(false);
   const alerts = useAlerts();
   const mine = useMyOpenAlerts();
+  const hasSound = useAlertSound();
 
   if (!can('dispatch:view')) {
     return <EmptyState title={records('noAccessTitle')} text={records('noAccessText')} />;
@@ -36,12 +38,22 @@ export function AlertsPage() {
 
   return (
     <Page title={t('title')} text={t('pageText')}>
-      <Checkbox
-        className="self-start"
-        label={dispatch('onlyMine')}
-        checked={onlyMine}
-        onChange={({ target }) => setOnlyMine(target.checked)}
-      />
+      <div className="flex flex-col items-start">
+        <Checkbox
+          label={dispatch('onlyMine')}
+          checked={onlyMine}
+          onChange={({ target }) => setOnlyMine(target.checked)}
+        />
+        <Checkbox
+          label={t('sound')}
+          checked={hasSound}
+          aria-describedby="sound-hint"
+          onChange={({ target }) => setAlertSound(target.checked)}
+        />
+        <p id="sound-hint" className="text-muted max-w-prose pl-6.5 text-xs">
+          {t('soundHint')}
+        </p>
+      </div>
       {alerts.isError && <Notice tone="danger">{errorText(alerts.error)}</Notice>}
       <Panel>
         {alerts.isPending && <Skeleton />}

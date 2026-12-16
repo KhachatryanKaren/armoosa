@@ -4,10 +4,11 @@ import { X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, buttonClasses } from '@/components/button';
 import { Badge } from '@/components/feedback';
 import { useCompany } from '@/features/auth/session';
+import { soundFor, useAlertSound } from './alert-sound';
 import { toneOf } from './alerts-page';
 import { alertKey, useAlerts, useMyOpenAlerts } from './queries';
 import { useAlertText } from './use-alert-text';
@@ -28,6 +29,14 @@ export function AlertToast() {
   }
   const fresh = known === null ? [] : open.filter((alert) => !known.has(alertKey(alert)));
   const [first] = fresh;
+  const hasSound = useAlertSound();
+  const freshKeys = fresh.map(alertKey).join('\n');
+  useEffect(() => {
+    if (hasSound && freshKeys !== '') {
+      soundFor(freshKeys.split('\n'));
+    }
+  }, [hasSound, freshKeys]);
+
   // The page of the alerts shows them already.
   if (first === undefined || pathname === page) {
     return null;
