@@ -1,5 +1,6 @@
 import type { ImportKind, ImportResult } from '@armoosa/contracts';
 import { fieldsOf } from '@/features/records/forms';
+import { FULL_NAME } from './names';
 import type { ImportRow } from './values';
 
 /** The same problem with the same value, in one or many rows. */
@@ -20,17 +21,25 @@ export function groupProblems(
 ): ProblemGroup[] {
   const groups = new Map<string, Omit<ProblemGroup, 'rows'> & { rows: number[] }>();
   const order = fieldsOf(kind).map(({ name }) => name);
+  const add = (problem: Omit<ProblemGroup, 'rows'>, index: number) => {
+    const key = JSON.stringify([problem.field, problem.code, problem.value]);
+    const group = groups.get(key) ?? { ...problem, rows: [] };
+    group.rows.push(index + 1);
+    groups.set(key, group);
+  };
   for (const { row, fields } of result.problems) {
     const index = rows[row]?.index ?? 0;
+    const name = rows[row]?.name;
     for (const [field, problem] of Object.entries(fields)) {
+      if (name !== undefined && problem === 'missing' && field in name) {
+        add({ field: FULL_NAME, code: 'half_name', value: name.text }, index);
+        continue;
+      }
       // A file that was imported before would otherwise list every record on its own.
       const value = problem === 'already_saved' ? '' : valueOf(index, field);
       // "Enter a value" would be wrong next to a value.
       const code = problem === 'invalid_type' && value !== '' ? 'invalid' : problem;
-      const key = JSON.stringify([field, code, value]);
-      const group = groups.get(key) ?? { field, code, value, rows: [] };
-      group.rows.push(index + 1);
-      groups.set(key, group);
+      add({ field, code, value }, index);
     }
   }
   return [...groups.values()].sort(

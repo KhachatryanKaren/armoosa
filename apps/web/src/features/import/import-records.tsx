@@ -28,7 +28,8 @@ import { readTable, type Table } from '@/lib/table/read-table';
 import { TableError } from '@/lib/table/table-error';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { createXlsx } from '@/lib/xlsx';
-import { headOf, isNeeded, matchColumns, missingFields, type Matches } from './columns';
+import { headOf, isNeeded, matchColumns, missingFields, withMatch, type Matches } from './columns';
+import { FULL_NAME, hasPersonName, isFullName, LAST_NAME_FIRST, NAME_PARTS } from './names';
 import { groupProblems, type ProblemGroup } from './problems';
 import { rowsOf, type ImportRow } from './values';
 
@@ -220,7 +221,10 @@ function ImportTable({ kind, tables, onClose, onOtherFile }: ImportTableProps) {
   if (check.data !== undefined) {
     const { problems } = check.data.result;
     const groups = groupProblems(kind, check.data, (index, field) => {
-      const column = Object.keys(matches).find((key) => matches[Number(key)] === field);
+      const column = Object.keys(matches).find((key) => {
+        const match = matches[Number(key)];
+        return match === field || (NAME_PARTS.includes(field) && isFullName(match));
+      });
       return table.rows[index]?.[Number(column)] ?? '';
     });
     return (
@@ -261,6 +265,7 @@ function ImportTable({ kind, tables, onClose, onOtherFile }: ImportTableProps) {
             {t('checked', { good: good.length, bad: problems.length })}
           </Notice>
         )}
+        {!isSaved && <UnclearNames rows={good} />}
         {groups.length > 0 && (
           <Problems
             kind={kind}
@@ -336,6 +341,12 @@ function ImportTable({ kind, tables, onClose, onOtherFile }: ImportTableProps) {
               onChange={({ target }) => setChanged(withMatch(matches, index, target.value))}
             >
               <option value="">{t('leaveOut')}</option>
+              {hasPersonName(kind) &&
+                [FULL_NAME, LAST_NAME_FIRST].map((name) => (
+                  <option key={name} value={name}>
+                    {text.field(name)}
+                  </option>
+                ))}
               {fieldsOf(kind).map(({ name }) => (
                 <option key={name} value={name}>
                   {text.field(name)}
@@ -349,17 +360,46 @@ function ImportTable({ kind, tables, onClose, onOtherFile }: ImportTableProps) {
   );
 }
 
-/** A field belongs to one column, so choosing it again takes it away from the other one. */
-function withMatch(matches: Matches, index: number, field: string): Matches {
-  const others = Object.entries(matches).filter(
-    ([key, name]) => Number(key) !== index && name !== field,
-  );
-  return Object.fromEntries(field === '' ? others : [...others, [index, field]]);
-}
-
 function goodRows(checked: Checked | undefined): readonly ImportRow[] {
   const bad = new Set(checked?.result.problems.map(({ row }) => row));
   return checked?.rows.filter((_, row) => !bad.has(row)) ?? [];
+}
+
+const MAX_NAMES = 20;
+
+/** `Mary Ann Stone` can be divided in two ways, so the person sees how it will be saved. */
+function UnclearNames({ rows }: { rows: readonly ImportRow[] }) {
+  const t = useTranslations('import');
+  const text = useRecordText();
+  const unclear = rows.flatMap(({ index, name }) =>
+    name === undefined || name.isClear ? [] : [{ index, name }],
+  );
+  if (unclear.length === 0) {
+    return null;
+  }
+  const parts = ['firstName', 'middleName', 'lastName'] as const;
+  return (
+    <section className="flex flex-col gap-3">
+      <h3 className="font-semibold">{t('names', { count: unclear.length })}</h3>
+      <p className="text-muted">{t('namesText')}</p>
+      <ul className="border-line divide-line divide-y rounded-lg border">
+        {unclear.slice(0, MAX_NAMES).map(({ index, name }) => (
+          <li key={index} className="p-3">
+            <p className="font-medium break-words">{name.text}</p>
+            <p className="break-words">
+              {parts
+                .filter((part) => name[part] !== '')
+                .map((part) => t('fieldValue', { field: text.field(part), value: name[part] }))
+                .join(' · ')}
+            </p>
+          </li>
+        ))}
+      </ul>
+      {unclear.length > MAX_NAMES && (
+        <p className="text-muted">{t('moreNames', { count: unclear.length - MAX_NAMES })}</p>
+      )}
+    </section>
+  );
 }
 
 const MAX_GROUPS = 50;

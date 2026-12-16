@@ -4,6 +4,7 @@ import { fieldsOf, fromFormValues, toFormValues, type FieldSpec } from '@/featur
 import type { Table } from '@/lib/table/read-table';
 import type { Matches, TableHead } from './columns';
 import { dayOrderOf, readDay } from './dates';
+import { hasMiddleName, isFullName, LAST_NAME_FIRST, splitName, type SplitName } from './names';
 
 const YES = new Set(['yes', 'y', 'true', '1', 'x', 'on']);
 const NO = new Set(['no', 'n', 'false', '0', 'off']);
@@ -19,6 +20,8 @@ export interface ImportRow {
   /** Index in the table of the file. */
   readonly index: number;
   readonly values: Readonly<Record<string, unknown>>;
+  /** How a whole name was divided, when the file has no separate names. */
+  readonly name?: SplitName & { readonly text: string };
 }
 
 /** Turns the text of a cell into what the API expects. */
@@ -91,16 +94,40 @@ export function rowsOf(
     const texts = filled.map(({ cells }) => cells[column] ?? '');
     return [{ name: spec.name, column, read: readerOf(kind, spec, texts, choiceText) }];
   });
-  return filled.map(({ cells, index }) => ({
-    index,
-    values: {
-      ...usual,
-      ...Object.fromEntries(
-        readers.flatMap(({ name, column, read }) => {
-          const text = cells[column] ?? '';
-          return text === '' ? [] : [[name, read(text)]];
-        }),
-      ),
-    },
-  }));
+  const nameColumn = Object.keys(matches)
+    .map(Number)
+    .find((index) => isFullName(matches[index]));
+  const nameOf = (cells: readonly string[]): ImportRow['name'] => {
+    const text = nameColumn === undefined ? '' : (cells[nameColumn] ?? '').trim();
+    if (nameColumn === undefined || text === '') {
+      return undefined;
+    }
+    const name = splitName(text, matches[nameColumn] === LAST_NAME_FIRST);
+    return hasMiddleName(kind) || name.middleName === ''
+      ? { ...name, text }
+      : { ...name, text, firstName: `${name.firstName} ${name.middleName}`, middleName: '' };
+  };
+  return filled.map(({ cells, index }) => {
+    const name = nameOf(cells);
+    return {
+      index,
+      ...(name !== undefined && { name }),
+      values: {
+        ...usual,
+        ...(name !== undefined && namesOf(name)),
+        ...Object.fromEntries(
+          readers.flatMap(({ name, column, read }) => {
+            const text = cells[column] ?? '';
+            return text === '' ? [] : [[name, read(text)]];
+          }),
+        ),
+      },
+    };
+  });
 }
+
+/** An empty part stays away, so the check names it as missing. */
+const namesOf = ({ firstName, middleName, lastName }: SplitName) =>
+  Object.fromEntries(
+    Object.entries({ firstName, middleName, lastName }).filter(([, part]) => part !== ''),
+  );

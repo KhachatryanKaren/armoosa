@@ -273,7 +273,8 @@
     "name_not_found": "Nothing in the app has this name. Add it first, or leave this column out.",
     "name_not_unique": "Several records have this name. Use the number instead, or add this one by hand.",
     "already_saved": "This is already in the app.",
-    "twice_in_table": "This is in the file more than once."
+    "twice_in_table": "This is in the file more than once.",
+    "half_name": "Write the first and the last name."
   },
   "recordSections": {
     "identity": "Identity",
@@ -675,7 +676,9 @@
     "signedOut": "Signed out by the office",
     "newLink": "New link",
     "day": "Day",
-    "events": "Events"
+    "events": "Events",
+    "fullName": "Full name",
+    "fullNameLastFirst": "Full name, last name first"
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
@@ -1970,7 +1973,10 @@
     "options": "Use one of these: {options}.",
     "rows": "{count, plural, one {Row {numbers}} other {Rows {numbers}}}{more, plural, =0 {} other { and # more}}",
     "moreProblems": "{count, plural, one {And # more problem.} other {And # more problems.}}",
-    "notADay": "This is not a date, or this day does not exist."
+    "notADay": "This is not a date, or this day does not exist.",
+    "names": "{count, plural, one {Check # name} other {Check # names}}",
+    "namesText": "These names can be divided in more than one way. If one is wrong, write it in your file as “Last name, First name” and choose the file again.",
+    "moreNames": "{count, plural, one {And # more name.} other {And # more names.}}"
   },
   "odometer": {
     "title": "Odometer history",

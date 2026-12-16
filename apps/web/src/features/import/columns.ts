@@ -2,6 +2,7 @@ import { recordDefinition, type ImportKind } from '@armoosa/contracts';
 import type { z } from 'zod';
 import { fieldsOf, RECORD_FORMS, type FieldSpec } from '@/features/records/forms';
 import type { Table } from '@/lib/table/read-table';
+import { FULL_NAME, hasPersonName, isFullName, LAST_NAME_FIRST, NAME_PARTS } from './names';
 
 /** Other usual titles, written like `plain` writes them. */
 const ALSO_CALLED: Readonly<Record<string, readonly string[]>> = {
@@ -53,6 +54,31 @@ const ALSO_CALLED: Readonly<Record<string, readonly string[]>> = {
   contact: ['contactname'],
 };
 
+/** Titles of a column with the whole name. The same words are other fields in other tables. */
+const FULL_NAME_TITLES: Readonly<Record<string, readonly string[]>> = {
+  [FULL_NAME]: [
+    'fullname',
+    'name',
+    'member',
+    'membername',
+    'patient',
+    'patientname',
+    'client',
+    'clientname',
+    'passenger',
+    'passengername',
+    'rider',
+    'ridername',
+    'driver',
+    'drivername',
+    'employeename',
+    'firstlast',
+    'firstnamelastname',
+    'firstandlastname',
+  ],
+  [LAST_NAME_FIRST]: ['lastfirst', 'lastnamefirstname', 'lastnamefirst', 'namelastfirst'],
+};
+
 const plain = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
 export interface TableColumn {
@@ -81,6 +107,13 @@ function fieldCalled(title: string, specs: readonly FieldSpec[], labelOf: LabelO
         specs.find(({ name }) => ALSO_CALLED[name]?.includes(wanted) === true));
 }
 
+/** Like `fieldCalled`, for the whole name of a person. */
+function fullNameCalled(title: string, kind: ImportKind): string | undefined {
+  return hasPersonName(kind)
+    ? Object.keys(FULL_NAME_TITLES).find((name) => FULL_NAME_TITLES[name]?.includes(plain(title)))
+    : undefined;
+}
+
 /** Some files start with a name or an empty line, so the titles are where most of them fit. */
 const ROWS_TO_SEARCH = 10;
 
@@ -88,7 +121,11 @@ export function headOf({ rows }: Table, kind: ImportKind, labelOf: LabelOf): Tab
   const specs = fieldsOf(kind);
   let best = { index: rows.findIndex((row) => row.length > 0), found: 0 };
   rows.slice(0, ROWS_TO_SEARCH).forEach((row, index) => {
-    const found = row.filter((title) => fieldCalled(title, specs, labelOf) !== undefined).length;
+    const found = row.filter(
+      (title) =>
+        fieldCalled(title, specs, labelOf) !== undefined ||
+        fullNameCalled(title, kind) !== undefined,
+    ).length;
     if (found > best.found) {
       best = { index, found };
     }
@@ -118,7 +155,27 @@ export function matchColumns({ columns }: TableHead, kind: ImportKind, labelOf: 
       left = left.filter((other) => other !== spec);
     }
   }
+  // Separate columns for the first and last name are always better than a whole name.
+  const used = Object.values(matches);
+  const fullName = columns.find(
+    ({ index, title }) => matches[index] === undefined && fullNameCalled(title, kind) !== undefined,
+  );
+  if (fullName !== undefined && !NAME_PARTS.some((name) => used.includes(name))) {
+    matches[fullName.index] = fullNameCalled(fullName.title, kind) ?? FULL_NAME;
+  }
   return matches;
+}
+
+/** A field belongs to one column, and a whole name takes the place of its parts. */
+export function withMatch(matches: Matches, index: number, field: string): Matches {
+  const isReplaced = (other: string) =>
+    other === field ||
+    (isFullName(field) && (isFullName(other) || NAME_PARTS.includes(other))) ||
+    (NAME_PARTS.includes(field) && isFullName(other));
+  const others = Object.entries(matches).filter(
+    ([key, name]) => Number(key) !== index && !isReplaced(name),
+  );
+  return Object.fromEntries(field === '' ? others : [...others, [index, field]]);
 }
 
 /** Needed for every record, and without a usual value. */
@@ -130,7 +187,8 @@ export function isNeeded(kind: ImportKind, { name, type }: FieldSpec): boolean {
 }
 
 export function missingFields(kind: ImportKind, matches: Matches): string[] {
-  const used = Object.values(matches);
+  const chosen = Object.values(matches);
+  const used = chosen.some(isFullName) ? [...chosen, ...NAME_PARTS] : chosen;
   return fieldsOf(kind)
     .filter((spec) => isNeeded(kind, spec) && !used.includes(spec.name))
     .map(({ name }) => name);

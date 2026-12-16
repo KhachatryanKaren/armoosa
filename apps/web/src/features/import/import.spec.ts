@@ -1,8 +1,9 @@
 import { IMPORT_KINDS, type ImportResult } from '@armoosa/contracts';
 import { describe, expect, it } from 'vitest';
 import messages from '../../../messages/en.json';
-import { headOf, matchColumns, missingFields } from './columns';
+import { headOf, matchColumns, missingFields, withMatch } from './columns';
 import { dayOrderOf, readDay } from './dates';
+import { splitName } from './names';
 import { groupProblems } from './problems';
 import { rowsOf } from './values';
 
@@ -84,6 +85,98 @@ describe('the columns of a file', () => {
   it('name what is missing', () => {
     expect(missingFields('members', { 0: 'lastName' })).toEqual(['firstName']);
     expect(missingFields('vehicles', {})).toEqual(['fleetNumber', 'plate']);
+  });
+});
+
+describe('a whole name', () => {
+  const split = (text: string, lastNameFirst = false) => {
+    const { firstName, middleName, lastName, isClear } = splitName(text, lastNameFirst);
+    return [firstName, middleName, lastName, isClear];
+  };
+
+  it.each([
+    ['Mary Stone', 'Mary', '', 'Stone', true],
+    ['  Mary   Stone ', 'Mary', '', 'Stone', true],
+    ['Stone, Mary', 'Mary', '', 'Stone', true],
+    ['Stone,Mary A.', 'Mary', 'A.', 'Stone', true],
+    ['de la Cruz, Juan', 'Juan', '', 'de la Cruz', true],
+    ['Stone, Mary Ann', 'Mary Ann', '', 'Stone', true],
+    ['Mary A Stone', 'Mary', 'A', 'Stone', true],
+    ['J. Stone', 'J.', '', 'Stone', true],
+    ['John Smith Jr.', 'John', '', 'Smith Jr.', true],
+    ['John Smith, Jr.', 'John', '', 'Smith Jr.', true],
+    ['Smith, John, III', 'John', '', 'Smith III', true],
+    ['Smith Jr., John', 'John', '', 'Smith Jr.', true],
+    ['Stone', '', '', 'Stone', true],
+    ['Stone,', '', '', 'Stone', true],
+    ['Mary Ann Stone', 'Mary Ann', '', 'Stone', false],
+    ['Juan de la Cruz', 'Juan', '', 'de la Cruz', false],
+    ['Stone, Mary, Ann', 'Mary Ann', '', 'Stone', false],
+    ['Անի Պետրոսյան', 'Անի', '', 'Պետրոսյան', true],
+  ])('%s', (text, ...expected) => {
+    expect(split(text)).toEqual(expected);
+  });
+
+  it.each([
+    ['Stone Mary', 'Mary', '', 'Stone', true],
+    ['Stone Mary A.', 'Mary', 'A.', 'Stone', true],
+    ['Stone Mary Ann', 'Mary Ann', '', 'Stone', false],
+    ['de la Cruz Juan', 'Juan', '', 'de la Cruz', false],
+    ['Smith John Jr', 'John', '', 'Smith Jr', true],
+  ])('%s, with the last name first', (text, ...expected) => {
+    expect(split(text, true)).toEqual(expected);
+  });
+
+  const read = (kind: 'members' | 'drivers', titles: string[], ...cells: string[][]) => {
+    const table = { name: '', rows: [titles, ...cells] };
+    const head = headOf(table, kind, label);
+    const matches = matchColumns(head, kind, label);
+    return { matches, rows: rowsOf(table, head, kind, matches, choice) };
+  };
+
+  it('fills the separate fields', () => {
+    const members = read(
+      'members',
+      ['Patient name', 'DOB'],
+      ['Stone, Mary A.', '2/3/50'],
+      ['', ''],
+    );
+    expect(members.matches).toEqual({ 0: 'fullName', 1: 'birthDate' });
+    expect(missingFields('members', members.matches)).toEqual([]);
+    expect(members.rows).toHaveLength(1);
+    expect(members.rows[0]?.values).toMatchObject({
+      firstName: 'Mary',
+      middleName: 'A.',
+      lastName: 'Stone',
+      birthDate: '1950-02-03',
+    });
+    // A driver has no field for a middle name, so nothing gets lost.
+    const drivers = read('drivers', ['Last, First', 'Phone'], ['Hill John B', '1']);
+    expect(drivers.matches).toEqual({ 0: 'fullNameLastFirst', 1: 'phone' });
+    expect(drivers.rows[0]?.values).toMatchObject({ firstName: 'John B', lastName: 'Hill' });
+    expect(drivers.rows[0]?.values).not.toHaveProperty('fullName');
+  });
+
+  it('is not used next to separate names', () => {
+    expect(read('members', ['Name', 'First name', 'Last name']).matches).toEqual({
+      1: 'firstName',
+      2: 'lastName',
+    });
+    const separate = { 0: 'firstName', 1: 'lastName', 2: 'phone' };
+    expect(withMatch(separate, 3, 'fullName')).toEqual({ 2: 'phone', 3: 'fullName' });
+    expect(withMatch({ 3: 'fullName' }, 3, 'fullNameLastFirst')).toEqual({
+      3: 'fullNameLastFirst',
+    });
+    expect(withMatch({ 3: 'fullName' }, 0, 'lastName')).toEqual({ 0: 'lastName' });
+    expect(withMatch(separate, 0, '')).toEqual({ 1: 'lastName', 2: 'phone' });
+  });
+
+  it('with one word is one problem', () => {
+    const { rows } = read('members', ['Name'], ['Madonna']);
+    const result = { saved: 0, problems: [{ row: 0, fields: { firstName: 'missing' } }] };
+    expect(groupProblems('members', { rows, result }, () => 'Madonna')).toEqual([
+      { field: 'fullName', code: 'half_name', value: 'Madonna', rows: [2] },
+    ]);
   });
 });
 
