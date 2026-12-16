@@ -5,6 +5,8 @@ import { AuditService } from '../audit/audit.service.js';
 import { notFound, unauthenticated } from '../common/app-error.js';
 import type { Device } from '../common/device.js';
 import { DatabaseService } from '../database/database.service.js';
+import { passwordChangedEmail } from '../email/email-texts.js';
+import { EmailService } from '../email/email.service.js';
 import { hashPassword } from './passwords.js';
 import type { AccessClaims } from './tokens.js';
 import { TwoStepService } from './two-step.service.js';
@@ -16,6 +18,7 @@ export class AccountService {
     private readonly database: DatabaseService,
     private readonly audit: AuditService,
     private readonly twoStep: TwoStepService,
+    private readonly email: EmailService,
   ) {}
 
   devices(claims: AccessClaims): Promise<SignedInDevice[]> {
@@ -58,13 +61,14 @@ export class AccountService {
     device: Device,
   ): Promise<void> {
     const { userId } = claims;
-    await this.twoStep.identify(userId, password, code);
+    const { email } = await this.twoStep.identify(userId, password, code);
     const passwordHash = await hashPassword(newPassword);
     await this.run(claims, async (tx) => {
       await tx.user.update({ where: { id: userId }, data: { passwordHash } });
       await this.closeOthers(tx, claims);
       await this.audit.recordForPerson(tx, userId, device, {}, { newPassword: true });
     });
+    await this.email.send(email, passwordChangedEmail());
   }
 
   private async closeOthers(tx: Transaction, { userId, sessionId }: AccessClaims): Promise<void> {

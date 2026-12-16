@@ -5,6 +5,7 @@ import {
   inviteSchema,
   recordSchema,
   teamSchema,
+  type CreatedInvitation,
   type InviteInput,
   type TeamMember,
 } from '@armoosa/contracts';
@@ -41,6 +42,7 @@ export function TeamPage() {
   const url = path('team');
   const mayView = can('team:view');
   const [opened, setOpened] = useState<TeamMember | 'invite' | null>(null);
+  const [openedAt] = useState(() => Date.now());
 
   const team = useQuery({
     queryKey: [url],
@@ -49,6 +51,12 @@ export function TeamPage() {
   });
   const revoke = useMutation({
     mutationFn: (id: string) => api.send('DELETE', `${url}/invitations/${id}`),
+    onSuccess: () => client.invalidateQueries({ queryKey: [url] }),
+  });
+
+  const renew = useMutation({
+    mutationFn: (id: string) =>
+      api.submit('POST', `${url}/invitations/${id}/renew`, undefined, createdInvitationSchema),
     onSuccess: () => client.invalidateQueries({ queryKey: [url] }),
   });
 
@@ -126,6 +134,7 @@ export function TeamPage() {
       {invitations.length > 0 && (
         <Panel>
           <h2 className="border-line border-b px-4 py-3 font-semibold">{t('waiting')}</h2>
+          {renew.isError && <Notice tone="danger">{errorText(renew.error)}</Notice>}
           {revoke.isError && <Notice tone="danger">{errorText(revoke.error)}</Notice>}
           <ul className="divide-line divide-y">
             {invitations.map((invitation) => (
@@ -134,9 +143,22 @@ export function TeamPage() {
                 <span className="text-muted break-all">{invitation.email}</span>
                 <Badge>{roles(invitation.role)}</Badge>
                 <span className="text-muted ml-auto">
-                  {t('validUntil', { time: format.moment(invitation.expiresAt) })}
+                  {Date.parse(invitation.expiresAt) > openedAt ? (
+                    t('validUntil', { time: format.moment(invitation.expiresAt) })
+                  ) : (
+                    <Badge tone="warning">{t('expired')}</Badge>
+                  )}
                 </span>
-                {canManage(self, invitation) && (
+                {can('team:edit') && canManage(self, invitation) && (
+                  <Button
+                    className="min-h-8"
+                    busy={renew.isPending && renew.variables === invitation.id}
+                    onClick={() => renew.mutate(invitation.id)}
+                  >
+                    {t('renewInvitation')}
+                  </Button>
+                )}
+                {can('team:edit') && canManage(self, invitation) && (
                   <Button
                     className="min-h-8"
                     busy={revoke.isPending && revoke.variables === invitation.id}
@@ -149,6 +171,15 @@ export function TeamPage() {
             ))}
           </ul>
         </Panel>
+      )}
+      {renew.isSuccess && (
+        <Sheet
+          title={`${renew.data.invitation.firstName} ${renew.data.invitation.lastName}`}
+          closeLabel={t('close')}
+          onClose={() => renew.reset()}
+        >
+          <InvitationLink created={renew.data} onClose={() => renew.reset()} />
+        </Sheet>
       )}
       {opened !== null && (
         <AccessSheet
@@ -197,23 +228,17 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
   const { errors } = form.formState;
 
   const save = useMutation({
-    mutationFn: async (input: InviteInput): Promise<string | null> => {
+    mutationFn: async (input: InviteInput): Promise<CreatedInvitation | null> => {
       if (member !== null) {
         const { role: newRole, permissions, driverId } = input;
         await api.send('PUT', `${url}/${member.id}`, { role: newRole, permissions, driverId });
         return null;
       }
-      const { token } = await api.submit(
-        'POST',
-        `${url}/invitations`,
-        input,
-        createdInvitationSchema,
-      );
-      return `${window.location.origin}/invite#${token}`;
+      return api.submit('POST', `${url}/invitations`, input, createdInvitationSchema);
     },
-    onSuccess: async (link) => {
+    onSuccess: async (created) => {
       await refresh();
-      if (link === null) {
+      if (created === null) {
         onClose();
       }
     },
@@ -244,10 +269,10 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
   });
 
   const title = member === null ? t('invite') : `${member.firstName} ${member.lastName}`;
-  if (typeof save.data === 'string') {
+  if (save.data) {
     return (
       <Sheet title={title} closeLabel={t('close')} onClose={onClose}>
-        <InvitationLink link={save.data} onClose={onClose} />
+        <InvitationLink created={save.data} onClose={onClose} />
       </Sheet>
     );
   }
@@ -382,12 +407,21 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
   );
 }
 
-function InvitationLink({ link, onClose }: { link: string; onClose: () => void }) {
+interface InvitationLinkProps {
+  readonly created: CreatedInvitation;
+  readonly onClose: () => void;
+}
+
+function InvitationLink({ created, onClose }: InvitationLinkProps) {
   const t = useTranslations('team');
+  const { delivery, invitation, token } = created;
+  const link = `${window.location.origin}/invite#${token}`;
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex flex-col gap-4 p-5">
-      <Notice tone="good">{t('linkReady')}</Notice>
+      <Notice tone={delivery === 'failed' ? 'warning' : 'good'}>
+        {t(`delivery.${delivery}`, { email: invitation.email })}
+      </Notice>
       <Field id="link" label={t('link')} hint={t('linkHint')}>
         <Input
           readOnly

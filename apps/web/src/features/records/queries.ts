@@ -3,6 +3,7 @@ import {
   recordOptionsSchema,
   recordPageSchema,
   recordSchema,
+  type OpenedRecord,
   type RecordKind,
 } from '@armoosa/contracts';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -77,15 +78,20 @@ function useRefresh() {
   return () => client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[1] !== 'one' });
 }
 
-export function useSaveRecord(kind: RecordKind, id: string | null) {
+export function useSaveRecord(kind: RecordKind, opened: OpenedRecord | null) {
   const { path } = useCompany();
   const refresh = useRefresh();
   const url = path(`records/${kind}`);
   return useMutation({
     mutationFn: (input: Record<string, unknown>) =>
-      id === null
+      opened === null
         ? api.submit('POST', url, input, recordSchema)
-        : api.submit('PUT', `${url}/${id}`, input, recordSchema),
+        : api.submit(
+            'PUT',
+            `${url}/${opened.item.id}?${new URLSearchParams({ version: opened.version }).toString()}`,
+            input,
+            recordSchema,
+          ),
     onSuccess: refresh,
   });
 }

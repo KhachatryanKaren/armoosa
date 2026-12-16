@@ -3,12 +3,14 @@ import {
   RECORD_KINDS,
   recordDefinition,
   recordQuerySchema,
+  recordVersionSchema,
   type OpenedRecord,
   type RecordItem,
   type RecordKind,
   type RecordOptions,
   type RecordPage,
   type RecordQuery,
+  type RecordVersion,
 } from '@armoosa/contracts';
 import type { Permission, PermissionAction } from '@armoosa/domain';
 import {
@@ -77,9 +79,10 @@ function createRecordController(kind: RecordKind): Type {
     update(
       @CurrentMember() member: Member,
       @Param('id', { schema: idSchema }) id: string,
+      @Query({ schema: recordVersionSchema }) { version }: RecordVersion,
       @Body({ schema }) input: Record<string, unknown>,
     ): Promise<RecordItem> {
-      return this.records.update(member, kind, id, input);
+      return this.records.update(member, kind, id, input, version);
     }
 
     @Delete(':id')

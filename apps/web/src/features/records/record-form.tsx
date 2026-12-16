@@ -11,6 +11,7 @@ import { Checkbox, Field, fieldAria, Input, Select, Textarea } from '@/component
 import { Question } from '@/components/question';
 import { Weekdays } from '@/components/weekdays';
 import { useCompany } from '@/features/auth/session';
+import { ApiError } from '@/lib/api-client';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { useZodForm } from '@/lib/use-zod-form';
 import {
@@ -30,6 +31,8 @@ interface RecordFormProps {
   /** `null` for a new record. */
   readonly opened: OpenedRecord | null;
   readonly onClose: () => void;
+  /** Another person has changed the record. Shows it as it is now. */
+  readonly onReload: () => void;
   /** Without it the form closes after saving. */
   readonly onSaved?: (() => void) | undefined;
   /** The form tells when it has unsaved changes and the person tries to leave. */
@@ -48,6 +51,7 @@ export function RecordForm({
   kind,
   opened,
   onClose,
+  onReload,
   onSaved = onClose,
   asksToDiscard,
   onKeepEditing,
@@ -87,7 +91,7 @@ export function RecordForm({
       }
     }
   };
-  const save = useSaveRecord(kind, id);
+  const save = useSaveRecord(kind, opened);
   const remove = useDeleteRecord(kind, id);
   const errors = form.formState.errors as Partial<Record<string, { message?: string }>>;
   const hasFieldErrors = Object.keys(errors).length > 0;
@@ -151,7 +155,16 @@ export function RecordForm({
     >
       <fieldset disabled={!mayEdit} className="flex flex-1 flex-col gap-7 overflow-y-auto p-5">
         {hasFieldErrors && <Notice tone="danger">{t('checkFields')}</Notice>}
-        {save.isError && !hasFieldErrors && <Notice tone="danger">{errorText(save.error)}</Notice>}
+        {save.isError && !hasFieldErrors && (
+          <Notice tone="danger">
+            <p>{errorText(save.error)}</p>
+            {save.error instanceof ApiError && save.error.code === 'edited_meanwhile' && (
+              <Button className="mt-2" onClick={onReload}>
+                {t('reload')}
+              </Button>
+            )}
+          </Notice>
+        )}
         {remove.isError && <Notice tone="danger">{errorText(remove.error)}</Notice>}
         {RECORD_FORMS[kind].sections.map(({ title, fields }) => (
           <section key={title}>

@@ -2,6 +2,7 @@ import { ROLES } from '@armoosa/domain';
 import { z } from 'zod';
 import { emailSchema, idSchema, textSchema } from './common.js';
 import { permissionSchema } from './permissions.js';
+import { emailDeliverySchema } from './password-reset.js';
 import { optionalReference } from './records/fields.js';
 
 /** Owners are added only by the platform, never from the team page. */
@@ -54,5 +55,7 @@ export type Team = z.infer<typeof teamSchema>;
 export const createdInvitationSchema = z.object({
   invitation: invitationSchema,
   token: z.string(),
+  /** Whether the person gets the link by email too. */
+  delivery: emailDeliverySchema,
 });
 export type CreatedInvitation = z.infer<typeof createdInvitationSchema>;

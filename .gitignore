@@ -15,6 +15,9 @@ packages/database/src/generated/
 *.tsbuildinfo
 next-env.d.ts
 
+# Emails of the test mode. They contain login links
+.emails/
+
 # Logs and system files
 *.log
 .DS_Store

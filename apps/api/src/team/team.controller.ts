@@ -40,6 +40,17 @@ export class TeamController {
     return this.team.invite(member, input);
   }
 
+  /** A new link, because the old one is too old or was lost. */
+  @Post('invitations/:id/renew')
+  @Requires('team:edit')
+  @HttpCode(HttpStatus.OK)
+  renewInvitation(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+  ): Promise<CreatedInvitation> {
+    return this.team.renewInvitation(member, id);
+  }
+
   @Delete('invitations/:id')
   @Requires('team:edit')
   @HttpCode(HttpStatus.NO_CONTENT)

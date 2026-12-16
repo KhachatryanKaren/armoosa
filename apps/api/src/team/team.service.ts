@@ -13,8 +13,17 @@ import { AuditService } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
 import { createSecretToken, hashToken } from '../auth/tokens.js';
 import { conflict, forbidden, invalid, notFound } from '../common/app-error.js';
+import { env } from '../config/env.js';
+import { invitationEmail } from '../email/email-texts.js';
+import { EmailService } from '../email/email.service.js';
 
 const INVITATION_MS = 24 * 60 * 60 * 1000;
+/** An invitation that nobody answered can still be renewed for this long. */
+const LISTED_MS = 30 * INVITATION_MS;
+
+const invitationEnd = () => new Date(Date.now() + INVITATION_MS);
+
+type InvitationRow = Prisma.InvitationGetPayload<{ include: { driver: true; company: true } }>;
 
 const driverName = (driver: { firstName: string; lastName: string } | null) =>
   driver && `${driver.firstName} ${driver.lastName}`;
@@ -53,7 +62,10 @@ function grantedAccess(
 
 @Injectable()
 export class TeamService {
-  constructor(private readonly audit: AuditService) {}
+  constructor(
+    private readonly audit: AuditService,
+    private readonly email: EmailService,
+  ) {}
 
   list({ companyId, run }: Member): Promise<Team> {
     return run(async (tx) => {
@@ -63,7 +75,12 @@ export class TeamService {
         orderBy: { id: 'asc' },
       });
       const invitations = await tx.invitation.findMany({
-        where: { companyId, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
+        where: {
+          companyId,
+          acceptedAt: null,
+          revokedAt: null,
+          expiresAt: { gt: new Date(Date.now() - LISTED_MS) },
+        },
         include: { driver: true },
         orderBy: { id: 'desc' },
       });
@@ -90,7 +107,7 @@ export class TeamService {
     const access = grantedAccess(member, input);
     const token = createSecretToken();
 
-    return member.run(async (tx) => {
+    const invitation = await member.run(async (tx) => {
       const joined = await tx.membership.count({ where: { companyId, user: { email } } });
       if (joined > 0) {
         throw conflict('already_member', 'This person is already in the company', {
@@ -112,9 +129,9 @@ export class TeamService {
           ...access,
           tokenHash: hashToken(token),
           invitedById: member.userId,
-          expiresAt: new Date(Date.now() + INVITATION_MS),
+          expiresAt: invitationEnd(),
         },
-        include: { driver: true },
+        include: { driver: true, company: true },
       });
       await this.audit.record(tx, member, {
         action: 'CREATE',
@@ -122,22 +139,36 @@ export class TeamService {
         entityId: invitation.id,
         after: { email, firstName, lastName, ...access },
       });
-      return { invitation: toInvitation(invitation), token };
+      return invitation;
     });
+    return this.deliver(invitation, token);
+  }
+
+  /** Replaces the link. The old one stops working. */
+  async renewInvitation(member: Member, id: string): Promise<CreatedInvitation> {
+    const token = createSecretToken();
+    const invitation = await member.run(async (tx) => {
+      const { email } = await this.findOpenInvitation(tx, member, id);
+      const renewed = await tx.invitation.update({
+        where: { id },
+        data: { tokenHash: hashToken(token), expiresAt: invitationEnd() },
+        include: { driver: true, company: true },
+      });
+      await this.audit.record(tx, member, {
+        action: 'UPDATE',
+        entityType: 'invitation',
+        entityId: id,
+        before: { email },
+        after: { email, newLink: true },
+      });
+      return renewed;
+    });
+    return this.deliver(invitation, token);
   }
 
   revokeInvitation(member: Member, id: string): Promise<void> {
-    const { companyId } = member;
     return member.run(async (tx) => {
-      const invitation = await tx.invitation.findFirst({
-        where: { id, companyId, acceptedAt: null, revokedAt: null },
-      });
-      if (invitation === null) {
-        throw notFound();
-      }
-      if (!canManage(member, person(invitation))) {
-        throw forbidden();
-      }
+      const invitation = await this.findOpenInvitation(tx, member, id);
       await tx.invitation.update({ where: { id }, data: { revokedAt: new Date() } });
       await this.audit.record(tx, member, {
         action: 'DELETE',
@@ -195,6 +226,30 @@ export class TeamService {
         before: { email, ...before },
       });
     });
+  }
+
+  /** After saving, so a problem with the email never undoes the invitation. */
+  private async deliver(invitation: InvitationRow, token: string): Promise<CreatedInvitation> {
+    const { email, firstName, company } = invitation;
+    const url = `${env.WEB_URL}/invite#${token}`;
+    const delivery = await this.email.send(
+      email,
+      invitationEmail({ firstName, companyName: company.name }, url),
+    );
+    return { invitation: toInvitation(invitation), token, delivery };
+  }
+
+  private async findOpenInvitation(tx: Transaction, member: Member, id: string) {
+    const invitation = await tx.invitation.findFirst({
+      where: { id, companyId: member.companyId, acceptedAt: null, revokedAt: null },
+    });
+    if (invitation === null) {
+      throw notFound();
+    }
+    if (!canManage(member, person(invitation))) {
+      throw forbidden();
+    }
+    return invitation;
   }
 
   /** One login for each driver, and only a driver of this company. */

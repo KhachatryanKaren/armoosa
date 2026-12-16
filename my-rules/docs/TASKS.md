@@ -10,7 +10,7 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 
 | Phase | State |
 |---|---|
-| 1. Foundation | Works. Email and password reset are missing |
+| 1. Foundation | Works. Emails are written but not sent yet |
 | 2. Master data | Works. File uploads and nested member data are missing |
 | 3. Operations | Trips with stops, runs, dispatch board, units and repeating plans work. The route map is missing |
 | 4. Driver app | Login, shift, trip steps, signature, work without internet and GPS recording are built. Not tried on a real phone yet |
@@ -32,13 +32,14 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 - [x] One login for several companies
 - [x] Two-step login for everybody, with recovery codes. A company can require it from its office
 - [ ] Help for a person who lost both the phone and the recovery codes. Until then only the database can open that login again
-- [ ] Password reset, email verification (needs an email service)
+- [~] Password reset by email, with the code of two-step login. Test mode only: the emails become files in `.emails`, until an email service is connected
+- [ ] Email verification after registration (needs an email service)
 - [x] List of signed-in devices, signing out one or all others
 - [x] Changing the own password, which signs other devices out
 - [x] Signing out a team member from the office, for example when a driver lost the phone
 - [x] Roles and rights per area, ready-made sets, nobody can give more than they have
 - [x] Invitations: valid 24 hours, work once, can be cancelled
-- [ ] Sending invitations by email. Today the link is copied by hand
+- [~] Invitations by email, and a new link for an old invitation. Test mode only, so the link is still copied by hand
 - [x] Change history with before and after values, cannot be edited or deleted
 - [ ] Daily seal and integrity check of the history, password again before opening it
 - [x] Company settings: timezone, currency, units, states, dispatch rules
@@ -61,7 +62,7 @@ Every list has search, pages, create, edit, delete, rights, history and checks o
 - [x] Levels of service, no-show reasons, with starting values for new companies
 - [x] Maintenance, fuel, incidents, expenses
 - [x] Warning 30 days before a document ends
-- [ ] Warning when two people edit the same record at once (today the last save wins)
+- [x] When two people edit the same record, the second save is refused and the newest version is offered
 - [ ] File uploads for documents and photos (needs Cloudflare R2 keys)
 - [ ] Address search and map position (needs a maps provider)
 - [ ] Claim rules per payer (with phase 6)
@@ -118,7 +119,8 @@ The items marked done were tested with an in-memory database. They start working
 - [ ] Miles from a map (needs a maps provider)
 - [x] Trips of an authorization are counted when assigning, and the list shows how many are left
 - [x] Invoices: a draft for a payer and a period, a number when it is issued, payments, void. The browser prints it or saves it as a PDF. The trips of an issued invoice cannot be changed
-- [ ] Sending an invoice by email (needs an email provider), and export as a spreadsheet
+- [x] The trips of an invoice as an Excel file
+- [ ] Sending an invoice by email (needs an email provider)
 
 ## 6. Claims
 

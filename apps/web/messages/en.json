@@ -11,7 +11,8 @@
     "password": "Password",
     "submit": "Sign in",
     "newCompany": "New here?",
-    "toRegister": "Register your company"
+    "toRegister": "Register your company",
+    "forgotPassword": "Forgot your password?"
   },
   "register": {
     "title": "Register your company",
@@ -149,7 +150,8 @@
     "keepEditing": "Keep editing",
     "checkFields": "Some fields need your attention.",
     "noAccessTitle": "You do not have access to this page",
-    "noAccessText": "Ask an administrator of your company if you need it."
+    "noAccessText": "Ask an administrator of your company if you need it.",
+    "reload": "Show the newest version"
   },
   "errors": {
     "internal": "Something went wrong. Try again in a moment.",
@@ -216,7 +218,9 @@
     "two_step_needed": "This company asks for two-step login. Turn it on first.",
     "two_step_on": "Two-step login is already on. Reload the page.",
     "two_step_off": "Two-step login is already off. Reload the page.",
-    "two_step_not_started": "The setup was changed in another window. Start again."
+    "two_step_not_started": "The setup was changed in another window. Start again.",
+    "invalid_reset": "This link was already used or is older than 30 minutes. Ask for a new one.",
+    "edited_meanwhile": "Another person has changed this record while you had it open, so your changes were not saved. Open the newest version and enter your changes again."
   },
   "fieldErrors": {
     "invalid": "Check this value.",
@@ -661,7 +665,8 @@
     "newRecoveryCodes": "New recovery codes",
     "twoStepRequired": "Two-step login for the office",
     "newPassword": "New password",
-    "signedOut": "Signed out by the office"
+    "signedOut": "Signed out by the office",
+    "newLink": "New link"
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
@@ -950,9 +955,8 @@
     "close": "Close",
     "remove": "Remove from company",
     "removeQuestion": "Remove this person from the company?",
-    "linkReady": "The invitation is ready. Send this link to the person yourself.",
     "link": "Invitation link",
-    "linkHint": "It works once, for 24 hours. You will not see it again.",
+    "linkHint": "It works once, for 24 hours. You will not see it again, but you can create a new one.",
     "copy": "Copy link",
     "copied": "Copied",
     "noDriver": "No driver record: sees no runs",
@@ -967,7 +971,15 @@
     "lostDevice": "Lost phone or computer",
     "lostDeviceText": "Signs this person out on every device. They stay in the team and can sign in again with their password.",
     "signOut": "Sign out everywhere",
-    "signedOut": "This person is signed out everywhere. If somebody may know the password, ask them to change it."
+    "signedOut": "This person is signed out everywhere. If somebody may know the password, ask them to change it.",
+    "renewInvitation": "New link",
+    "expired": "Link is too old",
+    "delivery": {
+      "sent": "The invitation was sent to {email}. You can also send the link yourself.",
+      "test": "Test mode: no real email was sent. Send this link to {email} yourself.",
+      "off": "The invitation is ready. Send this link to {email} yourself.",
+      "failed": "The invitation is ready, but the email could not be sent. Send this link to {email} yourself."
+    }
   },
   "trips": {
     "title": "Trips",
@@ -1539,7 +1551,15 @@
     },
     "cancelPayment": "Cancel payment",
     "cancelQuestion": "Why is this payment wrong?",
-    "cancelledBecause": "Cancelled: {reason}"
+    "cancelledBecause": "Cancelled: {reason}",
+    "excel": {
+      "save": "Excel file",
+      "member": "Member",
+      "memberNumber": "Member number",
+      "service": "Level of service",
+      "authorization": "Authorization",
+      "codes": "Codes"
+    }
   },
   "reports": {
     "title": "Reports",
@@ -1845,5 +1865,31 @@
     "signOut": "Sign out",
     "signOutNamed": "Sign out {name}",
     "signOutOthers": "Sign out all other devices"
+  },
+  "forgotPassword": {
+    "title": "Forgot your password?",
+    "text": "Enter the email of your account. We send you a link to choose a new password.",
+    "email": "Email",
+    "submit": "Send link",
+    "toLogin": "Back to sign in",
+    "delivery": {
+      "sent": "If this email has an account, the link is on its way. It works for 30 minutes. Also look into the spam folder.",
+      "test": "Test mode: no real email was sent. If this email has an account, the email is now a file in the folder .emails of the project. Open it in the browser.",
+      "off": "This server cannot send emails yet. Ask the administrator of your company for help.",
+      "failed": "The email could not be sent. Try again later."
+    }
+  },
+  "resetPassword": {
+    "title": "Choose a new password",
+    "text": "After that you are signed out on every device.",
+    "newPassword": "New password",
+    "hint": "At least 12 characters. A short sentence works well.",
+    "submit": "Save new password",
+    "doneTitle": "Your new password is saved",
+    "doneText": "You are signed out on every device. Sign in with the new password.",
+    "toLogin": "Go to sign in",
+    "invalidTitle": "This link does not work",
+    "invalidText": "It was already used or is older than 30 minutes.",
+    "again": "Ask for a new link"
   }
 }

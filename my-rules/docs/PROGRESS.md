@@ -32,6 +32,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - Two-step login with an authenticator app, on the website and in the driver app. A company can require it from its office in the settings
 - A driver login cannot be created without a driver record any more
 - Own login page: two-step login, password, signed-in devices
+- Password reset and invitations by email, in test mode: no email service is connected, so in development the emails are files in `.emails`
 - Next: tasks that wait for a service (email, maps, files)
 
 ## Waiting for

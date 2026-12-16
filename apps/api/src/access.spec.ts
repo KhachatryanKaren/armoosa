@@ -402,6 +402,32 @@ describe('login, team, settings and audit', () => {
       await worker.get(path('team')).expect(404);
     });
 
+    it('sends the invitation by email, and replaces a lost link', async () => {
+      const email = `late@${companyId}.com`;
+      const first = await invite(owner, email, { role: 'EMPLOYEE', permissions: [] });
+      const sent = () => api.emails.filter(({ to }) => to === email);
+      expect(sent()[0]).toMatchObject({ subject: `Join company-${companyNumber}` });
+      expect(sent()[0]?.button?.url).toContain(`/invite#${first}`);
+
+      // Nobody answered for two days.
+      await api.client.invitation.updateMany({
+        where: { email },
+        data: { expiresAt: new Date(Date.now() - 24 * 60 * 60_000) },
+      });
+      const team = teamSchema.parse((await owner.get(path('team')).expect(200)).body);
+      const id = team.invitations.find((invitation) => invitation.email === email)?.id;
+      const response = await owner.post(path(`team/invitations/${id}/renew`)).expect(200);
+      const { token } = createdInvitationSchema.parse(response.body);
+      expect(sent()[1]?.button?.url).toContain(`/invite#${token}`);
+
+      const preview = (value: string) =>
+        api.browser().post('/api/v1/auth/invitations/preview').send({ token: value });
+      await preview(first).expect(404);
+      await preview(token).expect(200);
+      await api.join(token);
+      await owner.post(path(`team/invitations/${id}/renew`)).expect(404);
+    });
+
     it('signs a person out on every device, and only with the right to do it', async () => {
       const email = `lost@${companyId}.com`;
       const worker = await api.join(

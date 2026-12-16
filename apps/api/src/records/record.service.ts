@@ -8,6 +8,7 @@ import {
   type RecordQuery,
 } from '@armoosa/contracts';
 import {
+  isMissingRow,
   isReferenceViolation,
   isUniqueViolation,
   type Prisma,
@@ -126,6 +127,7 @@ export class RecordService {
       return {
         item: toItem(companyId, kind, row, { withSecrets: true }),
         names: await this.names(tx, companyId, kind, [row]),
+        version: row.updatedAt.toISOString(),
       };
     });
   }
@@ -154,6 +156,7 @@ export class RecordService {
     kind: RecordKind,
     id: string,
     input: Record<string, unknown>,
+    version?: string,
   ): Promise<RecordItem> {
     const { companyId } = member;
     return this.saving(kind, () =>
@@ -162,7 +165,7 @@ export class RecordService {
           withSecrets: true,
         });
         const row = await tableOf(tx, kind).update({
-          where: { id, companyId },
+          where: { id, companyId, ...(version !== undefined && { updatedAt: new Date(version) }) },
           data: toRow(companyId, kind, input),
         });
         const after = toItem(companyId, kind, row, { withSecrets: true });
@@ -244,6 +247,9 @@ export class RecordService {
     try {
       return await save();
     } catch (error) {
+      if (isMissingRow(error)) {
+        throw conflict('edited_meanwhile', 'Another person has changed this record');
+      }
       if (isUniqueViolation(error)) {
         const unique = STORAGE[kind].unique ?? [];
         const text = describeViolation(error);

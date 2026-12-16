@@ -2,7 +2,7 @@
 
 import { newPaymentSchema, type OpenedInvoice } from '@armoosa/contracts';
 import { PAYMENT_METHODS } from '@armoosa/domain';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { ArrowLeft, Download, Printer } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -20,6 +20,7 @@ import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { useZodForm } from '@/lib/use-zod-form';
 import { InvoicePaper } from './invoice-paper';
 import { useInvoiceStep, useOpenedInvoice } from './queries';
+import { useInvoiceExport } from './use-invoice-export';
 
 export function InvoicePage({ id }: { id: string }) {
   const t = useTranslations('invoices');
@@ -70,6 +71,7 @@ function SavedInvoice({ opened }: { opened: OpenedInvoice }) {
   const { can, company } = useCompany();
   const { invoice, document } = opened;
   const step = useInvoiceStep(invoice.id);
+  const exported = useInvoiceExport(opened);
   const [asked, setAsked] = useState<Asked>(null);
 
   const mayEdit = can('invoices:edit');
@@ -93,6 +95,14 @@ function SavedInvoice({ opened }: { opened: OpenedInvoice }) {
           {mayEdit && isUnpaid && Number(invoice.paid) === 0 && (
             <Button onClick={() => ask('void')}>{t('void')}</Button>
           )}
+          <Button
+            busy={exported.isPending}
+            disabled={document.items.length === 0}
+            onClick={() => exported.mutate()}
+          >
+            <Download aria-hidden className="size-4" />
+            {t('excel.save')}
+          </Button>
           <Button onClick={() => window.print()}>
             <Printer aria-hidden className="size-4" />
             {t('print')}
@@ -165,6 +175,7 @@ function SavedInvoice({ opened }: { opened: OpenedInvoice }) {
         {step.isError && asked !== 'payment' && (
           <Notice tone="danger">{errorText(step.error)}</Notice>
         )}
+        {exported.isError && <Notice tone="danger">{errorText(exported.error)}</Notice>}
         {needsCheck > 0 && <Notice tone="warning">{t('needsCheck', { count: needsCheck })}</Notice>}
         {isDraft && document.company.address === null && can('settings:edit') && (
           <Notice tone="warning">

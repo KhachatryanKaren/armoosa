@@ -370,6 +370,30 @@ describe('records', () => {
     expect(event.before).toMatchObject({ category: 'TOLLS', amount: '12.5' });
   });
 
+  it('does not overwrite what another person has just saved', async () => {
+    const created = await owner
+      .post(path('garages'))
+      .send({ name: 'North garage', type: 'GARAGE', spaces: 4 })
+      .expect(201);
+    const { id: garageId } = recordSchema.parse(created.body);
+    const open = async () =>
+      openedRecordSchema.parse((await owner.get(path('garages', `/${garageId}`)).expect(200)).body);
+    const save = (version: string, spaces: number) =>
+      owner
+        .put(path('garages', `/${garageId}`))
+        .query({ version })
+        .send({ name: 'North garage', type: 'GARAGE', spaces });
+
+    const { version } = await open();
+    await save(version, 5).expect(200);
+    const refused = await save(version, 6).expect(409);
+    expect(refused.body).toMatchObject({ error: { code: 'edited_meanwhile' } });
+
+    const newest = await open();
+    expect(newest.item.spaces).toBe(5);
+    await save(newest.version, 6).expect(200);
+  });
+
   it('checks view, edit and delete separately', async () => {
     const viewer = await employee(['vehicles:view']);
     await viewer.get(path('vehicles')).expect(200);

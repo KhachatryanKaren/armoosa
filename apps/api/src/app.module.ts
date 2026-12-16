@@ -11,6 +11,8 @@ import { AppAuthController, AuthController } from './auth/auth.controller.js';
 import { AccountController } from './auth/account.controller.js';
 import { AccountService } from './auth/account.service.js';
 import { AuthService } from './auth/auth.service.js';
+import { PasswordResetController } from './auth/password-reset.controller.js';
+import { PasswordResetService } from './auth/password-reset.service.js';
 import { TwoStepController } from './auth/two-step.controller.js';
 import { TwoStepService } from './auth/two-step.service.js';
 import { ChargeController } from './charges/charge.controller.js';
@@ -21,6 +23,7 @@ import { DispatcherController } from './dispatchers/dispatcher.controller.js';
 import { DispatcherService } from './dispatchers/dispatcher.service.js';
 import { DriverController } from './driver/driver.controller.js';
 import { DriverService } from './driver/driver.service.js';
+import { EmailModule } from './email/email.module.js';
 import { HealthController } from './health/health.controller.js';
 import { InspectionController } from './inspections/inspection.controller.js';
 import { InvoiceController } from './invoices/invoice.controller.js';
@@ -48,6 +51,7 @@ import { TripService } from './trips/trip.service.js';
     // Counted per address, in memory. Several API servers will need a shared store.
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 600 }]),
     DatabaseModule,
+    EmailModule,
   ],
   controllers: [
     HealthController,
@@ -55,6 +59,7 @@ import { TripService } from './trips/trip.service.js';
     AppAuthController,
     TwoStepController,
     AccountController,
+    PasswordResetController,
     TeamController,
     SettingsController,
     AuditController,
@@ -77,6 +82,7 @@ import { TripService } from './trips/trip.service.js';
     AuthService,
     TwoStepService,
     AccountService,
+    PasswordResetService,
     TeamService,
     AuditService,
     RecordService,

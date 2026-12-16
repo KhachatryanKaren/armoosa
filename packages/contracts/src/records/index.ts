@@ -159,5 +159,11 @@ export type RecordOptions = z.infer<typeof recordOptionsSchema>;
 export const openedRecordSchema = z.object({
   item: recordSchema,
   names: z.record(z.string(), z.string()),
+  /** When it was last changed. Sent back with the changes. */
+  version: z.iso.datetime(),
 });
 export type OpenedRecord = z.infer<typeof openedRecordSchema>;
+
+/** With the version that was opened, a change by another person in between is never overwritten. */
+export const recordVersionSchema = z.object({ version: z.iso.datetime().optional() });
+export type RecordVersion = z.infer<typeof recordVersionSchema>;

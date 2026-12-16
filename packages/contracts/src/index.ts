@@ -21,3 +21,4 @@ export * from './signatures.js';
 export * from './inspections.js';
 export * from './two-step.js';
 export * from './account.js';
+export * from './password-reset.js';

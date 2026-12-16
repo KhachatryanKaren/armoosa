@@ -9,6 +9,7 @@ import { createSecretToken, hashToken } from './auth/tokens.js';
 import { env } from './config/env.js';
 import { configureApp } from './configure-app.js';
 import { DatabaseService } from './database/database.service.js';
+import { EmailService, type EmailContent } from './email/email.service.js';
 
 export const PASSWORD = 'a long test password';
 
@@ -18,6 +19,8 @@ export type Browser = ReturnType<typeof request.agent>;
 export interface TestApi {
   /** Connected as the table owner, for preparing data. */
   readonly client: PrismaClient;
+  /** Everything that would have been sent, oldest first. */
+  readonly emails: readonly (EmailContent & { readonly to: string })[];
   browser(): Browser;
   createCompany(slug: string): Promise<{ companyId: string; ownerEmail: string; token: string }>;
   /** Accepts an invitation as a new person and returns their browser. */
@@ -34,9 +37,20 @@ export async function startTestApi(): Promise<TestApi> {
     isReachable: () => Promise.resolve(true),
   };
 
+  const emails: (EmailContent & { to: string })[] = [];
+  const emailService: Pick<EmailService, 'mode' | 'send'> = {
+    mode: 'test',
+    send: (to, content) => {
+      emails.push({ to, ...content });
+      return Promise.resolve('test');
+    },
+  };
+
   const testingModule = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(DatabaseService)
     .useValue(service)
+    .overrideProvider(EmailService)
+    .useValue(emailService)
     .compile();
   const app = testingModule.createNestApplication<NestExpressApplication>();
   configureApp(app);
@@ -60,6 +74,7 @@ export async function startTestApi(): Promise<TestApi> {
 
   return {
     client,
+    emails,
     browser,
     async createCompany(slug) {
       const token = createSecretToken();

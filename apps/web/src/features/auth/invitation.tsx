@@ -10,7 +10,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/button';
 import { Notice, Skeleton } from '@/components/feedback';
 import { Field, fieldAria, Input } from '@/components/field';
@@ -19,24 +19,12 @@ import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { useZodForm } from '@/lib/use-zod-form';
 import { AuthCard } from './auth-card';
 import { CodeField } from './code-field';
-
-function subscribeToHash(listener: () => void): () => void {
-  window.addEventListener('hashchange', listener);
-  return () => window.removeEventListener('hashchange', listener);
-}
-
-/** The secret is behind `#`, so browsers never send it to a server or write it to server logs. */
-const useToken = () =>
-  useSyncExternalStore(
-    subscribeToHash,
-    () => window.location.hash.slice(1),
-    () => null,
-  );
+import { useLinkToken } from './use-link-token';
 
 export function Invitation() {
   const t = useTranslations('invitation');
   const errorText = useErrorText();
-  const token = useToken();
+  const token = useLinkToken();
   const preview = useQuery({
     queryKey: ['invitation', token],
     enabled: token !== null,

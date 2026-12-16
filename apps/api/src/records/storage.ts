@@ -2,7 +2,7 @@ import type { RecordKind } from '@armoosa/contracts';
 import type { Transaction } from '@armoosa/database';
 import { AUTHORIZED_STATUSES } from '@armoosa/domain';
 
-export type Row = Record<string, unknown> & { id: string };
+export type Row = Record<string, unknown> & { id: string; updatedAt: Date };
 
 /** The few database operations that every kind of record needs. */
 interface RecordTable {

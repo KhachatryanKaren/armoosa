@@ -317,9 +317,12 @@ function RecordSheet({ kind, id, onClose }: RecordSheetProps) {
         )}
       {ready && task === null && (
         <RecordForm
+          // A newer version starts the form again with its values.
+          key={record.data?.version}
           kind={kind}
           opened={record.data ?? null}
           onClose={onClose}
+          onReload={() => void record.refetch().then(() => setDirty(false))}
           onSaved={
             offersUpdate && id !== null
               ? () => {

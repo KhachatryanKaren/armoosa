@@ -102,7 +102,7 @@ function OpenReport({ name, allowed }: OpenReportProps) {
       );
     const file = await createXlsx({
       name: t(`names.${name}`),
-      currency: format.currencySign,
+      currency: format.currencySign(),
       columns: columns.map((column) => ({
         title: t(`columns.${column.name}`),
         type: text.excelType(column.type),

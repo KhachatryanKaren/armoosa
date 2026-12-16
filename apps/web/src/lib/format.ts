@@ -67,8 +67,10 @@ export function useFormat() {
       number: (value: number) => number.format(value),
       decimal: (value: string) => decimal.format(Number(value)),
       /** For example `$`. */
-      currencySign:
-        amount.formatToParts(0).find(({ type }) => type === 'currency')?.value ?? currency,
+      currencySign: (code = currency) =>
+        new Intl.NumberFormat(locale, { style: 'currency', currency: code })
+          .formatToParts(0)
+          .find(({ type }) => type === 'currency')?.value ?? code,
     };
   }, [locale, timezone, currency]);
 }
