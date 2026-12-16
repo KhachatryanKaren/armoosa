@@ -66,7 +66,7 @@ export function Weekdays({ id, label, value, error, onChange }: WeekdaysProps) {
           <button
             key={name}
             type="button"
-            className="text-accent text-xs font-medium hover:underline"
+            className="link text-xs"
             onClick={() => onChange([...days])}
           >
             {t(name as keyof typeof GROUPS)}

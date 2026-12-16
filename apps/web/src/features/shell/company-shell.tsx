@@ -71,7 +71,7 @@ export function CompanyShell({ slug, children }: CompanyShellProps) {
   if (context === null) {
     return (
       <EmptyState title={t('noCompany.title')} text={t('noCompany.text')}>
-        <Link href="/companies" className="text-accent font-medium underline">
+        <Link href="/companies" className="link">
           {t('toCompanies')}
         </Link>
       </EmptyState>

@@ -56,7 +56,7 @@ export function ResetPassword() {
   if (isInvalid) {
     return (
       <AuthCard title={t('invalidTitle')} text={t('invalidText')}>
-        <Link href="/forgot-password" className="text-accent font-medium underline">
+        <Link href="/forgot-password" className="link">
           {t('again')}
         </Link>
       </AuthCard>
@@ -65,7 +65,7 @@ export function ResetPassword() {
   if (save.isSuccess) {
     return (
       <AuthCard title={t('doneTitle')} text={t('doneText')}>
-        <Link href="/login" className="text-accent font-medium underline">
+        <Link href="/login" className="link">
           {t('toLogin')}
         </Link>
       </AuthCard>

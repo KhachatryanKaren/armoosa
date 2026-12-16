@@ -206,7 +206,7 @@ function OpenReport({ name, allowed }: OpenReportProps) {
       {data?.withoutPrice != null && data.withoutPrice > 0 && (
         <Notice tone="warning">
           {t('withoutPrice', { count: data.withoutPrice })}{' '}
-          <Link href={`/${company.slug}/charges`} className="font-medium underline">
+          <Link href={`/${company.slug}/charges`} className="link">
             {t('toCharges')}
           </Link>
         </Notice>
@@ -291,7 +291,7 @@ function ReportTable({ report: { columns, rows, totals, keys }, onAdjust }: Repo
                   <button
                     type="button"
                     aria-label={t('adjust.open', { name: String(row[0]) })}
-                    className="text-accent font-medium hover:underline"
+                    className="link"
                     onClick={() => onAdjust(keys?.[index] ?? '', String(row[0]))}
                   >
                     {t('adjust.button')}

@@ -2,14 +2,14 @@ import { useColorScheme } from 'react-native';
 
 /** The same colors as the office website. */
 const light = {
-  canvas: '#f3f6f4',
+  canvas: '#f4f4f5',
   surface: '#ffffff',
-  line: '#d9e1dc',
-  ink: '#14201b',
-  muted: '#566860',
-  accent: '#0b6b4f',
+  line: '#dfdfe3',
+  ink: '#18181b',
+  muted: '#5f5f69',
+  accent: '#27272a',
   accentInk: '#ffffff',
-  accentSoft: '#e0f0e9',
+  accentSoft: '#e8e8eb',
   danger: '#b3261e',
   dangerSoft: '#fbe9e7',
   warning: '#855300',
@@ -18,14 +18,14 @@ const light = {
 export type Colors = typeof light;
 
 const dark: Colors = {
-  canvas: '#0d1311',
-  surface: '#151d1a',
-  line: '#2a3731',
-  ink: '#e7eeea',
-  muted: '#9aaba2',
-  accent: '#56c79c',
-  accentInk: '#06231a',
-  accentSoft: '#17352a',
+  canvas: '#111113',
+  surface: '#1b1b1e',
+  line: '#333338',
+  ink: '#ededf0',
+  muted: '#a3a3ad',
+  accent: '#e6e6ea',
+  accentInk: '#18181b',
+  accentSoft: '#2d2d32',
   danger: '#ff9b91',
   dangerSoft: '#3d1d1a',
   warning: '#f2bd62',

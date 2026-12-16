@@ -187,7 +187,7 @@ export function DispatchBoard() {
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-lg font-semibold">{t('runs')}</h2>
               {can('runs:edit') && (
-                <Link href={addRun} className="text-accent font-medium hover:underline">
+                <Link href={addRun} className="link">
                   {t('addRun')}
                 </Link>
               )}

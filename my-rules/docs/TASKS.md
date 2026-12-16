@@ -45,7 +45,7 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 - [ ] Keep the server logs with the copies of the seals in a separate place (needs hosting)
 - [x] Company settings: timezone, currency, units, states, dispatch rules
 - [ ] Settings of later phases: alerts, calls, speed, AI, offices
-- [x] Office layout, light and dark theme, phone layout
+- [x] Office layout, light and dark theme, phone layout. White and grey, with red and amber only for problems and warnings
 - [x] Profile page: own name and text size, together with two-step login, password and devices
 - [ ] Profile page: photo (needs file storage), job title, language, screen PIN, change of the email address (needs an email service)
 - [ ] API documentation page (Swagger)

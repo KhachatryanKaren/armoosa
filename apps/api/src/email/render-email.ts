@@ -18,16 +18,16 @@ export function renderEmail(to: string, content: EmailContent): string {
   const action =
     button === undefined
       ? ''
-      : `<p style="margin:24px 0"><a href="${escape(button.url)}" style="background:#0b6b4f;color:#ffffff;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:600">${escape(button.label)}</a></p>
-<p style="margin:0 0 16px;color:#5b6b66;font-size:13px;word-break:break-all">Or copy this address into your browser:<br>${escape(button.url)}</p>`;
+      : `<p style="margin:24px 0"><a href="${escape(button.url)}" style="background:#27272a;color:#ffffff;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:600">${escape(button.label)}</a></p>
+<p style="margin:0 0 16px;color:#5f5f69;font-size:13px;word-break:break-all">Or copy this address into your browser:<br>${escape(button.url)}</p>`;
   const end =
     footer === undefined
       ? ''
-      : `<p style="margin:24px 0 0;color:#5b6b66;font-size:13px">${escape(footer)}</p>`;
+      : `<p style="margin:24px 0 0;color:#5f5f69;font-size:13px">${escape(footer)}</p>`;
   return `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>${escape(subject)}</title></head>
-<body style="margin:0;background:#f3f6f5;font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#12201c">
+<body style="margin:0;background:#f4f4f5;font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#18181b">
 <!-- To: ${escape(to).replaceAll('--', '- -')} -->
 <table role="presentation" width="100%"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="100%" style="max-width:520px;background:#ffffff;border-radius:8px"><tr><td style="padding:32px">

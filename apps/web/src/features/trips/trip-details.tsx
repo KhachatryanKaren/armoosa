@@ -125,16 +125,13 @@ export function TripDetails({
         {trip.standingOrderId !== null && can('schedules:view') && (
           <Link
             href={`/${company.slug}/scheduling?open=${trip.standingOrderId}`}
-            className="text-accent self-start font-medium hover:underline"
+            className="link self-start"
           >
             {t('standingOrder')}
           </Link>
         )}
         {isCharged(trip.status) && can('invoices:view') && (
-          <Link
-            href={`/${company.slug}/charges?open=${trip.id}`}
-            className="text-accent self-start font-medium hover:underline"
-          >
+          <Link href={`/${company.slug}/charges?open=${trip.id}`} className="link self-start">
             {t('charge')}
           </Link>
         )}

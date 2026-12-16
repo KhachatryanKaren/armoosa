@@ -120,10 +120,7 @@ export function LoginForm() {
             {...register('password')}
           />
         </Field>
-        <Link
-          href="/forgot-password"
-          className="text-accent -mt-2 self-start font-medium underline"
-        >
+        <Link href="/forgot-password" className="link -mt-2 self-start">
           {t('forgotPassword')}
         </Link>
         <Button type="submit" variant="primary" busy={login.isPending || login.isSuccess}>
@@ -132,7 +129,7 @@ export function LoginForm() {
       </form>
       <p className="text-muted">
         {t('newCompany')}{' '}
-        <Link href="/register" className="text-accent font-medium underline">
+        <Link href="/register" className="link">
           {t('toRegister')}
         </Link>
       </p>

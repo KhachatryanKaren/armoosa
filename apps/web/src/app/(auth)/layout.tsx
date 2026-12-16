@@ -15,7 +15,7 @@ export default async function AuthLayout({ children }: LayoutProps<'/'>) {
           {t('promise')}
         </p>
       </aside>
-      <main className="flex items-center justify-center p-6">{children}</main>
+      <main className="bg-surface flex items-center justify-center p-6">{children}</main>
     </div>
   );
 }

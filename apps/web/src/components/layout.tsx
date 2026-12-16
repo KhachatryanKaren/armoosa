@@ -25,7 +25,12 @@ export function Page({ title, text, actions, children }: PageProps) {
 
 export function Panel({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <section className={classes('border-line bg-surface rounded-lg border', className)}>
+    <section
+      className={classes(
+        'border-line bg-surface rounded-xl border shadow-xs shadow-black/3',
+        className,
+      )}
+    >
       {children}
     </section>
   );

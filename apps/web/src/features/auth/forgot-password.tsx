@@ -59,7 +59,7 @@ export function ForgotPassword() {
           </Button>
         </form>
       )}
-      <Link href="/login" className="text-accent self-start font-medium underline">
+      <Link href="/login" className="link self-start">
         {t('toLogin')}
       </Link>
     </AuthCard>

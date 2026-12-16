@@ -84,16 +84,13 @@ export function NavigationMenu({ onNavigate }: { onNavigate?: () => void }) {
                     onClick={onNavigate}
                     aria-current={active ? 'page' : undefined}
                     className={classes(
-                      'flex min-h-9 items-center gap-3 rounded-lg px-3 font-medium transition-colors',
+                      'flex min-h-9 items-center gap-3 rounded-lg px-3 transition-colors',
                       active
-                        ? 'bg-accent text-accent-ink'
-                        : 'text-ink/80 hover:bg-accent-soft hover:text-ink',
+                        ? 'bg-accent-soft font-semibold'
+                        : 'text-muted hover:bg-canvas hover:text-ink font-medium',
                     )}
                   >
-                    <Icon
-                      aria-hidden
-                      className={classes('size-4.5 shrink-0', !active && 'text-muted')}
-                    />
+                    <Icon aria-hidden className="size-4.5 shrink-0" />
                     <span className="truncate">{t(`items.${item}`)}</span>
                     {item === 'alerts' && <AlertCount />}
                   </Link>

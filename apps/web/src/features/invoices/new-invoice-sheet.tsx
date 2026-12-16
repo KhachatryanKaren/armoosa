@@ -101,7 +101,7 @@ export function NewInvoiceSheet({ onClose }: { onClose: () => void }) {
               {preview.data.notReady > 0 && (
                 <Notice tone="warning">
                   {t('notReady', { count: preview.data.notReady })}{' '}
-                  <Link href={`/${company.slug}/charges`} className="font-medium underline">
+                  <Link href={`/${company.slug}/charges`} className="link">
                     {t('toCharges')}
                   </Link>
                 </Notice>

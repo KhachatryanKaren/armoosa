@@ -216,10 +216,7 @@ function ChargeForm({
         {invoice !== null && (
           <Notice>
             {t(invoice.isLocked ? 'invoiced' : 'inDraft')}{' '}
-            <Link
-              href={`/${company.slug}/invoices/${invoice.id}`}
-              className="font-medium underline"
-            >
+            <Link href={`/${company.slug}/invoices/${invoice.id}`} className="link">
               {invoice.number ?? t('openDraft')}
             </Link>
           </Notice>
@@ -233,7 +230,7 @@ function ChargeForm({
                   ? `/${company.slug}/trips?open=${trip.id}`
                   : `/${company.slug}/payers`
               }
-              className="font-medium underline"
+              className="link"
             >
               {t(`problemLink.${problem}`)}
             </Link>

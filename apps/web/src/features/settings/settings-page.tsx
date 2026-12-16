@@ -176,7 +176,7 @@ function SettingsForm({ url, saved }: { url: string; saved: CompanySettings }) {
           {problem('twoStepRequired') !== undefined && (
             <p id="twoStepRequired-note" className="text-danger">
               {problem('twoStepRequired')}{' '}
-              <Link href={`/${company.slug}/account`} className="font-medium underline">
+              <Link href={`/${company.slug}/account`} className="link">
                 {t('toAccount')}
               </Link>
             </p>

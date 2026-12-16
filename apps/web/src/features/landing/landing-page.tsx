@@ -35,7 +35,7 @@ export function LandingPage() {
             </a>
           ))}
         </nav>
-        <Link href="/login" className="text-accent font-medium whitespace-nowrap hover:underline">
+        <Link href="/login" className="link whitespace-nowrap">
           {t('signIn')}
         </Link>
         <Link
@@ -60,7 +60,7 @@ export function LandingPage() {
           </figure>
         </section>
 
-        <Section id="ride" className="bg-accent-soft mt-20 md:mt-28">
+        <Section id="ride" className="bg-canvas mt-20 md:mt-28">
           <h2 className={HEADING}>{t('ride.title')}</h2>
           <p className="text-muted mt-2">{t('ride.text')}</p>
           <ol className="mt-10 md:mt-14">
@@ -165,7 +165,7 @@ function RoadStop() {
   return (
     <span aria-hidden className="absolute inset-y-0 left-1.5 md:left-[13.5rem]">
       <span className="bg-accent absolute top-3 -left-[1.5px] h-full w-[3px] group-last:hidden" />
-      <span className="border-accent bg-accent-soft group-last:bg-accent absolute top-1 -left-2 size-4 rounded-full border-[3px]" />
+      <span className="border-accent bg-canvas group-last:bg-accent absolute top-1 -left-2 size-4 rounded-full border-[3px]" />
     </span>
   );
 }

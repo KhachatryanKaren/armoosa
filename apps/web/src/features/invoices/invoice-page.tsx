@@ -180,7 +180,7 @@ function SavedInvoice({ opened }: { opened: OpenedInvoice }) {
         {isDraft && document.company.address === null && can('settings:edit') && (
           <Notice tone="warning">
             {t('noAddress')}{' '}
-            <Link href={`/${company.slug}/settings`} className="font-medium underline">
+            <Link href={`/${company.slug}/settings`} className="link">
               {t('toSettings')}
             </Link>
           </Notice>

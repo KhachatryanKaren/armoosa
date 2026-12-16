@@ -2,17 +2,18 @@
 
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
+/* Only white and grey. Red and amber are kept for what needs attention. */
 :root {
   color-scheme: light;
-  --canvas: #f3f6f4;
+  --canvas: #f4f4f5;
   --surface: #ffffff;
-  --line: #d9e1dc;
-  --ink: #14201b;
-  --muted: #566860;
-  --accent: #0b6b4f;
-  --accent-hover: #08563f;
+  --line: #dfdfe3;
+  --ink: #18181b;
+  --muted: #5f5f69;
+  --accent: #27272a;
+  --accent-hover: #46464d;
   --accent-ink: #ffffff;
-  --accent-soft: #e0f0e9;
+  --accent-soft: #e8e8eb;
   --danger: #b3261e;
   --danger-soft: #fbe9e7;
   --warning: #855300;
@@ -23,15 +24,15 @@
 @media screen {
   [data-theme='dark'] {
     color-scheme: dark;
-    --canvas: #0d1311;
-    --surface: #151d1a;
-    --line: #2a3731;
-    --ink: #e7eeea;
-    --muted: #9aaba2;
-    --accent: #56c79c;
-    --accent-hover: #74d7b1;
-    --accent-ink: #06231a;
-    --accent-soft: #17352a;
+    --canvas: #111113;
+    --surface: #1b1b1e;
+    --line: #333338;
+    --ink: #ededf0;
+    --muted: #a3a3ad;
+    --accent: #e6e6ea;
+    --accent-hover: #ffffff;
+    --accent-ink: #18181b;
+    --accent-soft: #2d2d32;
     --danger: #ff9b91;
     --danger-soft: #3d1d1a;
     --warning: #f2bd62;
@@ -95,7 +96,7 @@
   }
 
   dialog::backdrop {
-    background: rgb(8 14 12 / 45%);
+    background: rgb(16 16 18 / 45%);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -110,6 +111,11 @@
 
 /* On a phone every table row becomes a card, so nobody scrolls sideways. */
 @layer components {
+  /* Without its own color a link needs a line, or it looks like plain text. */
+  .link {
+    @apply text-ink decoration-muted/50 hover:decoration-ink font-medium underline underline-offset-4;
+  }
+
   .data-table {
     @apply w-full border-collapse text-left;
   }

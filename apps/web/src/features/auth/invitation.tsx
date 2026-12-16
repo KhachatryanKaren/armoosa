@@ -35,7 +35,7 @@ export function Invitation() {
   if (preview.isError) {
     return (
       <AuthCard title={t('invalidTitle')} text={errorText(preview.error)}>
-        <Link href="/login" className="text-accent font-medium underline">
+        <Link href="/login" className="link">
           {t('toLogin')}
         </Link>
       </AuthCard>

@@ -201,7 +201,7 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
   },
   vehicleGroups: {
     columns: ['name', 'color', 'notes'],
-    defaults: { color: '#0b6b4f' },
+    defaults: { color: '#5f5f69' },
     sections: [section('details', text('name'), of('color')('color'), area('notes'))],
   },
   facilities: {

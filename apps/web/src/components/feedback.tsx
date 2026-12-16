@@ -1,3 +1,4 @@
+import { CircleCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { classes } from './classes';
 
@@ -17,6 +18,13 @@ export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: R
         TONES[tone],
       )}
     >
+      {/* Good and neutral are both grey, so the dot makes the difference. */}
+      {tone === 'good' && (
+        <span
+          aria-hidden
+          className="mr-1.5 inline-block size-1.5 rounded-full bg-current align-middle"
+        />
+      )}
       {children}
     </span>
   );
@@ -27,9 +35,20 @@ export function Notice({ tone = 'neutral', children }: { tone?: Tone; children: 
   return (
     <div
       role={tone === 'danger' ? 'alert' : 'status'}
-      className={classes('rounded-md px-3.5 py-2.5', TONES[tone])}
+      className={classes(
+        'rounded-md px-3.5 py-2.5',
+        tone === 'good' && 'flex items-start gap-2.5',
+        TONES[tone],
+      )}
     >
-      {children}
+      {tone === 'good' ? (
+        <>
+          <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <div className="min-w-0">{children}</div>
+        </>
+      ) : (
+        children
+      )}
     </div>
   );
 }

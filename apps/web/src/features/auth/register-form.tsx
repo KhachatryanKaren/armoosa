@@ -82,7 +82,7 @@ export function RegisterForm() {
       </form>
       <p className="text-muted">
         {t('haveAccount')}{' '}
-        <Link href="/login" className="text-accent font-medium underline">
+        <Link href="/login" className="link">
           {t('toLogin')}
         </Link>
       </p>
