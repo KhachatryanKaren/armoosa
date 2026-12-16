@@ -1,6 +1,13 @@
 import type { Deadline, Overview, RunProblem } from '@armoosa/contracts';
-import type { Transaction } from '@armoosa/database';
-import { bySeverity, can, isCancelled, toLocal, type TripStatus } from '@armoosa/domain';
+import { together, type Transaction } from '@armoosa/database';
+import {
+  bySeverity,
+  can,
+  isCancelled,
+  toLocal,
+  type Permission,
+  type TripStatus,
+} from '@armoosa/domain';
 import { Controller, Get } from '@nestjs/common';
 import { CurrentMember, RequiresOffice, type Member } from '../auth/access.js';
 import { toProblem } from '../problems/problem.service.js';
@@ -72,13 +79,17 @@ async function vehicleDeadlines(tx: Transaction, companyId: string, until: Date)
 }
 
 async function driverDeadlines(tx: Transaction, companyId: string, until: Date) {
-  const drivers = await tx.driver.findMany({
-    where: { companyId, status: { not: 'INACTIVE' }, licenseExpiresOn: { lte: until } },
-  });
-  const credentials = await tx.driverCredential.findMany({
-    where: { companyId, expiresOn: { lte: until }, driver: { status: { not: 'INACTIVE' } } },
-    include: { driver: true },
-  });
+  const [drivers, credentials] = await together(
+    () =>
+      tx.driver.findMany({
+        where: { companyId, status: { not: 'INACTIVE' }, licenseExpiresOn: { lte: until } },
+      }),
+    () =>
+      tx.driverCredential.findMany({
+        where: { companyId, expiresOn: { lte: until }, driver: { status: { not: 'INACTIVE' } } },
+        include: { driver: true },
+      }),
+  );
   return [
     ...drivers.map((driver) => ({
       kind: 'drivers' as const,
@@ -111,26 +122,38 @@ export class OverviewController {
       const overview: Overview = { deadlines: [] };
       const deadlines: (Omit<Deadline, 'date'> & { date: Date | null })[] = [];
 
-      if (can(member, 'trips:view')) {
-        overview.today = await tripsToday(tx, companyId);
-      }
-      if (can(member, 'dispatch:view')) {
-        overview.problems = await openProblems(tx, companyId);
-      }
-      if (can(member, 'members:view')) {
-        overview.activeMembers = await tx.member.count({ where: active });
-      }
-      if (can(member, 'vehicles:view')) {
-        overview.activeVehicles = await tx.vehicle.count({ where: active });
-        deadlines.push(...(await vehicleDeadlines(tx, companyId, until)));
-      }
-      if (can(member, 'drivers:view')) {
-        overview.activeDrivers = await tx.driver.count({ where: active });
-        deadlines.push(...(await driverDeadlines(tx, companyId, until)));
-      }
-      if (can(member, 'costs:view')) {
-        overview.openIncidents = await tx.incident.count({ where: { companyId, status: 'OPEN' } });
-      }
+      const parts: readonly (readonly [Permission, () => Promise<unknown>])[] = [
+        ['trips:view', async () => (overview.today = await tripsToday(tx, companyId))],
+        ['dispatch:view', async () => (overview.problems = await openProblems(tx, companyId))],
+        [
+          'members:view',
+          async () => (overview.activeMembers = await tx.member.count({ where: active })),
+        ],
+        [
+          'vehicles:view',
+          async () => (overview.activeVehicles = await tx.vehicle.count({ where: active })),
+        ],
+        [
+          'vehicles:view',
+          async () => deadlines.push(...(await vehicleDeadlines(tx, companyId, until))),
+        ],
+        [
+          'drivers:view',
+          async () => (overview.activeDrivers = await tx.driver.count({ where: active })),
+        ],
+        [
+          'drivers:view',
+          async () => deadlines.push(...(await driverDeadlines(tx, companyId, until))),
+        ],
+        [
+          'costs:view',
+          async () =>
+            (overview.openIncidents = await tx.incident.count({
+              where: { companyId, status: 'OPEN' },
+            })),
+        ],
+      ];
+      await together(...parts.filter(([needed]) => can(member, needed)).map(([, read]) => read));
 
       overview.deadlines = deadlines
         .flatMap(({ date, ...rest }) =>

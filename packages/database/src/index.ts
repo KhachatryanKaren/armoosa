@@ -1,8 +1,9 @@
 import { PrismaPg } from '@prisma/adapter-pg';
+import { FastClient } from './fast-client.js';
 import { Prisma, PrismaClient } from './generated/client.js';
 
 export * from './generated/client.js';
-export { actAs, inContext, type DatabaseContext, type Transaction } from './context.js';
+export { actAs, inContext, together, type DatabaseContext, type Transaction } from './context.js';
 
 // Neon pauses an idle development database, so the first connection can take a few seconds.
 const CONNECTION_TIMEOUT_MS = 10_000;
@@ -26,6 +27,8 @@ export function createDatabaseClient(
     idleTimeoutMillis: IDLE_TIMEOUT_MS,
     keepAlive: true,
     max: maxConnections,
+    pipeline: true,
+    Client: FastClient,
   });
   return new PrismaClient({ adapter });
 }

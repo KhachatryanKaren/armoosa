@@ -20,6 +20,7 @@ pnpm run dev
 | Command                   | What it does                         |
 | ------------------------- | ------------------------------------ |
 | `pnpm run dev`            | Starts web and API with live reload  |
+| `pnpm start`              | Builds, then starts the fast version |
 | `pnpm run build`          | Builds everything                    |
 | `pnpm run lint`           | Checks code rules                    |
 | `pnpm run typecheck`      | Checks TypeScript                    |

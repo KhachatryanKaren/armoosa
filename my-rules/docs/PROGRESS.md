@@ -38,6 +38,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - A lost answer while renewing the login no longer signs a person out
 - Profile page: everybody in the office can change their own name and the text size
 - The change history asks for the password again, every finished day is sealed, and a change made directly in the database is noticed and reported to the owners
+- Pages open faster: fewer trips to the database for each request, and the pages of the menu are loaded early. `pnpm start` runs the fast version, `pnpm run dev` is slower because it prepares each page when it is opened first
 - The import divides a column with the whole name into first, middle and last name, and shows the names that can be divided in more than one way
 - New look in white and grey for the office, the driver app, the front page and the emails. Red and amber are only for problems and warnings
 - Next: tasks that wait for a service (email, maps, files)

@@ -10,6 +10,7 @@ import type {
 import {
   isReferenceViolation,
   isUniqueViolation,
+  together,
   type Prisma,
   type Transaction,
 } from '@armoosa/database';
@@ -68,30 +69,34 @@ export class DriverService {
     return run(async (tx) => {
       const { timezone, noShowWaitMinutes } = await this.settings(tx, companyId);
       const today = toLocal(new Date(), timezone).day;
-      const noShowReasons = await tx.noShowReason.findMany({
-        where: { companyId, status: 'ACTIVE' },
-        select: { id: true, label: true },
-        orderBy: { sortOrder: 'asc' },
-      });
-      const runs = await tx.run.findMany({
-        where: {
-          companyId,
-          driverId,
-          OR: [
-            {
-              status: { not: 'CANCELLED' },
-              serviceDate: {
-                gte: new Date(today),
-                lte: new Date(Date.parse(today) + DAYS_AHEAD * DAY_MS),
-              },
+      const [noShowReasons, runs] = await together(
+        () =>
+          tx.noShowReason.findMany({
+            where: { companyId, status: 'ACTIVE' },
+            select: { id: true, label: true },
+            orderBy: { sortOrder: 'asc' },
+          }),
+        () =>
+          tx.run.findMany({
+            where: {
+              companyId,
+              driverId,
+              OR: [
+                {
+                  status: { not: 'CANCELLED' },
+                  serviceDate: {
+                    gte: new Date(today),
+                    lte: new Date(Date.parse(today) + DAYS_AHEAD * DAY_MS),
+                  },
+                },
+                // A night shift that started yesterday.
+                { shifts: { some: { driverId, endedAt: null } } },
+              ],
             },
-            // A night shift that started yesterday.
-            { shifts: { some: { driverId, endedAt: null } } },
-          ],
-        },
-        include: workInclude(driverId),
-        orderBy: [{ serviceDate: 'asc' }, { startTime: 'asc' }],
-      });
+            include: workInclude(driverId),
+            orderBy: [{ serviceDate: 'asc' }, { startTime: 'asc' }],
+          }),
+      );
       return { today, timezone, noShowWaitMinutes, noShowReasons, runs: runs.map(toDriverRun) };
     });
   }

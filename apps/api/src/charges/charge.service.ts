@@ -8,7 +8,7 @@ import {
   type OpenedCharge,
   type SaveChargeInput,
 } from '@armoosa/contracts';
-import type { Prisma, Transaction } from '@armoosa/database';
+import { together, type Prisma, type Transaction } from '@armoosa/database';
 import {
   calculateCharge,
   can,
@@ -121,23 +121,28 @@ export class ChargeService {
       }[state],
     };
     return member.run(async (tx) => {
-      const total = await tx.trip.count({ where });
-      const rows = await tx.trip.findMany({
-        where,
-        include: { ...TRIP_INCLUDE, charge: true },
-        orderBy: [{ serviceDate: 'asc' }, { pickupAt: 'asc' }, { number: 'asc' }],
-        skip: (page - 1) * PAGE_SIZE,
-        take: PAGE_SIZE,
-      });
-      const { _sum } = await tx.tripCharge.aggregate({
-        where: { companyId, isOutdated: false, trip: where },
-        _sum: { total: true },
-      });
-      const toApprove = can(member, 'tripCorrections:edit')
-        ? await tx.noShowApproval.count({
-            where: { companyId, status: 'ASKED', askedById: { not: member.userId } },
-          })
-        : 0;
+      const [total, rows, { _sum }, toApprove] = await together(
+        () => tx.trip.count({ where }),
+        () =>
+          tx.trip.findMany({
+            where,
+            include: { ...TRIP_INCLUDE, charge: true },
+            orderBy: [{ serviceDate: 'asc' }, { pickupAt: 'asc' }, { number: 'asc' }],
+            skip: (page - 1) * PAGE_SIZE,
+            take: PAGE_SIZE,
+          }),
+        () =>
+          tx.tripCharge.aggregate({
+            where: { companyId, isOutdated: false, trip: where },
+            _sum: { total: true },
+          }),
+        async () =>
+          can(member, 'tripCorrections:edit')
+            ? tx.noShowApproval.count({
+                where: { companyId, status: 'ASKED', askedById: { not: member.userId } },
+              })
+            : 0,
+      );
       return {
         toApprove,
         items: rows.map(({ charge, ...row }) => ({

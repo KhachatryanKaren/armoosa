@@ -11,6 +11,7 @@ import {
   isMissingRow,
   isReferenceViolation,
   isUniqueViolation,
+  together,
   type Prisma,
   type Transaction,
 } from '@armoosa/database';
@@ -61,14 +62,17 @@ export class RecordService {
     };
 
     return member.run(async (tx) => {
-      const total = await tableOf(tx, kind).count({ where });
-      const rows = await tableOf(tx, kind).findMany({
-        where,
-        // The id makes the order complete, so no row is skipped between pages.
-        orderBy: [...storage.orderBy, { id: 'asc' }],
-        skip: (page - 1) * PAGE_SIZE,
-        take: PAGE_SIZE,
-      });
+      const [total, rows] = await together(
+        () => tableOf(tx, kind).count({ where }),
+        () =>
+          tableOf(tx, kind).findMany({
+            where,
+            // The id makes the order complete, so no row is skipped between pages.
+            orderBy: [...storage.orderBy, { id: 'asc' }],
+            skip: (page - 1) * PAGE_SIZE,
+            take: PAGE_SIZE,
+          }),
+      );
       if (storage.logReads === true && rows.length > 0) {
         await this.audit.record(tx, member, {
           action: 'READ',
@@ -77,7 +81,10 @@ export class RecordService {
           after: { count: rows.length, page },
         });
       }
-      const counted = await storage.count?.(tx, companyId, rows);
+      const [counted, names] = await together(
+        async () => storage.count?.(tx, companyId, rows),
+        () => this.names(tx, companyId, kind, rows),
+      );
       return {
         items: rows.map((row) => ({
           ...toItem(companyId, kind, row, { withSecrets: false }),
@@ -85,7 +92,7 @@ export class RecordService {
         })),
         total,
         pageSize: PAGE_SIZE,
-        names: await this.names(tx, companyId, kind, rows),
+        names,
       };
     });
   }
@@ -229,18 +236,21 @@ export class RecordService {
     kind: RecordKind,
     rows: readonly Row[],
   ): Promise<Record<string, string>> {
-    const names: Record<string, string> = {};
-    for (const [field, target] of Object.entries(recordDefinition(kind).references ?? {})) {
-      const targetKind = target as RecordKind;
-      const ids = rows.map((row) => row[field]).filter((id) => typeof id === 'string');
-      if (ids.length > 0) {
-        const found = await tableOf(tx, targetKind).findMany({
+    const references = Object.entries(recordDefinition(kind).references ?? {});
+    const found = await together(
+      ...references.map(([field, target]) => async () => {
+        const targetKind = target as RecordKind;
+        const ids = rows.map((row) => row[field]).filter((id) => typeof id === 'string');
+        if (ids.length === 0) {
+          return [];
+        }
+        const targets = await tableOf(tx, targetKind).findMany({
           where: { companyId, id: { in: [...new Set(ids)] } },
         });
-        found.forEach((row) => (names[row.id] = labelOf(targetKind, row)));
-      }
-    }
-    return names;
+        return targets.map((row) => [row.id, labelOf(targetKind, row)] as const);
+      }),
+    );
+    return Object.fromEntries(found.flat());
   }
 
   private async saving<T>(kind: RecordKind, save: () => Promise<T>): Promise<T> {

@@ -12,7 +12,7 @@ import type {
   TripQuery,
   TripStep,
 } from '@armoosa/contracts';
-import { isReferenceViolation, type Prisma, type Transaction } from '@armoosa/database';
+import { isReferenceViolation, together, type Prisma, type Transaction } from '@armoosa/database';
 import {
   addMinutes,
   assignmentBlockers,
@@ -103,14 +103,17 @@ export class TripService {
       AND: searchFilter(search),
     };
     return member.run(async (tx) => {
-      const total = await tx.trip.count({ where });
-      const rows = await tx.trip.findMany({
-        where,
-        include: TRIP_INCLUDE,
-        orderBy: [{ serviceDate: 'asc' }, ...BY_TIME],
-        skip: (page - 1) * PAGE_SIZE,
-        take: PAGE_SIZE,
-      });
+      const [total, rows] = await together(
+        () => tx.trip.count({ where }),
+        () =>
+          tx.trip.findMany({
+            where,
+            include: TRIP_INCLUDE,
+            orderBy: [{ serviceDate: 'asc' }, ...BY_TIME],
+            skip: (page - 1) * PAGE_SIZE,
+            take: PAGE_SIZE,
+          }),
+      );
       return { items: rows.map(toTrip), total, pageSize: PAGE_SIZE };
     });
   }
@@ -118,23 +121,26 @@ export class TripService {
   open(member: Member, id: string): Promise<OpenedTrip> {
     const { companyId } = member;
     return member.run(async (tx) => {
-      const { timezone, allowFinishedTripCorrection } = await this.rules(tx, companyId);
-      const row = await tx.trip.findFirst({
-        where: { id, companyId },
-        include: {
-          ...TRIP_INCLUDE,
-          pickupFacility: true,
-          dropoffFacility: true,
-          authorization: true,
-          driver: true,
-          vehicle: true,
-          noShowReason: true,
-          run: { include: { driver: { include: { dispatchers: true } } } },
-          stops: { orderBy: { position: 'asc' }, include: { facility: true } },
-          events: { orderBy: { id: 'asc' } },
-          signatures: { orderBy: { id: 'asc' } },
-        },
-      });
+      const [{ timezone, allowFinishedTripCorrection }, row] = await together(
+        () => this.rules(tx, companyId),
+        () =>
+          tx.trip.findFirst({
+            where: { id, companyId },
+            include: {
+              ...TRIP_INCLUDE,
+              pickupFacility: true,
+              dropoffFacility: true,
+              authorization: true,
+              driver: true,
+              vehicle: true,
+              noShowReason: true,
+              run: { include: { driver: { include: { dispatchers: true } } } },
+              stops: { orderBy: { position: 'asc' }, include: { facility: true } },
+              events: { orderBy: { id: 'asc' } },
+              signatures: { orderBy: { id: 'asc' } },
+            },
+          }),
+      );
       if (row === null) {
         throw notFound();
       }
@@ -627,24 +633,28 @@ export class TripService {
     const { companyId } = member;
     const serviceDate = new Date(date);
     return member.run(async (tx) => {
-      const rules = await this.rules(tx, companyId);
-      const runs = await tx.run.findMany({
-        where: { companyId, serviceDate },
-        include: {
-          ...RUN_INCLUDE,
-          driver: { include: { dispatchers: true } },
-          incidents: { where: { status: 'OPEN' }, orderBy: { id: 'asc' } },
-          shifts: { where: { endedAt: null } },
-        },
-        orderBy: [{ startTime: 'asc' }, { name: 'asc' }],
-        take: BOARD_LIMIT,
-      });
-      const trips = await tx.trip.findMany({
-        where: { companyId, serviceDate },
-        include: TRIP_INCLUDE,
-        orderBy: BY_TIME,
-        take: BOARD_LIMIT,
-      });
+      const [rules, runs, trips] = await together(
+        () => this.rules(tx, companyId),
+        () =>
+          tx.run.findMany({
+            where: { companyId, serviceDate },
+            include: {
+              ...RUN_INCLUDE,
+              driver: { include: { dispatchers: true } },
+              incidents: { where: { status: 'OPEN' }, orderBy: { id: 'asc' } },
+              shifts: { where: { endedAt: null } },
+            },
+            orderBy: [{ startTime: 'asc' }, { name: 'asc' }],
+            take: BOARD_LIMIT,
+          }),
+        () =>
+          tx.trip.findMany({
+            where: { companyId, serviceDate },
+            include: TRIP_INCLUDE,
+            orderBy: BY_TIME,
+            take: BOARD_LIMIT,
+          }),
+      );
       const shiftOf = (run: (typeof runs)[number]) =>
         run.shifts.find(({ driverId }) => driverId === run.driverId);
       const positions = await lastPositions(

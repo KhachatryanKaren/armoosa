@@ -5,7 +5,7 @@ import type {
   RegisterInput,
   Session,
 } from '@armoosa/contracts';
-import { actAs, isUniqueViolation, type Transaction, type User } from '@armoosa/database';
+import { actAs, isUniqueViolation, together, type Transaction, type User } from '@armoosa/database';
 import { ALL_PERMISSIONS, effectivePermissions, isPermission } from '@armoosa/domain';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -144,21 +144,23 @@ export class AuthService {
   }
 
   async session(userId: string, sessionId: string): Promise<Session> {
-    const user = await this.database.run({ userId }, (tx) =>
-      tx.user.findFirst({
-        where: {
-          id: userId,
-          disabledAt: null,
-          sessions: { some: { id: sessionId, revokedAt: null } },
-        },
-        include: {
-          memberships: {
-            where: { company: { status: 'ACTIVE' } },
+    const [user, memberships] = await this.database.run({ userId }, (tx) =>
+      together(
+        () =>
+          tx.user.findFirst({
+            where: {
+              id: userId,
+              disabledAt: null,
+              sessions: { some: { id: sessionId, revokedAt: null } },
+            },
+          }),
+        () =>
+          tx.membership.findMany({
+            where: { userId, company: { status: 'ACTIVE' } },
             include: { company: { include: { settings: true } } },
             orderBy: { company: { name: 'asc' } },
-          },
-        },
-      }),
+          }),
+      ),
     );
     if (user === null) {
       throw unauthenticated();
@@ -172,7 +174,7 @@ export class AuthService {
         lastName: user.lastName,
         twoStep: user.twoStepAt !== null,
       },
-      companies: user.memberships.map(({ company, role, permissions }) => ({
+      companies: memberships.map(({ company, role, permissions }) => ({
         id: company.id,
         name: company.name,
         slug: company.slug,

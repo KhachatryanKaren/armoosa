@@ -1,4 +1,5 @@
 import { idSchema } from '@armoosa/contracts';
+import { together } from '@armoosa/database';
 import { can, isPermission, type Permission } from '@armoosa/domain';
 import { HttpStatus, Injectable, type CanActivate, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -96,30 +97,31 @@ export class AccessGuard implements CanActivate {
       throw notFound();
     }
 
-    const user = await this.database.run({ userId }, (tx) =>
-      tx.user.findFirst({
-        where: {
-          id: userId,
-          disabledAt: null,
-          sessions: { some: { id: sessionId, revokedAt: null } },
-        },
-        include: {
-          memberships: {
-            where: { companyId: id.data, company: { status: 'ACTIVE' } },
-            include: { company: { include: { settings: true } } },
-          },
-        },
-      }),
+    const [user, membership, settings] = await this.database.run({ userId }, (tx) =>
+      together(
+        () =>
+          tx.user.findFirst({
+            where: {
+              id: userId,
+              disabledAt: null,
+              sessions: { some: { id: sessionId, revokedAt: null } },
+            },
+          }),
+        () =>
+          tx.membership.findFirst({
+            where: { userId, companyId: id.data, company: { status: 'ACTIVE' } },
+          }),
+        () => tx.companySettings.findUnique({ where: { companyId: id.data } }),
+      ),
     );
     if (user === null) {
       throw unauthenticated();
     }
-    const membership = user.memberships[0];
-    if (membership === undefined) {
+    if (membership === null) {
       throw notFound();
     }
     if (
-      membership.company.settings?.twoStepRequired === true &&
+      settings?.twoStepRequired === true &&
       membership.role !== 'DRIVER' &&
       user.twoStepAt === null
     ) {

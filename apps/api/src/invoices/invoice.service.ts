@@ -10,7 +10,7 @@ import {
   type NewPaymentInput,
   type OpenedInvoice,
 } from '@armoosa/contracts';
-import type { Prisma, Transaction } from '@armoosa/database';
+import { together, type Prisma, type Transaction } from '@armoosa/database';
 import {
   CHARGED_STATUSES,
   dueDay,
@@ -127,14 +127,26 @@ export class InvoiceService {
         ...(state === 'UNPAID' && { status: 'ISSUED' }),
         ...((state === 'DRAFT' || state === 'PAID' || state === 'VOID') && { status: state }),
       };
-      const total = await tx.invoice.count({ where });
-      const rows = await tx.invoice.findMany({
-        where,
-        include: INVOICE_INCLUDE,
-        orderBy: { id: 'desc' },
-        skip: (page - 1) * PAGE_SIZE,
-        take: PAGE_SIZE,
-      });
+      const owed = async (which: Prisma.InvoiceWhereInput) => {
+        const { _sum } = await tx.invoice.aggregate({
+          where: { companyId, ...which },
+          _sum: { total: true, paid: true },
+        });
+        return _sum.total?.minus(_sum.paid ?? 0).toFixed(2) ?? '0.00';
+      };
+      const [total, rows, balanceDue, overdue] = await together(
+        () => tx.invoice.count({ where }),
+        () =>
+          tx.invoice.findMany({
+            where,
+            include: INVOICE_INCLUDE,
+            orderBy: { id: 'desc' },
+            skip: (page - 1) * PAGE_SIZE,
+            take: PAGE_SIZE,
+          }),
+        () => owed({ status: 'ISSUED' }),
+        () => owed(late),
+      );
       const drafts = await tx.tripCharge.groupBy({
         by: ['invoiceId'],
         where: {
@@ -144,13 +156,6 @@ export class InvoiceService {
         _count: true,
         _sum: { total: true },
       });
-      const owed = async (which: Prisma.InvoiceWhereInput) => {
-        const { _sum } = await tx.invoice.aggregate({
-          where: { companyId, ...which },
-          _sum: { total: true, paid: true },
-        });
-        return _sum.total?.minus(_sum.paid ?? 0).toFixed(2) ?? '0.00';
-      };
       return {
         items: rows.map((row) => {
           const draft = drafts.find(({ invoiceId }) => invoiceId === row.id);
@@ -164,8 +169,8 @@ export class InvoiceService {
         }),
         total,
         pageSize: PAGE_SIZE,
-        balanceDue: await owed({ status: 'ISSUED' }),
-        overdue: await owed(late),
+        balanceDue,
+        overdue,
       };
     });
   }

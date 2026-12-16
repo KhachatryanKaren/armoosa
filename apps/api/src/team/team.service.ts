@@ -1,5 +1,5 @@
 import type { AccessInput, CreatedInvitation, InviteInput, Team } from '@armoosa/contracts';
-import { actAs, type Prisma, type Transaction } from '@armoosa/database';
+import { actAs, together, type Prisma, type Transaction } from '@armoosa/database';
 import {
   canManage,
   isPermission,
@@ -69,21 +69,25 @@ export class TeamService {
 
   list({ companyId, run }: Member): Promise<Team> {
     return run(async (tx) => {
-      const members = await tx.membership.findMany({
-        where: { companyId },
-        include: { user: true, driver: true },
-        orderBy: { id: 'asc' },
-      });
-      const invitations = await tx.invitation.findMany({
-        where: {
-          companyId,
-          acceptedAt: null,
-          revokedAt: null,
-          expiresAt: { gt: new Date(Date.now() - LISTED_MS) },
-        },
-        include: { driver: true },
-        orderBy: { id: 'desc' },
-      });
+      const [members, invitations] = await together(
+        () =>
+          tx.membership.findMany({
+            where: { companyId },
+            include: { user: true, driver: true },
+            orderBy: { id: 'asc' },
+          }),
+        () =>
+          tx.invitation.findMany({
+            where: {
+              companyId,
+              acceptedAt: null,
+              revokedAt: null,
+              expiresAt: { gt: new Date(Date.now() - LISTED_MS) },
+            },
+            include: { driver: true },
+            orderBy: { id: 'desc' },
+          }),
+      );
       return {
         members: members.map((membership) => ({
           id: membership.id,

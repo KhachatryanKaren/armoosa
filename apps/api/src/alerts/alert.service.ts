@@ -1,5 +1,5 @@
 import type { Alert, HandleAlertInput } from '@armoosa/contracts';
-import type { Prisma, Transaction } from '@armoosa/database';
+import { together, type Prisma, type Transaction } from '@armoosa/database';
 import {
   byUrgency,
   isDuringShift,
@@ -86,21 +86,16 @@ export class AlertService {
 
   private async find(tx: Transaction, companyId: string): Promise<Found[]> {
     const now = new Date();
-    const rules = await tx.companySettings.findUniqueOrThrow({ where: { companyId } });
-    const found = [
-      ...(await this.trips(tx, companyId, rules, now)),
-      ...(await this.silentDrivers(tx, companyId, now)),
-      ...(await this.problems(tx, companyId)),
-    ];
-    return found.sort(byUrgency);
+    const found = await together(
+      () => this.trips(tx, companyId, now),
+      () => this.silentDrivers(tx, companyId, now),
+      () => this.problems(tx, companyId),
+    );
+    return found.flat().sort(byUrgency);
   }
 
-  private async trips(
-    tx: Transaction,
-    companyId: string,
-    rules: Parameters<typeof tripAlerts>[1] & { readonly timezone: string },
-    now: Date,
-  ): Promise<Found[]> {
+  private async trips(tx: Transaction, companyId: string, now: Date): Promise<Found[]> {
+    const rules = await tx.companySettings.findUniqueOrThrow({ where: { companyId } });
     const today = Date.parse(toLocal(now, rules.timezone).day);
     const rows = await tx.trip.findMany({
       where: {
