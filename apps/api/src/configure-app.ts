@@ -7,6 +7,7 @@ import helmet from 'helmet';
 import { invalid } from './common/app-error.js';
 import { ErrorFilter } from './common/error.filter.js';
 import { env } from './config/env.js';
+import { ErrorReports } from './errors/error-reports.js';
 
 const isImport = ({ url = '', headers }: IncomingMessage) =>
   /^\/v1\/companies\/[^/]+\/records\/[^/]+\/import$/.test(url) &&
@@ -28,6 +29,6 @@ export function configureApp(app: NestExpressApplication): void {
       exceptionFactory: (issues) => invalid(fieldProblems(issues)),
     }),
   );
-  app.useGlobalFilters(new ErrorFilter());
+  app.useGlobalFilters(new ErrorFilter(app.get(ErrorReports)));
   app.enableShutdownHooks();
 }

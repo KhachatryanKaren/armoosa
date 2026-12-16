@@ -4,6 +4,7 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@ta
 import { useState, type ReactNode } from 'react';
 import { SESSION_KEY } from '@/features/auth/session';
 import { ApiError } from '@/lib/api-client';
+import { reportError } from '@/lib/error-report';
 
 const RETRIES = 2;
 
@@ -22,12 +23,18 @@ function createClient(): QueryClient {
   const client = new QueryClient({
     queryCache: new QueryCache({
       onError: (error, { queryKey }) => {
+        reportError(error);
         if (queryKey[0] !== SESSION_KEY[0]) {
           checkSession(error);
         }
       },
     }),
-    mutationCache: new MutationCache({ onError: checkSession }),
+    mutationCache: new MutationCache({
+      onError: (error) => {
+        reportError(error);
+        checkSession(error);
+      },
+    }),
     defaultOptions: {
       queries: {
         staleTime: 15_000,

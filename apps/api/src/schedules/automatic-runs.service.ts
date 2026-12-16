@@ -3,6 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { systemActor } from '../audit/audit.service.js';
 import { startDaily } from '../common/daily.js';
 import { companyIds, DatabaseService } from '../database/database.service.js';
+import { ErrorReports } from '../errors/error-reports.js';
 import { ScheduleService } from './schedule.service.js';
 
 const DAY_MINUTES = 24 * 60;
@@ -16,6 +17,7 @@ export class AutomaticRunsService {
   constructor(
     private readonly database: DatabaseService,
     private readonly schedules: ScheduleService,
+    private readonly reports: ErrorReports,
   ) {}
 
   /** Several servers may do it at the same time: a day is created only once. */
@@ -28,11 +30,11 @@ export class AutomaticRunsService {
     try {
       for (const companyId of await companyIds(this.database)) {
         await this.createFor(companyId).catch((error: unknown) => {
-          this.logger.error(`The runs of company ${companyId} could not be created`, error);
+          this.reports.failed(`The runs of company ${companyId} could not be created`, error);
         });
       }
     } catch (error) {
-      this.logger.error('The runs could not be created', error);
+      this.reports.failed('The runs could not be created', error);
     }
   }
 

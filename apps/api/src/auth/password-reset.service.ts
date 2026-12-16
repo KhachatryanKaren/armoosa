@@ -1,6 +1,6 @@
 import type { ResetPasswordInput } from '@armoosa/contracts';
 import type { User } from '@armoosa/database';
-import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError } from '../common/app-error.js';
 import type { Device } from '../common/device.js';
@@ -8,6 +8,7 @@ import { env } from '../config/env.js';
 import { DatabaseService } from '../database/database.service.js';
 import { passwordChangedEmail, resetEmail } from '../email/email-texts.js';
 import { EmailService } from '../email/email.service.js';
+import { ErrorReports } from '../errors/error-reports.js';
 import { hashPassword } from './passwords.js';
 import { hashToken, signResetToken, verifyResetToken } from './tokens.js';
 import { TwoStepService } from './two-step.service.js';
@@ -26,7 +27,6 @@ const invalidReset = () =>
  */
 @Injectable()
 export class PasswordResetService {
-  private readonly logger = new Logger(PasswordResetService.name);
   /** In memory, like the limit per address. Several API servers will need a shared store. */
   private readonly sent = new Map<string, { count: number; until: number }>();
 
@@ -35,13 +35,14 @@ export class PasswordResetService {
     private readonly audit: AuditService,
     private readonly twoStep: TwoStepService,
     private readonly email: EmailService,
+    private readonly reports: ErrorReports,
   ) {}
 
   /** Returns at once: the time of the answer must not show whether the account exists. */
   request(email: string): void {
     if (this.isAllowed(email)) {
       this.sendLink(email).catch((error: unknown) => {
-        this.logger.error('A password link could not be sent', error);
+        this.reports.failed('A password link could not be sent', error);
       });
     }
   }

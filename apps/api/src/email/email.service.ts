@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { summarize, summaryText } from '../common/error-summary.js';
 import { env } from '../config/env.js';
 import { renderEmail } from './render-email.js';
 
@@ -40,7 +41,7 @@ export class EmailService {
       await writeFile(join(TEST_FOLDER, `${name}.html`), renderEmail(to, content), { mode: 0o600 });
       return 'test';
     } catch (error) {
-      this.logger.error('An email could not be written', error);
+      this.logger.error(`An email could not be written: ${summaryText(summarize(error))}`);
       return 'failed';
     }
   }

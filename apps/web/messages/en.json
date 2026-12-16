@@ -4,6 +4,16 @@
     "description": "Dispatch and billing for medical transportation",
     "promise": "Every ride to care, planned and on time."
   },
+  "broken": {
+    "title": "This page stopped working",
+    "text": "Load it again. Everything that was saved is safe. If it happens again, tell the person who runs your system.",
+    "reload": "Load again"
+  },
+  "notFound": {
+    "title": "This page does not exist",
+    "text": "The address may be wrong, or the page was moved.",
+    "home": "Go to the start page"
+  },
   "login": {
     "title": "Sign in",
     "text": "Use the email of your account.",

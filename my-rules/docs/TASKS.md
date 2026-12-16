@@ -42,6 +42,10 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 - [~] Invitations by email, and a new link for an old invitation. Test mode only, so the link is still copied by hand
 - [x] Change history with before and after values, cannot be edited or deleted
 - [x] Daily seal and integrity check of the history, password again before opening it
+- [x] Pages for errors and wrong addresses. Errors of the server and of the website go to the log and by email to the person who runs the server, without texts that could have names. Not yet from the phone app
+- [x] Production mode: the API is closed to the network, and refuses an address without https. `pnpm run server:check` says what a server still needs
+- [x] Files and a guide for the first server ([SERVER.md](SERVER.md)): start, https, updates that go back by themselves. Tried on one computer, not on a real server yet
+- [ ] The real server, its domain, and a tried restore of the database
 - [ ] Keep the server logs with the copies of the seals in a separate place (needs hosting)
 - [x] Company settings: timezone, currency, units, states, dispatch rules
 - [ ] Settings of later phases: alerts, calls, speed, AI, offices
@@ -164,8 +168,8 @@ The items marked done were tested with an in-memory database. They start working
 
 | Question | Blocks |
 |---|---|
-| Launch country and states | Claims, privacy rules |
-| Who pays first: Medicaid, brokers or private | Order of billing and claims |
+| Launch country and states. Decided: USA, California first | Claims, privacy rules |
+| Who pays. Decided: all ways are needed, Medicaid, brokers and private | Order of billing and claims |
 | Maps provider. Google Maps is not possible: its terms forbid health data under HIPAA. Possible: Amazon Location Service (HIPAA eligible), or own servers with OpenStreetMap. Not decided, nothing is built | Addresses, route map, miles |
 | Email provider. Decided: Amazon SES, with the AWS agreement for health data (BAA). Needs an AWS account and a domain | Invitations, password reset |
 | Cloudflare R2 keys, and a signed BAA for patient files | Uploads |

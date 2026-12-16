@@ -29,6 +29,8 @@ import { DispatcherService } from './dispatchers/dispatcher.service.js';
 import { DriverController } from './driver/driver.controller.js';
 import { DriverService } from './driver/driver.service.js';
 import { EmailModule } from './email/email.module.js';
+import { ErrorReportController } from './errors/error-report.controller.js';
+import { ErrorReports } from './errors/error-reports.js';
 import { HealthController } from './health/health.controller.js';
 import { InspectionController } from './inspections/inspection.controller.js';
 import { InvoiceController } from './invoices/invoice.controller.js';
@@ -64,6 +66,7 @@ import { TripService } from './trips/trip.service.js';
   ],
   controllers: [
     HealthController,
+    ErrorReportController,
     AuthController,
     AppAuthController,
     TwoStepController,
@@ -92,6 +95,7 @@ import { TripService } from './trips/trip.service.js';
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AccessGuard },
     { provide: APP_INTERCEPTOR, useClass: ChangeInterceptor },
+    ErrorReports,
     ChangeFeed,
     AuthService,
     TwoStepService,

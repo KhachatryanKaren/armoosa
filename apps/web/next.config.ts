@@ -15,7 +15,13 @@ const nextConfig: NextConfig = {
         source: '/:path*',
         headers: [
           // Other sites cannot put this app in a frame and trick people into clicking.
-          { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
+          {
+            key: 'Content-Security-Policy',
+            // A script that gets into a page cannot send its forms or links to another site.
+            value: "frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'",
+          },
+          // Browsers ignore it on addresses without https.
+          { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
         ],

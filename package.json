@@ -18,6 +18,7 @@
     "format:check": "prettier --check .",
     "company:create": "turbo run build --filter=@armoosa/api --output-logs=errors-only && node apps/api/dist/cli/create-company.js",
     "two-step:reset": "turbo run build --filter=@armoosa/api --output-logs=errors-only && node apps/api/dist/cli/two-step-reset.js",
+    "server:check": "turbo run build --filter=@armoosa/api --output-logs=errors-only && node apps/api/dist/cli/server-check.js",
     "db:login": "turbo run build --filter=@armoosa/api --output-logs=errors-only && node apps/api/dist/cli/database-login.js",
     "db:migrate": "pnpm --filter @armoosa/database db:migrate"
   },

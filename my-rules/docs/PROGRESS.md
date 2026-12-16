@@ -46,6 +46,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - The import divides a column with the whole name into first, middle and last name, and shows the names that can be divided in more than one way
 - New look in white and grey for the office, the driver app, the front page and the emails. Red and amber are only for problems and warnings
 - Every person arranges their own overview page: which boxes, in which order, full or half width. A new box shows the next pickups of today
+- Ready for a server: error pages and reports, safe production mode, `pnpm run server:check`, and the files and guide for the first server
 - Next: tasks that wait for a service (email, maps, files)
 
 ## Waiting for

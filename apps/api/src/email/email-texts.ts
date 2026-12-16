@@ -1,3 +1,4 @@
+import { summaryText, type ErrorSummary } from '../common/error-summary.js';
 import type { EmailContent } from './email.service.js';
 
 const IGNORE = 'If you did not ask for this, you can ignore this email.';
@@ -53,4 +54,16 @@ export const historyChangedEmail = (
     'Open the change history to see the details, and tell the people who run your server.',
   ],
   button: { label: 'Open the change history', url },
+});
+
+/** For the person who runs the server. It has no names and no data of companies. */
+export const errorEmail = (
+  source: 'server' | 'website',
+  what: string,
+  summary: ErrorSummary,
+): EmailContent => ({
+  subject: `Something broke on the ${source}`,
+  paragraphs: [`${what}.`, ...summaryText(summary).split('\n')],
+  footer:
+    'The same error is sent again after an hour at the earliest. The server log has every error.',
 });

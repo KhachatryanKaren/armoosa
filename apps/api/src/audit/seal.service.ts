@@ -5,6 +5,7 @@ import { startDaily } from '../common/daily.js';
 import { sign } from '../common/encryption.js';
 import { env } from '../config/env.js';
 import { companyIds, DatabaseService } from '../database/database.service.js';
+import { ErrorReports } from '../errors/error-reports.js';
 import { historyChangedEmail } from '../email/email-texts.js';
 import { EmailService } from '../email/email.service.js';
 import { AuditService, systemActor } from './audit.service.js';
@@ -61,6 +62,7 @@ export class SealService {
     private readonly database: DatabaseService,
     private readonly audit: AuditService,
     private readonly email: EmailService,
+    private readonly reports: ErrorReports,
   ) {}
 
   /** Now and shortly after each midnight (UTC). Several servers may do it at the same time. */
@@ -73,11 +75,11 @@ export class SealService {
     try {
       for (const id of await companyIds(this.database)) {
         await this.sealAndCheck(id, now).catch((error: unknown) => {
-          this.logger.error(`The history of company ${id} could not be sealed`, error);
+          this.reports.failed(`The history of company ${id} could not be sealed`, error);
         });
       }
     } catch (error) {
-      this.logger.error('The histories could not be sealed', error);
+      this.reports.failed('The histories could not be sealed', error);
     }
   }
 

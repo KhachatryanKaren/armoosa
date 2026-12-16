@@ -30,6 +30,7 @@ pnpm run dev
 | `pnpm run format`         | Formats all files                    |
 | `pnpm run db:migrate`     | Applies new database migrations      |
 | `pnpm run db:login`       | Gives the API its own database login |
+| `pnpm run server:check`   | Says what a server still needs       |
 | `pnpm run company:create` | Creates a company and its owner link |
 | `pnpm run two-step:reset` | Turns off somebody's two-step login  |
 
@@ -44,4 +45,5 @@ There is one `.env` file, in this folder. Do not create others inside `apps` or 
 - [Architecture](my-rules/docs/01-ARCHITECTURE.md)
 - [Tasks: done and not done](my-rules/docs/TASKS.md)
 - [Progress](my-rules/docs/PROGRESS.md)
+- [Running on a real server](my-rules/docs/SERVER.md)
 - [Product analysis](my-rules/docs/NEMT_PRODUCT_ANALYSIS.md)
