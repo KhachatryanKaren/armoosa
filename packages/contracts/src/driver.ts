@@ -75,6 +75,10 @@ export const shiftStepSchema = z.object({
 });
 export type ShiftStepInput = z.infer<typeof shiftStepSchema>;
 
+/** The state of the plan that the driver has read: the `version` of the run. */
+export const readRunSchema = z.object({ version: z.string().min(1).max(64) });
+export type ReadRunInput = z.infer<typeof readRunSchema>;
+
 export const inspectVehicleSchema = z
   .object({
     phase: z.enum(INSPECTION_PHASES),
@@ -147,6 +151,10 @@ export const driverRunSchema = z.object({
     })
     .nullable(),
   trips: z.array(driverTripSchema),
+  /** Changes with everything that the driver has to know about the run. */
+  version: z.string(),
+  /** The version that the office knows as read. */
+  readVersion: z.string().nullable(),
 });
 export type DriverRun = z.infer<typeof driverRunSchema>;
 

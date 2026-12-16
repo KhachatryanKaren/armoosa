@@ -2,11 +2,13 @@ import {
   driverStepSchema,
   idSchema,
   inspectVehicleSchema,
+  readRunSchema,
   savePositionsSchema,
   shiftStepSchema,
   type DriverStepInput,
   type DriverWork,
   type InspectVehicleInput,
+  type ReadRunInput,
   type SavePositionsInput,
   type ShiftStepInput,
 } from '@armoosa/contracts';
@@ -24,6 +26,17 @@ export class DriverController {
   @Get('work')
   work(@CurrentMember() member: Member, @CurrentDriver() driverId: string): Promise<DriverWork> {
     return this.driver.work(member, driverId);
+  }
+
+  @Post('runs/:id/read')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  read(
+    @CurrentMember() member: Member,
+    @CurrentDriver() driverId: string,
+    @Param('id', { schema: idSchema }) runId: string,
+    @Body({ schema: readRunSchema }) input: ReadRunInput,
+  ): Promise<void> {
+    return this.driver.readRun(member, driverId, runId, input);
   }
 
   @Post('runs/:id/start')

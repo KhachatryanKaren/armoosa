@@ -86,6 +86,7 @@ function linesOf(change: PlanChange, timezone: string): string[] {
   }
   const { appointmentAt } = trip;
   const lines: Record<TripField, string> = {
+    passenger: texts.plan.otherPassenger(change.before.passengerName),
     time: texts.plan.newPickupTime(pickupTime(trip), pickupTime(change.before)),
     pickup: texts.plan.newPickup(placeText(trip.pickup)),
     stops: texts.plan.newStops(trip.stops.length),

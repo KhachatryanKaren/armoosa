@@ -26,6 +26,8 @@ const work: DriverWork = {
       endTime: '16:00',
       vehicleName: 'V-1',
       vehicleHasLift: true,
+      version: 'first',
+      readVersion: null,
       notes: null,
       shift: null,
       trips: [2, 3].map((number) => ({

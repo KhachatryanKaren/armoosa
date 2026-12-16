@@ -9,6 +9,7 @@ const RUN_FIELDS = {
 export type RunField = keyof typeof RUN_FIELDS;
 
 const TRIP_FIELDS = {
+  passenger: ({ passengerName }) => passengerName,
   time: ({ pickupAt, pickupUntil }) => [pickupAt, pickupUntil],
   pickup: ({ pickup }) => [pickup.label, pickup.address],
   stops: ({ stops }) => stops.map(({ label, address }) => [label, address]),
@@ -50,6 +51,9 @@ function changedFields<T, Field extends string>(
 }
 
 const isOpenShift = ({ shift }: DriverRun) => shift !== null && shift.endedAt === null;
+/** The runs that the driver works on now. */
+export const runsOfToday = ({ runs, today }: DriverWork): DriverRun[] =>
+  runs.filter((run) => run.serviceDate === today || isOpenShift(run));
 const tripsOf = (runs: readonly DriverRun[]) =>
   new Map(runs.flatMap(({ trips }) => trips).map((trip) => [trip.id, trip]));
 
@@ -60,7 +64,7 @@ const tripsOf = (runs: readonly DriverRun[]) =>
  */
 export function planChanges(seen: DriverWork, now: DriverWork): PlanChange[] {
   const changes: PlanChange[] = [];
-  const runs = now.runs.filter((run) => run.serviceDate === now.today || isOpenShift(run));
+  const runs = runsOfToday(now);
   const trips = tripsOf(runs);
   const seenRuns = new Map(seen.runs.map((run) => [run.id, run]));
   // A trip that moves between today and another day is new today, or gone.

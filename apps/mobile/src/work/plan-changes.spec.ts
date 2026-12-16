@@ -38,6 +38,8 @@ const run = (
   endTime: '16:00',
   vehicleName: 'Van 1',
   vehicleHasLift: true,
+  version: 'first',
+  readVersion: null,
   notes: null,
   shift: null,
   trips,
@@ -77,6 +79,7 @@ describe('changes of the plan', () => {
         'north',
         [
           trip('a', {
+            passengerName: 'Other',
             pickupAt: '2027-01-20T18:00:00.000Z',
             dropoff: { label: null, address: '9 Elm St' },
             passengerAlert: 'Uses oxygen',
@@ -87,7 +90,7 @@ describe('changes of the plan', () => {
     );
     expect(changes(seen, now)).toEqual([
       'run-changed north time vehicle',
-      'trip-changed a time dropoff notes',
+      'trip-changed a passenger time dropoff notes',
     ]);
   });
 

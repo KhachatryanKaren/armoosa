@@ -411,6 +411,62 @@ describe('driver app', () => {
     await owner.get(path(`vehicles/${randomUUID()}/odometer`)).expect(404);
   });
 
+  it('shows on the board whether the driver has read the plan and its last change', async () => {
+    const onBoard = async (runId = ids.run, date = TODAY) => {
+      const body = (await owner.get(path(`board?date=${date}`)).expect(200)).body as unknown;
+      return boardSchema.parse(body).runs.find(({ id }) => id === runId)?.unread;
+    };
+    const readPlan = async () => {
+      const run = (await phone.work()).runs.find(({ id }) => id === ids.run);
+      await phone.post(`driver/runs/${ids.run}/read`, { version: run?.version }).expect(204);
+    };
+    const trip = await addTrip();
+    expect(await onBoard()).toEqual({ readAt: null });
+    expect((await phone.work()).runs[0]?.readVersion).toBeNull();
+    await readPlan();
+    expect(await onBoard()).toBeNull();
+    const [known] = (await phone.work()).runs;
+    expect(known?.readVersion).toBe(known?.version);
+
+    // The steps of the driver are no change of the plan.
+    await phone.shift('start').expect(204);
+    await phone.step(trip, 'ASSIGNED', 'EN_ROUTE').expect(204);
+    expect(await onBoard()).toBeNull();
+
+    const second = await addTrip();
+    expect((await onBoard())?.readAt).toEqual(expect.any(String));
+    await readPlan();
+    expect(await onBoard()).toBeNull();
+    await owner
+      .post(path(`trips/${second}/step`))
+      .send({ from: 'ASSIGNED', to: 'CANCELLED', note: 'Feels ill' })
+      .expect(200);
+    expect((await onBoard())?.readAt).toEqual(expect.any(String));
+
+    // Another driver has not read it, and one without a login cannot.
+    const eva = await driver('Eva');
+    const other = await addRun({ driverId: eva.driverId });
+    expect(await onBoard(other)).toEqual({ readAt: null });
+    await phone.post(`driver/runs/${other}/read`, { version: 'x' }).expect(404);
+    const driverId = await add('drivers', {
+      firstName: 'Paper',
+      lastName: 'Driver',
+      urgentButton: false,
+      status: 'ACTIVE',
+    });
+    expect(await onBoard(await addRun({ driverId }))).toBeNull();
+    expect(await onBoard(await addRun({ driverId: null }))).toBeNull();
+
+    // The plan of the next days is not finished yet.
+    const tomorrow = new Date(Date.parse(TODAY) + 24 * 60 * 60_000).toISOString().slice(0, 10);
+    expect(await onBoard(await addRun({ serviceDate: tomorrow }), tomorrow)).toBeNull();
+
+    // A reading does not keep a run from being deleted.
+    const planned = await addRun();
+    await phone.post(`driver/runs/${planned}/read`, { version: 'x' }).expect(204);
+    await owner.delete(path(`records/runs/${planned}`)).expect(204);
+  });
+
   it('saves a step that is sent twice only once, and keeps the order of late steps', async () => {
     const tripId = await addTrip();
     await phone.shift('start', { secondsAgo: 600 }).expect(204);

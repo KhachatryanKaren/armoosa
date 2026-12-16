@@ -46,7 +46,7 @@ Apps depend on packages, never the other way round.
 - The phone sends how many seconds ago a step happened, so a wrong clock does not matter. The API saves it as `happenedAt` of the trip event.
 - A step that the server refuses stays visible for the driver until they confirm it.
 - While the app is open, it keeps a connection to `driver/changes`. The server says there only that the office has changed something, and the app asks for its plan again. On the website all tabs share one connection. The app also asks every 20 seconds, so it works without this connection too.
-- The app saves the last plan that the driver has confirmed and compares each new plan with it (`plan-changes.ts`). The server does not know whether a driver has read the notice.
+- The app saves the last plan that the driver has confirmed and compares each new plan with it (`plan-changes.ts`). Each run has a `version`, a hash of everything that the driver has to know. The app sends back the version that the driver has read, and the board compares it with the version of now. Steps of the driver do not change it.
 - The plan and the waiting steps are encrypted with a key from the Keychain or Keystore, because they contain patient data.
 - The website shows the same screens to a driver who signs in there (`@armoosa/mobile/web`). A file `name.web.ts` replaces `name.ts` on the website: the login is the cookie of the website, the key for saved data is in IndexedDB, and the location works only while the page is open.
 - `pnpm run dev:mobile` starts it. In development it finds the API on the same computer. A build for phones needs `DRIVER_API_URL` from the build service.

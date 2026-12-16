@@ -292,6 +292,11 @@ export const boardRunSchema = z.object({
   /** Still open, the most serious first. */
   problems: z.array(problemSchema),
   trips: z.array(tripSchema),
+  /**
+   * Set while the driver has not read the plan of today, or its last change. `readAt` is the
+   * last time they read it.
+   */
+  unread: z.object({ readAt: moment.nullable() }).nullable(),
   /** Set while the driver is on shift. */
   shift: z
     .object({

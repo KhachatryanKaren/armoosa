@@ -10,7 +10,7 @@ import {
   type Action,
   type Refusal,
 } from './actions';
-import { planChanges, type PlanChange } from './plan-changes';
+import { planChanges, runsOfToday, type PlanChange } from './plan-changes';
 
 export interface WorkPorts {
   readonly fetchWork: () => Promise<DriverWork>;
@@ -89,6 +89,7 @@ export class WorkStore {
   confirmPlan(): void {
     this.seen = this.base;
     this.changed('seen');
+    void this.sync();
   }
 
   /** Waits until everything is on the disk. */
@@ -123,6 +124,7 @@ export class WorkStore {
           this.seen = this.base;
         }
         this.changed('work', 'seen');
+        await this.reportReading();
       } while (this.runAgain || this.actions.length > 0);
     } catch (error) {
       if (error instanceof SignedOutError) {
@@ -134,6 +136,23 @@ export class WorkStore {
       this.changed();
       if (!(error instanceof RefusedError) && !(error instanceof UnreachableError)) {
         throw error;
+      }
+    }
+  }
+
+  /** The office sees who has read the plan. Compared with its answer, so nothing has to be saved. */
+  private async reportReading(): Promise<void> {
+    for (const { id, version, readVersion } of this.base ? runsOfToday(this.base) : []) {
+      const isRead = this.seen?.runs.some((run) => run.id === id && run.version === version);
+      if (isRead === true && version !== readVersion) {
+        try {
+          await this.ports.send(`driver/runs/${id}/read`, { version });
+        } catch (error) {
+          // The office may have just given the run to another driver.
+          if (!(error instanceof RefusedError)) {
+            throw error;
+          }
+        }
       }
     }
   }

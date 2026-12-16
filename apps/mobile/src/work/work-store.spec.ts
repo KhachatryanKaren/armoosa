@@ -112,6 +112,8 @@ describe('work store', () => {
           endTime: '16:00',
           vehicleName,
           vehicleHasLift: false,
+          version: vehicleName,
+          readVersion: null,
           notes: null,
           shift: null,
           trips: [],
@@ -124,9 +126,13 @@ describe('work store', () => {
     await first.open();
     expect(kinds(first)).toEqual([]);
 
+    expect(send).toHaveBeenCalledWith(`driver/runs/${RUN}/read`, { version: 'Van 1' });
+    send.mockClear();
+
     fetchWork.mockResolvedValue(day('Van 2'));
     await first.sync();
     await first.sync();
+    expect(send).not.toHaveBeenCalled();
     await first.saved();
     expect(kinds(first)).toEqual(['run-changed']);
 
@@ -135,6 +141,18 @@ describe('work store', () => {
     expect(kinds(second)).toEqual(['run-changed']);
     second.confirmPlan();
     expect(kinds(second)).toEqual([]);
+    await second.sync();
+    expect(send).toHaveBeenCalledWith(`driver/runs/${RUN}/read`, { version: 'Van 2' });
+
+    // The office knows it now, so it is not sent again.
+    send.mockClear();
+    const [known] = day('Van 2').runs;
+    fetchWork.mockResolvedValue({
+      ...emptyWork,
+      runs: known === undefined ? [] : [{ ...known, readVersion: 'Van 2' }],
+    });
+    await second.sync();
+    expect(send).not.toHaveBeenCalled();
     await second.saved();
     const third = newStore();
     await third.open();

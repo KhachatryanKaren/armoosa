@@ -158,6 +158,7 @@ model Company {
 
   vehicleInspections VehicleInspection[]
   driverShifts       DriverShift[]
+  runReadings        RunReading[]
   driverPositions    DriverPosition[]
   handledAlerts      HandledAlert[]
   tripSignatures     TripSignature[]
@@ -523,6 +524,7 @@ model Driver {
 
   membership  Membership?
   invitations Invitation[]
+  readings    RunReading[]
   shifts      DriverShift[]
 
   @@unique([companyId, id])
@@ -842,6 +844,7 @@ model Run {
   trips       Trip[]
   incidents   Incident[]
   adjustments ReportAdjustment[]
+  readings    RunReading[]
   shifts      DriverShift[]
 
   @@unique([companyId, id])
@@ -1376,6 +1379,24 @@ model DriverShift {
   @@index([companyId, driverId])
   @@index([companyId, vehicleId])
   @@map("driver_shift")
+}
+
+/// The state of a run that its driver has read last. Never the plan itself.
+model RunReading {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  runId       String   @map("run_id") @db.Uuid
+  driverId    String   @map("driver_id") @db.Uuid
+  planVersion String   @map("plan_version")
+  readAt      DateTime @map("read_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  run     Run     @relation(fields: [companyId, runId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+  driver  Driver  @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique([companyId, runId, driverId])
+  @@index([companyId, driverId])
+  @@map("run_reading")
 }
 
 /// Somebody takes care of an alert. The alerts themselves are calculated. Append-only.

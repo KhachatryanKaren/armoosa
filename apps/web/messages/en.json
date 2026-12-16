@@ -1171,6 +1171,8 @@
     "noDriver": "No driver",
     "noVehicle": "No vehicle",
     "hours": "{from} to {to}",
+    "planNotRead": "The driver has not read the plan yet",
+    "changeNotRead": "The driver has not read the last change. Read before: {time}",
     "warnings": {
       "no_driver": "No driver",
       "no_vehicle": "No vehicle",

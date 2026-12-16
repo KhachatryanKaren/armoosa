@@ -300,6 +300,15 @@ function RunCard({ run, board, hrefOf }: RunCardProps) {
         {responsible !== '' && (
           <p className="text-muted">{t('responsible', { names: responsible })}</p>
         )}
+        {run.unread !== null && (
+          <p>
+            <Badge tone={run.unread.readAt === null ? 'neutral' : 'warning'}>
+              {run.unread.readAt === null
+                ? t('planNotRead')
+                : t('changeNotRead', { time: format.time(run.unread.readAt) })}
+            </Badge>
+          </p>
+        )}
         {run.shift !== null && <RunPosition shift={run.shift} />}
         {run.warnings.length > 0 && (
           <ul className="flex flex-wrap gap-1.5">

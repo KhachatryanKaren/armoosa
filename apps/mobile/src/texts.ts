@@ -50,6 +50,7 @@ export const texts = {
     newTime: (time: string) => `New time: ${time}`,
     newVehicle: (name: string) => `Vehicle: ${name}`,
     noNotes: 'The note of the office was deleted.',
+    otherPassenger: (before: string) => `Other passenger (before: ${before})`,
     newPickupTime: (time: string, before: string) => `Pickup: ${time} (before: ${before})`,
     newPickup: (place: string) => `New pickup place: ${place}`,
     newStops: (count: number) =>

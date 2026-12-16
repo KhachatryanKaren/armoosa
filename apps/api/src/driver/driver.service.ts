@@ -4,6 +4,7 @@ import type {
   DriverTrip,
   DriverWork,
   InspectVehicleInput,
+  ReadRunInput,
   SavePositionsInput,
   ShiftStepInput,
 } from '@armoosa/contracts';
@@ -35,6 +36,7 @@ import {
   signaturePlace,
   vehicleName,
 } from '../trips/trip-data.js';
+import { planVersion } from './plan-version.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Today and the next days, so a driver can see the plan before the shift. */
@@ -48,6 +50,7 @@ const workInclude = (driverId: string) =>
   ({
     vehicle: true,
     shifts: { where: { driverId }, include: { inspections: true } },
+    readings: { where: { driverId } },
     trips: {
       include: {
         member: true,
@@ -98,6 +101,26 @@ export class DriverService {
           }),
       );
       return { today, timezone, noShowWaitMinutes, noShowReasons, runs: runs.map(toDriverRun) };
+    });
+  }
+
+  /** The office sees on the board whether the driver knows the last changes. */
+  readRun(
+    { companyId, run }: Member,
+    driverId: string,
+    runId: string,
+    { version }: ReadRunInput,
+  ): Promise<void> {
+    return run(async (tx) => {
+      if ((await tx.run.count({ where: { id: runId, companyId, driverId } })) === 0) {
+        throw notFound();
+      }
+      const reading = { planVersion: version, readAt: new Date() };
+      await tx.runReading.upsert({
+        where: { companyId_runId_driverId: { companyId, runId, driverId } },
+        create: { companyId, runId, driverId, ...reading },
+        update: reading,
+      });
     });
   }
 
@@ -437,6 +460,8 @@ function toDriverRun(row: WorkRow): DriverRun {
         }
       : null,
     trips: row.trips.map(toDriverTrip),
+    version: planVersion(row, row.trips),
+    readVersion: row.readings[0]?.planVersion ?? null,
   };
 }
 

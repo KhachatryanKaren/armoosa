@@ -45,6 +45,7 @@ import { AuditService, changedValues } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
 import { conflict, forbidden, invalid, notFound } from '../common/app-error.js';
 import { decrypt } from '../common/encryption.js';
+import { planVersion } from '../driver/plan-version.js';
 import { refuseInvoiced } from '../invoices/locked-trips.js';
 import { toProblem } from '../problems/problem.service.js';
 import { lastPositions, minutesSince, toPosition } from './last-positions.js';
@@ -633,7 +634,7 @@ export class TripService {
     const { companyId } = member;
     const serviceDate = new Date(date);
     return member.run(async (tx) => {
-      const [rules, runs, trips] = await together(
+      const [rules, runs, trips, readings, logins] = await together(
         () => this.rules(tx, companyId),
         () =>
           tx.run.findMany({
@@ -654,9 +655,30 @@ export class TripService {
             orderBy: BY_TIME,
             take: BOARD_LIMIT,
           }),
+        () => tx.runReading.findMany({ where: { companyId, run: { serviceDate } } }),
+        () =>
+          tx.membership.findMany({
+            where: { companyId, driverId: { not: null } },
+            select: { driverId: true },
+          }),
       );
       const shiftOf = (run: (typeof runs)[number]) =>
         run.shifts.find(({ driverId }) => driverId === run.driverId);
+      const withLogin = new Set(logins.map(({ driverId }) => driverId));
+      const isToday = toLocal(new Date(), rules.timezone).day === date;
+      const unreadOf = (run: (typeof runs)[number], own: readonly TripRow[]) => {
+        const isOpen = run.status === 'PLANNED' || run.status === 'ACTIVE';
+        const isNow = isToday || shiftOf(run) !== undefined;
+        if (!isOpen || !isNow || !withLogin.has(run.driverId)) {
+          return null;
+        }
+        const reading = readings.find(
+          ({ runId, driverId }) => runId === run.id && driverId === run.driverId,
+        );
+        return reading?.planVersion === planVersion(run, own)
+          ? null
+          : { readAt: isoOf(reading?.readAt ?? null) };
+      };
       const positions = await lastPositions(
         tx,
         companyId,
@@ -687,6 +709,7 @@ export class TripService {
             warnings: this.warnings(run, own, rules),
             problems: run.incidents.map(toProblem).sort(bySeverity),
             trips: own.map(toTrip),
+            unread: unreadOf(run, own),
             shift: shift
               ? {
                   startedMinutesAgo: minutesSince(shift.startedAt, now),
