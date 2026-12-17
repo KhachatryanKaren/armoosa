@@ -447,6 +447,16 @@ describe('driver app', () => {
         milesBy: 'odometer',
       });
 
+      // The vehicle shows the same readings, so nobody enters them twice.
+      const history = await owner.get(path(`vehicles/${ids.vehicle}/odometer`)).expect(200);
+      expect(odometerHistorySchema.parse(history.body).readings).toMatchObject([
+        { value: 1020, source: 'PICKUP', by: 'Dan Driver', distance: 1 },
+        { value: 1019, source: 'DROPOFF', distance: 2 },
+        { value: 1017, source: 'DROPOFF', distance: 12 },
+        { value: 1005, source: 'PICKUP', day: TODAY, distance: 5 },
+        { value: 1000, source: 'SHIFT_START', distance: null },
+      ]);
+
       await owner.post(path(`trips/${open}/step`)).send({ from: 'ASSIGNED', to: 'CANCELLED' });
       await phone.shift('finish', { odometer: 1030, signature: 'M0 0"/>' }).expect(400);
       await phone.shift('finish', { odometer: 1030, signature: DRAWING }).expect(204);

@@ -4,6 +4,8 @@ import { z } from 'zod';
 export const ODOMETER_SOURCES = [
   'SHIFT_START',
   'SHIFT_END',
+  'PICKUP',
+  'DROPOFF',
   'FUEL',
   'MAINTENANCE',
   'VEHICLE',

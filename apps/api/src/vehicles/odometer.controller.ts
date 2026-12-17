@@ -29,6 +29,7 @@ export class OdometerController {
       const dayOf = (moment: Date) => toLocal(moment, timezone).day;
       const readings = [
         ...(await shiftReadings(tx, companyId, id, dayOf)),
+        ...(await tripReadings(tx, companyId, id, dayOf)),
         ...(await costReadings(tx, companyId, id)),
         ...(await typedReadings(tx, companyId, id, dayOf)),
       ];
@@ -78,6 +79,55 @@ async function shiftReadings(
       by: personName(shift.driver),
     })),
   ];
+}
+
+/** A finished trip keeps the vehicle that really drove it. */
+async function tripReadings(
+  tx: Transaction,
+  companyId: string,
+  vehicleId: string,
+  dayOf: (moment: Date) => string,
+): Promise<Reading[]> {
+  const trips = await tx.trip.findMany({
+    where: {
+      companyId,
+      vehicleId,
+      status: 'COMPLETED',
+      OR: [{ pickupOdometer: { not: null } }, { dropoffOdometer: { not: null } }],
+    },
+    include: { driver: true },
+    orderBy: { serviceDate: 'desc' },
+    // Every trip can have two readings.
+    take,
+  });
+  return trips.flatMap((trip) => {
+    const by = trip.driver && personName(trip.driver);
+    // An office that corrects a trip can leave the time empty. The day of the trip has no time.
+    const day = (moment: Date | null) =>
+      moment ? dayOf(moment) : trip.serviceDate.toISOString().slice(0, 10);
+    return [
+      ...(trip.pickupOdometer === null
+        ? []
+        : [
+            {
+              value: trip.pickupOdometer,
+              day: day(trip.pickedUpAt),
+              source: 'PICKUP' as const,
+              by,
+            },
+          ]),
+      ...(trip.dropoffOdometer === null
+        ? []
+        : [
+            {
+              value: trip.dropoffOdometer,
+              day: day(trip.droppedOffAt),
+              source: 'DROPOFF' as const,
+              by,
+            },
+          ]),
+    ];
+  });
 }
 
 async function costReadings(

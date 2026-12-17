@@ -2318,6 +2318,8 @@
     "source": {
       "SHIFT_START": "Start of a shift",
       "SHIFT_END": "End of a shift",
+      "PICKUP": "Pickup of a trip",
+      "DROPOFF": "Drop-off of a trip",
       "FUEL": "Fuel",
       "MAINTENANCE": "Maintenance",
       "VEHICLE": "Entered in the vehicle"
