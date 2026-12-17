@@ -13,7 +13,7 @@ import {
 import { toLocalText, type Permission } from '@armoosa/domain';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { NO_CLAIMS, startTestApi, type Browser, type TestApi } from '../testing.js';
+import { NO_AMBULANCE, NO_CLAIMS, startTestApi, type Browser, type TestApi } from '../testing.js';
 
 const DAY = '2027-01-20';
 const NEXT_DAY = '2027-01-21';
@@ -118,7 +118,13 @@ describe('trips', () => {
     companyId = company.companyId;
     owner = await api.join(company.token);
 
-    const level = { capacityUnits: 1, requiresAttendant: false, sortOrder: 0, status: 'ACTIVE' };
+    const level = {
+      capacityUnits: 1,
+      requiresAttendant: false,
+      isAmbulance: false,
+      sortOrder: 0,
+      status: 'ACTIVE',
+    };
     const walking = await add('levelsOfService', {
       ...level,
       name: 'Ambulatory',
@@ -153,6 +159,7 @@ describe('trips', () => {
       status: 'ACTIVE',
     });
     const authorization = await add('authorizations', {
+      ...NO_AMBULANCE,
       memberId: member,
       payerId: payer,
       number: 'A-1',

@@ -25,6 +25,7 @@ function placeOf(problem: ClaimTripProblem, { tripId, memberId }: NotReadyTrip):
     case 'no_price':
     case 'price_check':
     case 'correction':
+    case 'ambulance_miles':
       return `charges?open=${tripId}`;
     case 'cancellation':
       return 'claims';
@@ -40,6 +41,7 @@ function placeOf(problem: ClaimTripProblem, { tripId, memberId }: NotReadyTrip):
       return `trips?open=${tripId}`;
     case 'diagnosis':
     case 'referrer':
+    case 'ambulance_reason':
       return 'authorizations';
     case 'pickup_letter':
     case 'dropoff_letter':

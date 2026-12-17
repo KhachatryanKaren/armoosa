@@ -8,7 +8,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 ## Now
 
 - Trips, runs and the dispatch board work
-- Units, standing orders and run schedules work. The migrations up to `20261217220000_claim_answers` are applied to the development database
+- Units, standing orders and run schedules work. The migrations up to `20261218000000_claim_ambulance` are applied to the development database
 - During the day: change of driver or vehicle, correction of how a finished trip ended, moving trips by dragging, cancelling the trips of a standing order together
 - New sidebar, and today's trip counters on the overview
 - The layout was checked at phone width on every page
@@ -52,7 +52,8 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - Answers of payers for each claim, and corrected claims that replace the old one
 - Answers from the 835 file of the payer: a check first, then all payments and refusals are saved together. No file of a real payer has been read yet
 - Claims can be cancelled at the payer with a file. Its trips can be billed again when the file is sent
-- Next: claims for ambulances
+- Claims for ambulances: the reason and the conditions are on the authorization
+- Next: prices and codes for each level of service
 
 ## Waiting for
 

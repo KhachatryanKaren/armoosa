@@ -212,6 +212,24 @@ describe('the rows of a file', () => {
     });
   });
 
+  it('can have several choices in one cell', () => {
+    const table = {
+      name: '',
+      rows: [
+        ['Number', 'What is true about the passenger'],
+        ['A-1', 'Was moved on a stretcher, BED_CONFINED; hungry'],
+      ],
+    };
+    const head = headOf(table, 'authorizations', label);
+    const matches = matchColumns(head, 'authorizations', label);
+    expect(rowsOf(table, head, 'authorizations', matches, choice)[0]?.values).toMatchObject({
+      number: 'A-1',
+      ambulanceConditions: 'MOVED_BY_STRETCHER,BED_CONFINED,hungry',
+      ambulanceReason: 'NO_AMBULANCE',
+      isOwnNumber: false,
+    });
+  });
+
   it('show the same problem once', () => {
     const row = (index: number) => ({ index, values: {} });
     const problems: ImportResult['problems'] = [

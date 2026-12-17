@@ -12,7 +12,14 @@ import {
 } from '@armoosa/contracts';
 import { arrangeBoxes, type Permission } from '@armoosa/domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { EXACT_RATES, NO_CLAIMS, startTestApi, type Browser, type TestApi } from '../testing.js';
+import {
+  EXACT_RATES,
+  NO_AMBULANCE,
+  NO_CLAIMS,
+  startTestApi,
+  type Browser,
+  type TestApi,
+} from '../testing.js';
 
 const today = new Date().toISOString().slice(0, 10);
 const yearFrom = (years: number) => {
@@ -41,6 +48,7 @@ describe('records', () => {
       positionType: 'WHEELCHAIR',
       capacityUnits: 1,
       requiresLift: true,
+      isAmbulance: false,
       requiresAttendant: false,
       maxWeightLb: 400,
       sortOrder: 2,
@@ -148,6 +156,7 @@ describe('records', () => {
       status: 'ACTIVE',
     }),
     authorizations: () => ({
+      ...NO_AMBULANCE,
       memberId: id('members'),
       payerId: id('payers'),
       number: 'AUTH-1',

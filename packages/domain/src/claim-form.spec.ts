@@ -24,6 +24,7 @@ const trip = (lines: ClaimLine[], change: Partial<ClaimTrip> = {}): ClaimTrip =>
     name: 'Clinic',
     address: { street: '2 Oak Ave', unit: null, city: 'Burbank', state: 'CA', zip: '91502-1111' },
   },
+  miles: null,
   lines,
   ...change,
 });
@@ -50,6 +51,7 @@ const claim = (change: Partial<ClaimContent> = {}): ClaimFile['claims'][number] 
   diagnoses: ['N186', 'Z992', 'I10', 'E119', 'R269'],
   authorization: 'PA-77 01',
   referrer: { firstName: 'Ana M.', lastName: 'Ruiz-Vega', npi: '1234567893' },
+  ambulance: null,
   trips: [
     trip([
       ride('50.00', { modifiers: ['RJ', 'UJ'], note: 'PU 0900 DO 1030' }),
@@ -174,6 +176,23 @@ describe('fillClaimForms', () => {
   it('leaves box 17 empty without a doctor', () => {
     const form = only(fillClaimForms(file([claim({ referrer: null })]), null));
     expect(['17', '17b'].flatMap((box) => boxOf(form, box))).toEqual([]);
+  });
+
+  it('has the ZIP code of the pickup in box 23 when the payer wants it for an ambulance', () => {
+    const ambulance = {
+      weightLb: 154,
+      reason: 'SPECIALIST',
+      conditions: [],
+      stretcherPurpose: null,
+      pickupZip: '91204-5678',
+    } as const;
+    const box = (pickupZip: string | null) =>
+      boxOf(
+        only(fillClaimForms(file([claim({ ambulance: { ...ambulance, pickupZip } })]), null)),
+        '23',
+      );
+    expect(box('91204-5678')).toEqual(['91204']);
+    expect(box(null)).toEqual(['PA7701']);
   });
 
   it('follows Medicare, which wants the boxes of another insurance empty', () => {

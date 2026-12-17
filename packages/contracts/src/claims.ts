@@ -1,4 +1,6 @@
 import {
+  AMBULANCE_CONDITIONS,
+  AMBULANCE_REASONS,
   CLAIM_ANSWERS,
   CLAIM_BATCH_STATES,
   CLAIM_ID_TYPES,
@@ -7,6 +9,8 @@ import {
   CLAIM_TYPES,
   isNpi,
   REMITTED_STATES,
+  type AmbulanceCondition,
+  type AmbulanceReason,
   type ClaimFile,
 } from '@armoosa/domain';
 import { z } from 'zod';
@@ -367,6 +371,16 @@ export const claimFileSchema: z.ZodType<ClaimFile> = z.object({
         .object({ firstName: z.string().nullable(), lastName: z.string(), npi: z.string() })
         .nullable()
         .default(null),
+      ambulance: z
+        .object({
+          weightLb: z.int().nullable(),
+          reason: z.enum(Object.keys(AMBULANCE_REASONS) as AmbulanceReason[]),
+          conditions: z.array(z.enum(Object.keys(AMBULANCE_CONDITIONS) as AmbulanceCondition[])),
+          stretcherPurpose: z.string().nullable(),
+          pickupZip: z.string().nullable(),
+        })
+        .nullable()
+        .default(null),
       total: amount,
       trips: z.array(
         z.object({
@@ -375,6 +389,7 @@ export const claimFileSchema: z.ZodType<ClaimFile> = z.object({
           serviceDate: day,
           from: place,
           to: place,
+          miles: amount.nullable().default(null),
           lines: z.array(
             z.object({
               code: z.string(),

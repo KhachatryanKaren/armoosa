@@ -36,6 +36,22 @@ Only the text is printed, on original red forms that the company buys. We do not
 - A claim never changes a price. Rounding of miles and blocks of waiting time belong to the rate schedule, so the price of the trip, the invoice and the claim are always the same.
 - A code that was empty when the price was saved is taken from the rate schedule of today.
 
+## Ambulances
+
+A trip is an ambulance ride when its level of service says so (`LevelOfService.isAmbulance`). Wheelchair and litter vans are not ambulances, and their claims stay without these details.
+
+- The reason, the conditions of the passenger and the purpose of the stretcher are on the authorization, like the doctor. The weight is on the member. Conditions and purpose are encrypted.
+- `CR1` in the file has the weight, the reason (A to E) and the distance. It is required for every ambulance ([X12 RFI 1951](https://x12.org/resources/requests-for-interpretation/rfi-1951-ambulance-transport-tr3-note)). A line has its own `CR1` only when its distance is different ([X12 RFI 2032](https://x12.org/resources/requests-for-interpretation/rfi-2032-5010x222a1-cr1-loop-23002400)).
+- `CRC*07` has the conditions. It is left out when there are none ([X12 RFI 1042](https://x12.org/resources/requests-for-interpretation/rfi-1042-2300-crc03-codes)). Partnership HealthPlan wants it on every ambulance claim, so the form has a hint.
+- The codes and their meaning are from [Stedi](https://stedi.com/docs/healthcare/claims-code-lists), and the order of the rows from the open source map [pyx12](https://raw.githubusercontent.com/azoner/pyx12/master/pyx12/map/837.5010.X222.A1.xml). The official guide of X12 must be bought and was not read.
+- Distance: the billed miles, or the saved ones when miles have no price. Up to the next tenth, and from 100 miles up to the next whole mile, like Medicare wants its units (chapter 26, item 24G).
+- The addresses are always in the file, also when the payer does not want them for vans.
+- An ambulance and a van are never on the same claim.
+- On paper, Medicare wants the ZIP code of the pickup in box 23 (chapter 26, item 23). The authorization number has no room there then. The other details have no box on the form.
+- An authorization can have a number of the company (`isOwnNumber`), when the payer gave none but the doctor, the diagnoses or the ambulance must be saved. This number is never on a claim.
+
+Not supported: several passengers in one ambulance (`QTY*PT`), a round trip as one service, the date of admission to a hospital (`DTP*435`, which Partnership HealthPlan wants on ambulance claims), and another taxonomy for ambulances than for vans.
+
 ## Answers and corrected claims
 
 - A person enters what the payer says (`ClaimAnswer`): accepted, refused or paid. `claimStanding` in `claim-answers.ts` puts the answers of a claim together, ordered by their date. A refusal after a payment means that the payer took the money back.
@@ -87,4 +103,5 @@ Nothing about one plan is fixed in the code. These are settings of the payer or 
 - No 835 file of a real payer has been read. The official X12 examples 1 to 4 and 6 were read correctly.
 - The paper form was compared with the picture in the manual, not printed on a real red form. No payer has read one.
 - The night modifier looks at the pickup time and is added only to the base code.
-- The file has no ambulance details.
+- No payer has checked a claim for an ambulance. Nothing that we could read says whether Medi-Cal wants ambulance details for vans too.
+- A payer has one rate schedule for all levels of service, so a van and an ambulance get the same codes and prices. Until this is changed, a company needs a second payer record for its ambulances.

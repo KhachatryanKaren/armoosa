@@ -1,4 +1,5 @@
 import type { RecordKind } from '@armoosa/contracts';
+import { AMBULANCE_CONDITIONS } from '@armoosa/domain';
 
 export type FieldType =
   | 'text'
@@ -12,6 +13,8 @@ export type FieldType =
   | 'reference'
   | 'color'
   | 'weekdays'
+  /** Several of the `options`. The API has their names in one text, with commas. */
+  | 'several'
   /** Counts down to zero. Only in lists. */
   | 'left';
 
@@ -20,6 +23,7 @@ export interface FieldSpec {
   readonly type: FieldType;
   /** A future date that is worth a warning when it is near or over. */
   readonly deadline?: boolean;
+  readonly options?: readonly string[];
 }
 
 interface FormSection {
@@ -52,6 +56,9 @@ const check = of('check');
 const reference = of('reference');
 const time = of('time');
 const weekdays = of('weekdays');
+const several = (name: string, options: readonly string[]): FieldSpec[] => [
+  { name, type: 'several', options },
+];
 const deadline = (...names: string[]): FieldSpec[] =>
   names.map((name) => ({ name, type: 'date', deadline: true }));
 const section = (title: string, ...fields: FieldSpec[][]): FormSection => ({
@@ -229,7 +236,7 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
         choice('positionType'),
         number('capacityUnits', 'maxWeightLb', 'sortOrder'),
         choice('status'),
-        check('requiresLift', 'requiresAttendant'),
+        check('requiresLift', 'requiresAttendant', 'isAmbulance'),
       ),
     ],
   },
@@ -345,12 +352,13 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
       'tripsLeft',
     ],
     counted: of('left')('tripsLeft'),
-    defaults: {},
+    defaults: { isOwnNumber: false, ambulanceReason: 'NO_AMBULANCE' },
     sections: [
       section(
         'details',
         reference('memberId', 'payerId'),
         text('number'),
+        check('isOwnNumber'),
         reference('levelOfServiceId'),
         date('validFrom'),
         deadline('validTo'),
@@ -359,6 +367,12 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
         area('notes'),
       ),
       section('referrer', text('referrerFirstName', 'referrerLastName', 'referrerNpi')),
+      section(
+        'ambulance',
+        choice('ambulanceReason'),
+        text('stretcherPurpose'),
+        several('ambulanceConditions', Object.keys(AMBULANCE_CONDITIONS)),
+      ),
     ],
   },
   maintenance: {
@@ -524,6 +538,8 @@ export function toFormValues(
       values[name] = value === true;
     } else if (type === 'weekdays') {
       values[name] = Array.isArray(value) ? value.map(String) : [];
+    } else if (type === 'several') {
+      values[name] = typeof value === 'string' && value !== '' ? value.split(',') : [];
     } else {
       values[name] = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
     }
@@ -537,7 +553,7 @@ export function fromFormValues(kind: RecordKind, values: FormValues): Record<str
     fieldsOf(kind).map(({ name, type }): [string, unknown] => {
       const value = values[name];
       if (Array.isArray(value)) {
-        return [name, value];
+        return [name, type === 'several' ? value.join(',') : value];
       }
       if (typeof value !== 'string') {
         return [name, value === true];

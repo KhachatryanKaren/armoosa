@@ -125,6 +125,7 @@ describe('charges', () => {
       positionType: 'AMBULATORY',
       capacityUnits: 1,
       requiresLift: false,
+      isAmbulance: false,
       requiresAttendant: false,
       sortOrder: 0,
       status: 'ACTIVE',

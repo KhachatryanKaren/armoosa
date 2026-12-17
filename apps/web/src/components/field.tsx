@@ -27,18 +27,23 @@ export function Field({ id, label, required, hint, error, className, children }:
         )}
       </label>
       {children}
-      {error !== undefined ? (
-        <p id={`${id}-note`} className="text-danger text-xs">
-          {error}
-        </p>
-      ) : (
-        hint !== undefined && (
-          <p id={`${id}-note`} className="text-muted text-xs">
-            {hint}
-          </p>
-        )
-      )}
+      <FieldNote id={id} hint={hint} error={error} />
     </div>
+  );
+}
+
+/** The error, or else the hint. */
+export function FieldNote({ id, hint, error }: Pick<FieldProps, 'id' | 'hint' | 'error'>) {
+  const text = error ?? hint;
+  return (
+    text !== undefined && (
+      <p
+        id={`${id}-note`}
+        className={classes('text-xs', error === undefined ? 'text-muted' : 'text-danger')}
+      >
+        {text}
+      </p>
+    )
   );
 }
 

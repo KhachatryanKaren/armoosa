@@ -59,11 +59,14 @@ const MOST_TRIPS = 2000;
 const SHOWN_NOT_READY = 100;
 
 const dayOf = (date: Date) => date.toISOString().slice(0, 10);
-const diagnosisPlace = (companyId: string) => `${companyId}:authorizations:diagnosisCodes`;
+/** Opens a secret field of an authorization. */
+const opened = (companyId: string, field: string, value: string | null) =>
+  value && decrypt(value, `${companyId}:authorizations:${field}`);
 
 const TRIP_INCLUDE = {
   member: true,
   authorization: true,
+  levelOfService: { select: { isAmbulance: true } },
   pickupFacility: true,
   dropoffFacility: true,
   charge: {
@@ -679,7 +682,7 @@ export class ClaimService {
   }
 
   private facts(trip: TripRow, timezone: string, replaces: string | null): ClaimFacts {
-    const { member, authorization, charge } = trip;
+    const { companyId, member, authorization, charge } = trip;
     const clock = (moment: Date | null) => moment && toLocal(moment, timezone).time;
     const schedule = charge?.rateSchedule;
     return {
@@ -689,16 +692,21 @@ export class ClaimService {
       replaces,
       pickedUpAt: clock(trip.pickedUpAt),
       droppedOffAt: clock(trip.droppedOffAt),
+      isAmbulance: trip.levelOfService.isAmbulance,
       member: { ...member, birthDate: member.birthDate && dayOf(member.birthDate) },
       authorization: authorization && {
         number: authorization.number,
-        diagnoses:
-          authorization.diagnosisCodes &&
-          decrypt(authorization.diagnosisCodes, diagnosisPlace(trip.companyId)),
+        isOwnNumber: authorization.isOwnNumber,
+        diagnoses: opened(companyId, 'diagnosisCodes', authorization.diagnosisCodes),
         referrer: {
           firstName: authorization.referrerFirstName,
           lastName: authorization.referrerLastName,
           npi: authorization.referrerNpi,
+        },
+        ambulance: {
+          reason: authorization.ambulanceReason,
+          conditions: opened(companyId, 'ambulanceConditions', authorization.ambulanceConditions),
+          stretcherPurpose: opened(companyId, 'stretcherPurpose', authorization.stretcherPurpose),
         },
       },
       from: {
@@ -713,6 +721,7 @@ export class ClaimService {
       },
       charge: charge && {
         isOutdated: charge.isOutdated,
+        loadedMiles: charge.loadedMiles.toFixed(2),
         waitBlockMinutes: ratesSchema.parse(charge.rates).waitBlockMinutes,
         lines: charge.lines.map(({ type, code, units, rate, amount }) => ({
           type: type as ChargeLineType,

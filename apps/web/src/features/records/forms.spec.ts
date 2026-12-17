@@ -25,9 +25,9 @@ describe.each(RECORD_KINDS)('form of %s', (kind) => {
   });
 
   it('has a text for every section, field and choice', () => {
-    const choices = fields.flatMap(({ name }) => {
+    const choices = fields.flatMap(({ name, options = [] }) => {
       const schema = shape[name];
-      return schema instanceof z.ZodEnum ? schema.options.map(String) : [];
+      return schema instanceof z.ZodEnum ? schema.options.map(String) : options;
     });
     if (fields.some(({ type }) => type === 'weekdays')) {
       choices.push(...WEEKDAYS);
@@ -81,6 +81,19 @@ describe('form values', () => {
     expect(
       fromFormValues('vehicleConfigurations', toFormValues('vehicleConfigurations', item)),
     ).toMatchObject(item);
+  });
+
+  it('keeps several choices as one text', () => {
+    expect(toFormValues('authorizations').ambulanceConditions).toEqual([]);
+    const saved = { ambulanceConditions: 'NEEDS_AMBULANCE,BED_CONFINED' };
+    const values = toFormValues('authorizations', saved);
+    expect(values.ambulanceConditions).toEqual(['NEEDS_AMBULANCE', 'BED_CONFINED']);
+    expect(fromFormValues('authorizations', values)).toMatchObject(saved);
+    expect(fromFormValues('authorizations', toFormValues('authorizations'))).toMatchObject({
+      ambulanceConditions: '',
+      ambulanceReason: 'NO_AMBULANCE',
+      isOwnNumber: false,
+    });
   });
 
   it('keeps the chosen weekdays', () => {

@@ -18,7 +18,14 @@ import type { Permission } from '@armoosa/domain';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { decrypt, encrypt } from '../common/encryption.js';
-import { EXACT_RATES, NO_CLAIMS, startTestApi, type Browser, type TestApi } from '../testing.js';
+import {
+  EXACT_RATES,
+  NO_AMBULANCE,
+  NO_CLAIMS,
+  startTestApi,
+  type Browser,
+  type TestApi,
+} from '../testing.js';
 
 const DAY = '2026-01-20';
 const PERIOD = { from: '2026-01-01', to: '2026-01-31' };
@@ -197,6 +204,7 @@ describe('claims', () => {
       positionType: 'WHEELCHAIR',
       capacityUnits: 1,
       requiresLift: true,
+      isAmbulance: false,
       requiresAttendant: false,
       sortOrder: 0,
       status: 'ACTIVE',
@@ -234,6 +242,7 @@ describe('claims', () => {
       status: 'ACTIVE',
     });
     ids.authorization = await add('authorizations', {
+      ...NO_AMBULANCE,
       memberId: ids.member,
       payerId: ids.payer,
       number: 'PA-77',
@@ -406,6 +415,7 @@ describe('claims', () => {
 
     const saveDoctor = (referrerNpi: string) =>
       owner.put(path(`records/authorizations/${ids.authorization}`)).send({
+        ...NO_AMBULANCE,
         memberId: ids.member,
         payerId: ids.payer,
         number: 'PA-77',
@@ -424,14 +434,84 @@ describe('claims', () => {
     expect((await download(id)).rows).toContain('NM1*DN*1*RUIZ*ANA****XX*1234567893');
   });
 
-  it('opens files that were saved before the doctor was added', async () => {
+  it('asks why an ambulance was needed and puts its details on the claim', async () => {
+    await saveSetup().expect(200);
+    const level = await add('levelsOfService', {
+      name: 'Ambulance',
+      positionType: 'STRETCHER',
+      capacityUnits: 1,
+      requiresLift: false,
+      requiresAttendant: true,
+      isAmbulance: true,
+      sortOrder: 1,
+      status: 'ACTIVE',
+    });
+    await api.client.member.update({ where: { id: ids.member }, data: { weightLb: 154 } });
+    const tripId = await charged(10, { levelOfServiceId: level });
+    const van = await charged(5, { pickupTime: '13:00', dropoffTime: '13:40' });
+    expect(await preview()).toMatchObject({
+      claims: 1,
+      notReadyTrips: [{ tripId, problems: ['ambulance_reason'] }],
+    });
+
+    const saveOrder = (change: object) =>
+      owner.put(path(`records/authorizations/${ids.authorization}`)).send({
+        memberId: ids.member,
+        payerId: ids.payer,
+        number: 'PA-77',
+        isOwnNumber: false,
+        validFrom: '2026-01-01',
+        validTo: '2026-12-31',
+        diagnosisCodes: 'N18.6',
+        ambulanceReason: 'NEAREST_FACILITY',
+        ambulanceConditions: 'MOVED_BY_STRETCHER,NEEDS_AMBULANCE',
+        stretcherPurpose: 'Cannot sit up',
+        ...change,
+      });
+    expect((await saveOrder({ ambulanceConditions: 'HUNGRY' }).expect(400)).body).toMatchObject({
+      error: { fields: { ambulanceConditions: 'invalid' } },
+    });
+    await saveOrder({}).expect(200);
+    // What is known about the health of a passenger is never readable in the database.
+    const saved = await api.client.authorization.findUniqueOrThrow({
+      where: { id: ids.authorization },
+    });
+    expect(JSON.stringify(saved)).not.toMatch(/STRETCHER|sit up/);
+
+    await changePayer({ claimPerDay: true });
+    const rows = (await download(await batch('130.00'))).rows;
+    const details = rows.filter((row) => /^(CLM|CR1|CRC)/.test(row));
+    expect(details).toEqual([
+      'CLM*C000001*70***41:B:1*Y*A*Y*Y',
+      'CR1*LB*154**A*DH*10****CANNOT SIT UP',
+      'CRC*07*Y*09*04',
+      'CLM*C000002*60***41:B:1*Y*A*Y*Y',
+    ]);
+    expect(await chargeOf(van)).toMatchObject({ claim: { number: 'C000002' } });
+
+    // A number that the payer does not know is not a number for the payer.
+    await saveOrder({ isOwnNumber: true }).expect(200);
+    const other = await charged(1);
+    expect((await preview()).notReadyTrips).toMatchObject([
+      { tripId: other, problems: ['authorization'] },
+    ]);
+    await changePayer({ requiresAuthorization: false });
+    const second = (await download(await batch('52.00'))).rows;
+    expect(second).toContain('HI*ABK:N186');
+    expect(second.filter((row) => row.startsWith('REF*G1'))).toEqual([]);
+  });
+
+  it('opens files that were saved before the doctor and the ambulance were added', async () => {
     await saveSetup().expect(200);
     await charged(10);
     const id = await batch('70.00');
     const { content } = await api.client.claimBatch.findUniqueOrThrow({ where: { id } });
     const place = `${companyId}:claim_batch:content`;
-    const old = decrypt(content, place).replace('"referrer":null,', '');
-    expect(old).not.toContain('referrer');
+    const old = ['"referrer":null,', '"ambulance":null,', '"miles":null,'].reduce(
+      (text, field) => text.replace(field, ''),
+      decrypt(content, place),
+    );
+    expect(old).not.toMatch(/referrer|ambulance|miles/);
     await api.client.claimBatch.update({ where: { id }, data: { content: encrypt(old, place) } });
     const { rows } = await download(id);
     expect(rows.filter((row) => row.startsWith('NM1*DN'))).toEqual([]);

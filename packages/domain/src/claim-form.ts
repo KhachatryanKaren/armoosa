@@ -261,7 +261,15 @@ export function fillClaimForms(file: ClaimFile, mailingAddress: string | null): 
         sheet.text('22', 40, 50, 11, claimFrequency(claim));
         sheet.exact('22', 40, 61, 18, cleanText(claim.replaces));
       }
-      sheet.exact('23', 42, 50, 29, cleanText(claim.authorization ?? '').replace(/[\s-]/g, ''));
+      // The box has room for one number. Medicare wants the ZIP code of an ambulance there.
+      const pickupZip = claim.ambulance?.pickupZip?.slice(0, 5);
+      sheet.exact(
+        '23',
+        42,
+        50,
+        29,
+        pickupZip ?? cleanText(claim.authorization ?? '').replace(/[\s-]/g, ''),
+      );
 
       lines.forEach((line, position) => {
         const row = FIRST_SERVICE_LINE + position * 2;

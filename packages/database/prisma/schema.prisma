@@ -305,6 +305,8 @@ model LevelOfService {
   capacityUnits     Int      @map("capacity_units")
   requiresLift      Boolean  @map("requires_lift")
   requiresAttendant Boolean  @map("requires_attendant")
+  /// Claims of its trips have the details of an ambulance.
+  isAmbulance       Boolean  @default(false) @map("is_ambulance")
   maxWeightLb       Int?     @map("max_weight_lb")
   sortOrder         Int      @map("sort_order")
   status            String
@@ -708,25 +710,31 @@ model Member {
   @@map("member")
 }
 
-/// Encrypted by the API: diagnosisCodes.
+/// Encrypted by the API: diagnosisCodes, ambulanceConditions, stretcherPurpose.
 model Authorization {
-  id                String   @id @default(uuid(7)) @db.Uuid
-  companyId         String   @map("company_id") @db.Uuid
-  number            String
-  validFrom         DateTime @map("valid_from") @db.Date
-  validTo           DateTime @map("valid_to") @db.Date
-  tripsAuthorized   Int?     @map("trips_authorized")
-  diagnosisCodes    String?  @map("diagnosis_codes")
+  id                  String   @id @default(uuid(7)) @db.Uuid
+  companyId           String   @map("company_id") @db.Uuid
+  number              String
+  /// The payer gave no number, so claims do not have it.
+  isOwnNumber         Boolean  @default(false) @map("is_own_number")
+  validFrom           DateTime @map("valid_from") @db.Date
+  validTo             DateTime @map("valid_to") @db.Date
+  tripsAuthorized     Int?     @map("trips_authorized")
+  diagnosisCodes      String?  @map("diagnosis_codes")
   /// The doctor who ordered the transport.
-  referrerFirstName String?  @map("referrer_first_name")
-  referrerLastName  String?  @map("referrer_last_name")
-  referrerNpi       String?  @map("referrer_npi")
-  notes             String?
-  memberId          String   @map("member_id") @db.Uuid
-  payerId           String   @map("payer_id") @db.Uuid
-  levelOfServiceId  String?  @map("level_of_service_id") @db.Uuid
-  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  referrerFirstName   String?  @map("referrer_first_name")
+  referrerLastName    String?  @map("referrer_last_name")
+  referrerNpi         String?  @map("referrer_npi")
+  /// Why an ambulance was needed. NO_AMBULANCE for all other rides.
+  ambulanceReason     String   @default("NO_AMBULANCE") @map("ambulance_reason")
+  ambulanceConditions String?  @map("ambulance_conditions")
+  stretcherPurpose    String?  @map("stretcher_purpose")
+  notes               String?
+  memberId            String   @map("member_id") @db.Uuid
+  payerId             String   @map("payer_id") @db.Uuid
+  levelOfServiceId    String?  @map("level_of_service_id") @db.Uuid
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   company        Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
   member         Member          @relation(fields: [companyId, memberId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)

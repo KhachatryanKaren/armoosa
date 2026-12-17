@@ -60,6 +60,44 @@ export interface ClaimSetup {
 /** Transport for patients that is not an ambulance: "Non-emergency Medical Transport (VAN)". */
 export const NEMT_TAXONOMY = '343900000X';
 
+/** Why an ambulance went to this place, with the code of X12. The payer wants exactly one. */
+export const AMBULANCE_REASONS = {
+  NEAREST_FACILITY: 'A',
+  PREFERRED_DOCTOR: 'B',
+  NEAR_FAMILY: 'C',
+  SPECIALIST: 'D',
+  REHABILITATION: 'E',
+} as const;
+export type AmbulanceReason = keyof typeof AMBULANCE_REASONS;
+
+/** What was true about the passenger in an ambulance, with the code of X12. */
+export const AMBULANCE_CONDITIONS = {
+  NEEDS_AMBULANCE: '09',
+  BED_CONFINED: '12',
+  MOVED_BY_STRETCHER: '04',
+  HOSPITAL_ADMISSION: '01',
+  UNCONSCIOUS: '05',
+  RESTRAINED: '07',
+  EMERGENCY: '06',
+  BLEEDING: '08',
+} as const;
+export type AmbulanceCondition = keyof typeof AMBULANCE_CONDITIONS;
+
+const isOneOf = <T extends object>(names: T, name: string): name is Extract<keyof T, string> =>
+  Object.hasOwn(names, name);
+
+/** Splits `BED_CONFINED,NEEDS_AMBULANCE`. `null` when one of them is unknown. */
+export function parseConditions(text: string): AmbulanceCondition[] | null {
+  const names = text
+    .split(',')
+    .map((name) => name.trim())
+    .filter((name) => name !== '');
+  const known = Object.keys(AMBULANCE_CONDITIONS) as AmbulanceCondition[];
+  return names.every((name) => isOneOf(AMBULANCE_CONDITIONS, name))
+    ? known.filter((name) => names.includes(name))
+    : null;
+}
+
 /** The tenth digit of an NPI is a check digit, so most typing mistakes are found. */
 export function isNpi(value: string): boolean {
   if (!/^[12]\d{9}$/.test(value)) {
@@ -212,7 +250,19 @@ export interface ClaimTrip {
   readonly serviceDate: string;
   readonly from: ClaimPlace;
   readonly to: ClaimPlace;
+  /** How far an ambulance drove with the passenger. `null` for other vehicles. */
+  readonly miles: string | null;
   readonly lines: readonly ClaimLine[];
+}
+
+/** What a claim tells about the passenger of an ambulance. */
+export interface ClaimAmbulance {
+  readonly weightLb: number | null;
+  readonly reason: AmbulanceReason;
+  readonly conditions: readonly AmbulanceCondition[];
+  readonly stretcherPurpose: string | null;
+  /** Only when the payer wants it in box 23 of the paper form. */
+  readonly pickupZip: string | null;
 }
 
 export interface ClaimPatient {
@@ -239,6 +289,8 @@ export interface ClaimContent {
   readonly diagnoses: readonly string[];
   readonly authorization: string | null;
   readonly referrer: ClaimReferrer | null;
+  /** `null` when no ambulance was used. */
+  readonly ambulance: ClaimAmbulance | null;
   readonly trips: readonly ClaimTrip[];
   readonly total: string;
 }
@@ -259,6 +311,7 @@ export interface ClaimFacts {
   /** `HH:mm` on the clock of the company. */
   readonly pickedUpAt: string | null;
   readonly droppedOffAt: string | null;
+  readonly isAmbulance: boolean;
   readonly member: {
     readonly firstName: string;
     readonly middleName: string | null;
@@ -267,6 +320,7 @@ export interface ClaimFacts {
     readonly policyNumber: string | null;
     readonly birthDate: string | null;
     readonly sex: string;
+    readonly weightLb: number | null;
     readonly street: string | null;
     readonly unit: string | null;
     readonly city: string | null;
@@ -275,11 +329,18 @@ export interface ClaimFacts {
   };
   readonly authorization: {
     readonly number: string;
+    /** The payer does not know this number. The company needs it only to save the order. */
+    readonly isOwnNumber: boolean;
     readonly diagnoses: string | null;
     readonly referrer: {
       readonly firstName: string | null;
       readonly lastName: string | null;
       readonly npi: string | null;
+    };
+    readonly ambulance: {
+      readonly reason: string;
+      readonly conditions: string | null;
+      readonly stretcherPurpose: string | null;
     };
   } | null;
   readonly from: ClaimPlaceFacts;
@@ -287,6 +348,7 @@ export interface ClaimFacts {
   /** The saved price. `null` when nobody has entered it. */
   readonly charge: {
     readonly isOutdated: boolean;
+    readonly loadedMiles: string;
     readonly waitBlockMinutes: number;
     readonly lines: readonly ChargeLine[];
   } | null;
@@ -304,6 +366,8 @@ export const CLAIM_TRIP_PROBLEMS = [
   'authorization',
   'diagnosis',
   'referrer',
+  'ambulance_reason',
+  'ambulance_miles',
   'pickup_address',
   'dropoff_address',
   'pickup_letter',
@@ -353,6 +417,17 @@ function completeReferrer(authorization: ClaimFacts['authorization']): ClaimRefe
     : null;
 }
 
+/**
+ * Miles as Medicare wants them: up to the next tenth, and from 100 miles up to the next whole mile.
+ * More than four digits are refused.
+ */
+function ambulanceMiles(charge: NonNullable<ClaimFacts['charge']>): string {
+  const billed = charge.lines.find(({ type }) => type === 'LOADED_MILES')?.units;
+  const miles = toHundredths(billed ?? charge.loadedMiles);
+  const step = miles >= 10_000n ? 100n : 10n;
+  return fromHundredths(((miles + step - 1n) / step) * step);
+}
+
 /** The letter for the kind of a place. `null` when nobody can know it. */
 function placeLetter(
   { facility }: ClaimPlaceFacts,
@@ -397,8 +472,10 @@ export function prepareClaim(
     'member_number',
   );
   const home = need(memberAddress(member), 'member_address');
+  const authorizationNumber =
+    authorization === null || authorization.isOwnNumber ? null : authorization.number;
   if (rules.requiresAuthorization) {
-    need(authorization, 'authorization');
+    need(authorizationNumber, 'authorization');
   }
   const diagnoses = need(
     parseDiagnoses(authorization?.diagnoses?.trim() || (rules.claimDefaultDiagnosis ?? '')),
@@ -414,6 +491,27 @@ export function prepareClaim(
   const from = need(parseAddress(facts.from.address), 'pickup_address');
   const to = need(parseAddress(facts.to.address), 'dropoff_address');
 
+  const miles = facts.isAmbulance ? ambulanceMiles(charge) : null;
+  let ambulance: ClaimAmbulance | null = null;
+  if (facts.isAmbulance) {
+    const {
+      reason = '',
+      conditions = null,
+      stretcherPurpose = null,
+    } = authorization?.ambulance ?? {};
+    if (isOneOf(AMBULANCE_REASONS, reason)) {
+      ambulance = {
+        weightLb: member.weightLb,
+        reason,
+        conditions: parseConditions(conditions ?? '') ?? [],
+        stretcherPurpose,
+        pickupZip: rules.claimType === 'CLAIM_MEDICARE' ? (from?.zip ?? null) : null,
+      };
+    } else {
+      problems.add('ambulance_reason');
+    }
+  }
+
   const ends: string[] = [];
   if (rules.claimPlaceLetters) {
     const first = need(placeLetter(facts.from, from, home), 'pickup_letter');
@@ -421,6 +519,9 @@ export function prepareClaim(
     ends.push(`${first ?? ''}${last ?? ''}`);
   }
   const wasDriven = charge.lines.some(({ type }) => type === 'BASE');
+  if (miles === '0.00' && wasDriven) {
+    problems.add('ambulance_miles');
+  }
   if (rules.claimNightModifier && wasDriven) {
     need(facts.pickedUpAt, 'pickup_time');
   }
@@ -480,8 +581,9 @@ export function prepareClaim(
       replaces: facts.replaces,
       patient: { id, firstName, middleName, lastName, birthDate, sex, address: home },
       diagnoses,
-      authorization: authorization?.number ?? null,
+      authorization: authorizationNumber,
       referrer,
+      ambulance,
       total: fromHundredths(total),
       trips: [
         {
@@ -490,6 +592,7 @@ export function prepareClaim(
           serviceDate: facts.serviceDate,
           from: { name: facts.from.label, address: from },
           to: { name: facts.to.label, address: to },
+          miles,
           lines,
         },
       ],
@@ -502,7 +605,8 @@ const MOST_LINES = 50;
 
 /**
  * Puts the trips of one passenger and one day together, when the payer wants it. They must have
- * the same authorization, diagnoses and doctor, because a claim has these only once.
+ * the same authorization, diagnoses, doctor and details of an ambulance, because a claim has these
+ * only once.
  * A corrected claim always has all its trips again, because it replaces the old one as a whole.
  */
 export function joinClaims(
@@ -513,9 +617,12 @@ export function joinClaims(
   const linesOf = ({ trips }: ClaimContent) =>
     trips.reduce((count, { lines }) => count + lines.length, 0);
   for (const { memberId, content } of claims) {
-    const { authorization, diagnoses, referrer, replaces, trips } = content;
+    const { authorization, diagnoses, referrer, ambulance, replaces, trips } = content;
     const day = trips[0]?.serviceDate;
-    const key = JSON.stringify([replaces, memberId, day, authorization, diagnoses, referrer]);
+    const key = JSON.stringify([
+      [replaces, memberId, day, authorization],
+      [diagnoses, referrer, ambulance],
+    ]);
     const index =
       perDay || replaces !== null
         ? joined.findIndex(

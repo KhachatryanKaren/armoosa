@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { write837P, type ClaimFile } from './claim-file.js';
 import {
+  AMBULANCE_CONDITIONS,
   claimPayerProblems,
   cleanText,
   isNpi,
@@ -8,9 +9,11 @@ import {
   missingForClaims,
   NEMT_TAXONOMY,
   parseAddress,
+  parseConditions,
   parseDiagnoses,
   parseServiceCode,
   prepareClaim,
+  type AmbulanceCondition,
   type ClaimContent,
   type ClaimFacts,
   type ClaimRules,
@@ -132,6 +135,7 @@ const facts: ClaimFacts = {
   replaces: null,
   pickedUpAt: '09:15',
   droppedOffAt: '09:50',
+  isAmbulance: false,
   member: {
     firstName: 'José',
     middleName: null,
@@ -140,6 +144,7 @@ const facts: ClaimFacts = {
     policyNumber: null,
     birthDate: '1950-02-03',
     sex: 'MALE',
+    weightLb: 154,
     street: '1 Main St',
     unit: null,
     city: 'Glendale',
@@ -148,8 +153,10 @@ const facts: ClaimFacts = {
   },
   authorization: {
     number: 'PA-77',
+    isOwnNumber: false,
     diagnoses: 'N18.6, Z99.2',
     referrer,
+    ambulance: { reason: 'NO_AMBULANCE', conditions: null, stretcherPurpose: null },
   },
   from: { label: 'Home', address: '1 Main St, Glendale, CA 91204', facility: null },
   to: {
@@ -159,6 +166,7 @@ const facts: ClaimFacts = {
   },
   charge: {
     isOutdated: false,
+    loadedMiles: '6.30',
     waitBlockMinutes: 30,
     lines: [
       { type: 'BASE', code: 'A0130', units: '1.00', rate: '50.00', amount: '50.00' },
@@ -212,7 +220,7 @@ describe('a trip on a claim', () => {
     const lines = [
       { type: 'BASE', code: 'A0130-UJ', units: '1.00', rate: '50.00', amount: '50.00' },
     ] as const;
-    const charge = { isOutdated: false, waitBlockMinutes: 1, lines };
+    const charge = { ...facts.charge!, waitBlockMinutes: 1, lines };
     expect(
       codesOf(contentOf({ charge, pickedUpAt: '20:00' }, { claimNightModifier: true })),
     ).toEqual(['A0130-UJ']);
@@ -220,7 +228,7 @@ describe('a trip on a claim', () => {
 
   it('takes a code of today when the price was saved without one', () => {
     const escort = { type: 'ESCORT', code: null, units: '1.00', rate: '10.00', amount: '10.00' };
-    const charge = { isOutdated: false, waitBlockMinutes: 1, lines: [escort] } as const;
+    const charge = { ...facts.charge!, waitBlockMinutes: 1, lines: [escort] };
     expect(codesOf(contentOf({ charge: charge as ClaimFacts['charge'] }))).toEqual(['A0424']);
     expect(prepare({ charge: charge as ClaimFacts['charge'], codes: {} }).problems).toEqual([
       'escort_code',
@@ -262,8 +270,7 @@ describe('a trip on a claim', () => {
   it('asks for the doctor only when the payer needs one, and never sends half of one', () => {
     const withDoctor = (change: object) => ({
       authorization: {
-        number: 'PA-77',
-        diagnoses: 'N18.6',
+        ...facts.authorization!,
         referrer: { firstName: null, lastName: 'Ruiz', npi: '1234567893', ...change },
       },
     });
@@ -291,8 +298,17 @@ describe('a trip on a claim', () => {
       authorization: null,
     });
     expect(
-      contentOf({ authorization: { number: 'PA-77', diagnoses: null, referrer } }, usual).diagnoses,
+      contentOf({ authorization: { ...facts.authorization!, diagnoses: null } }, usual).diagnoses,
     ).toEqual(['Z029']);
+  });
+
+  it('keeps a number of the company to itself', () => {
+    const own = { authorization: { ...facts.authorization!, isOwnNumber: true } };
+    expect(contentOf(own, { requiresAuthorization: false })).toMatchObject({
+      authorization: null,
+      diagnoses: ['N186', 'Z992'],
+    });
+    expect(prepare(own).problems).toEqual(['authorization']);
   });
 
   it('prefers the policy number over the member number', () => {
@@ -336,7 +352,7 @@ describe('one claim for a day', () => {
   it('keeps apart what cannot be on one claim', () => {
     const otherDay = contentOf({ serviceDate: '2026-12-16' });
     const otherNumber = contentOf({
-      authorization: { number: 'PA-78', diagnoses: 'N18.6, Z99.2', referrer },
+      authorization: { ...facts.authorization!, number: 'PA-78' },
     });
     for (const other of [
       { memberId: 'b', content: back },
@@ -349,6 +365,74 @@ describe('one claim for a day', () => {
     // 17 trips with 3 lines each are more than the 50 lines of a claim.
     const many = Array.from({ length: 17 }, () => one);
     expect(joinClaims(many, true).map(({ content }) => content.trips.length)).toEqual([16, 1]);
+  });
+});
+
+describe('an ambulance', () => {
+  const order = {
+    reason: 'SPECIALIST',
+    conditions: 'BED_CONFINED,NEEDS_AMBULANCE',
+    stretcherPurpose: 'Cannot sit up',
+  };
+  const byAmbulance = (change: Partial<ClaimFacts> = {}) => ({
+    isAmbulance: true,
+    authorization: { ...facts.authorization!, ambulance: order },
+    ...change,
+  });
+  const milesOf = (units: string) =>
+    contentOf(byAmbulance({ charge: { ...facts.charge!, lines: [], loadedMiles: units } })).trips[0]
+      ?.miles;
+
+  it('tells why it was needed and how far it drove', () => {
+    const content = contentOf(byAmbulance());
+    expect(content.ambulance).toEqual({
+      weightLb: 154,
+      reason: 'SPECIALIST',
+      conditions: ['NEEDS_AMBULANCE', 'BED_CONFINED'],
+      stretcherPurpose: 'Cannot sit up',
+      pickupZip: null,
+    });
+    expect(content.trips[0]?.miles).toBe('6.30');
+    expect(contentOf(byAmbulance({ isAmbulance: false }))).toMatchObject({
+      ambulance: null,
+      trips: [{ miles: null }],
+    });
+    expect(contentOf(byAmbulance(), { claimType: 'CLAIM_MEDICARE' }).ambulance?.pickupZip).toBe(
+      '91204',
+    );
+  });
+
+  it('rounds the miles up like Medicare', () => {
+    expect(['0.01', '12.30', '12.31', '99.99', '100.01'].map(milesOf)).toEqual([
+      '0.10',
+      '12.30',
+      '12.40',
+      '100.00',
+      '101.00',
+    ]);
+  });
+
+  it('needs a reason, and miles when it drove', () => {
+    expect(prepare({ isAmbulance: true }).problems).toEqual(['ambulance_reason']);
+    expect(prepare({ isAmbulance: true, authorization: null }).problems).toContain(
+      'ambulance_reason',
+    );
+    const lines = facts.charge!.lines.slice(0, 1);
+    const charge = { ...facts.charge!, lines, loadedMiles: '0.00' };
+    expect(prepare(byAmbulance({ charge })).problems).toEqual(['ambulance_miles']);
+    expect(prepare({ charge }).problems).toEqual([]);
+  });
+
+  it('is never on one claim with another vehicle', () => {
+    const one = { memberId: 'a', content: contentOf(byAmbulance()) };
+    expect(joinClaims([one, one], true)).toHaveLength(1);
+    expect(joinClaims([one, { memberId: 'a', content: contentOf() }], true)).toHaveLength(2);
+  });
+
+  it('knows the names of conditions', () => {
+    expect(parseConditions('')).toEqual([]);
+    expect(parseConditions('BED_CONFINED,HUNGRY')).toBeNull();
+    expect(parseConditions('toString')).toBeNull();
   });
 });
 
@@ -476,6 +560,55 @@ describe('837P file', () => {
     expect(claimOf(false)).toEqual(['CLM*C2*110***41:B:7*Y*A*Y*Y', 'REF*G1*PA-77', 'REF*F8*ICN-1']);
     // A cancellation has the same content, only with another code.
     expect(claimOf(true)).toEqual(['CLM*C2*110***41:B:8*Y*A*Y*Y', 'REF*G1*PA-77', 'REF*F8*ICN-1']);
+  });
+
+  it('writes the details of an ambulance between the numbers and the diagnoses', () => {
+    const ambulance = {
+      weightLb: 154,
+      reason: 'SPECIALIST',
+      conditions: ['NEEDS_AMBULANCE', 'BED_CONFINED'],
+      stretcherPurpose: 'Cannot sit up',
+      pickupZip: null,
+    } as const;
+    const first = contentOf();
+    const trips = [
+      { ...first.trips[0]!, miles: '6.30' },
+      { ...back.trips[0]!, miles: '6.30' },
+      { ...back.trips[0]!, miles: '7.00' },
+    ];
+    const claimOf = (change: object) =>
+      rowsOf({
+        payer: { ...file.payer, sendsAddresses: false },
+        claims: [
+          { ...first, trips, ambulance: { ...ambulance, ...change }, number: 'C1', isVoid: false },
+        ],
+      });
+    const rows = claimOf({});
+    const start = rows.findIndex((row) => row.startsWith('CLM*'));
+    expect(rows.slice(start + 1, start + 6)).toEqual([
+      'REF*G1*PA-77',
+      'CR1*LB*154**D*DH*6.3****CANNOT SIT UP',
+      'CRC*07*Y*09*12',
+      'HI*ABK:N186*ABF:Z992',
+      'NM1*DN*1*RUIZ*ANA****XX*1234567893',
+    ]);
+    // The addresses are always sent, and the distance again only where it is different.
+    expect(rows.filter((row) => row.startsWith('NM1*PW'))).toHaveLength(1 + 2 * 3);
+    const third = rows.indexOf('LX*7');
+    expect(rows.slice(third + 1, third + 4)).toEqual([
+      'SV1*HC:A0130*61.1*UN*1***1:2',
+      'CR1*LB*154**D*DH*7****CANNOT SIT UP',
+      'DTP*472*D8*20261215',
+    ]);
+    expect(rows.filter((row) => row.startsWith('CR1'))).toHaveLength(4);
+
+    const all = Object.keys(AMBULANCE_CONDITIONS) as AmbulanceCondition[];
+    const little = { weightLb: null, stretcherPurpose: null };
+    expect(
+      claimOf({ ...little, conditions: all }).filter((row) => /^(CR1\*\*.*6|CRC)/.test(row)),
+    ).toEqual(['CR1****D*DH*6.3', 'CRC*07*Y*09*12*04*01*05', 'CRC*07*Y*07*06*08']);
+    const none = claimOf({ ...little, conditions: [] });
+    expect(none.filter((row) => row.startsWith('CRC'))).toEqual([]);
   });
 
   it('follows the wishes of the payer', () => {

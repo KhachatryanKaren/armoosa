@@ -7,7 +7,7 @@ import { Controller, useWatch, type Control, type UseFormRegister } from 'react-
 import { z } from 'zod';
 import { Button } from '@/components/button';
 import { Notice } from '@/components/feedback';
-import { Checkbox, Field, fieldAria, Input, Select, Textarea } from '@/components/field';
+import { Checkbox, Field, fieldAria, FieldNote, Input, Select, Textarea } from '@/components/field';
 import { Question } from '@/components/question';
 import { Weekdays } from '@/components/weekdays';
 import { useCompany } from '@/features/auth/session';
@@ -237,6 +237,40 @@ function RecordField({ kind, spec, error, register, control, names, onPick }: Re
             }}
           />
         )}
+      />
+    );
+  }
+
+  if (type === 'several') {
+    return (
+      <Controller
+        name={name}
+        control={control}
+        render={({ field }) => {
+          const chosen = Array.isArray(field.value) ? field.value : [];
+          return (
+            <fieldset className="sm:col-span-2" aria-describedby={aria['aria-describedby']}>
+              <legend className="mb-1 font-medium">{label}</legend>
+              <div className="grid gap-x-4 sm:grid-cols-2">
+                {(spec.options ?? []).map((option) => (
+                  <Checkbox
+                    key={option}
+                    label={text.choice(option)}
+                    checked={chosen.includes(option)}
+                    onChange={({ target }) =>
+                      field.onChange(
+                        target.checked
+                          ? [...chosen, option]
+                          : chosen.filter((other) => other !== option),
+                      )
+                    }
+                  />
+                ))}
+              </div>
+              <FieldNote id={id} hint={hint} error={error} />
+            </fieldset>
+          );
+        }}
       />
     );
   }

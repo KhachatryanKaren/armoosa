@@ -1,6 +1,9 @@
 import {
+  AMBULANCE_CONDITIONS,
+  AMBULANCE_REASONS,
   cleanText,
   type ClaimAddress,
+  type ClaimAmbulance,
   type ClaimContent,
   type ClaimIdType,
   type ClaimPlace,
@@ -65,6 +68,9 @@ export const claimFrequency = ({
 }: Pick<ClaimFile['claims'][number], 'replaces' | 'isVoid'>): '1' | '7' | '8' =>
   isVoid ? '8' : replaces === null ? '1' : '7';
 
+/** One row has at most five conditions. */
+const CONDITIONS_PER_ROW = 5;
+
 const digits = (text: string) => text.replace(/\D/g, '');
 /** Numbers have no zeros at the end: `50.00` is `50`. */
 const number = (value: string) => value.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
@@ -96,6 +102,23 @@ export function write837P(file: ClaimFile): string {
     // Only the last address may have a name.
     add('NM1', kind, '2', kind === '45' ? text(name, 60) : '');
     address(where);
+  };
+
+  const ambulanceRide = (ambulance: ClaimAmbulance, miles: string | null) => {
+    const { weightLb, reason, stretcherPurpose } = ambulance;
+    add(
+      'CR1',
+      weightLb === null ? '' : 'LB',
+      weightLb === null ? '' : String(weightLb),
+      '',
+      AMBULANCE_REASONS[reason],
+      'DH',
+      number(miles ?? '0'),
+      '',
+      '',
+      '',
+      text(stretcherPurpose, 80),
+    );
   };
 
   const [day = '', time = ''] = file.createdAt.split('T').map(digits);
@@ -150,7 +173,8 @@ export function write837P(file: ClaimFile): string {
   add('REF', 'EI', sender.taxId);
 
   file.claims.forEach((claim, index) => {
-    const { patient, diagnoses, trips } = claim;
+    const { patient, diagnoses, trips, ambulance } = claim;
+    const [first] = trips;
     add('HL', String(index + 2), '1', '22', '0');
     add('SBR', 'P', '18', '', '', '', '', '', '', FILING_CODES[payer.claimType]);
     add(
@@ -191,13 +215,21 @@ export function write837P(file: ClaimFile): string {
     if (claim.replaces !== null) {
       add('REF', 'F8', text(claim.replaces, 50));
     }
+    if (ambulance !== null && first !== undefined) {
+      ambulanceRide(ambulance, first.miles);
+      const codes = ambulance.conditions.map((name) => AMBULANCE_CONDITIONS[name]);
+      for (let at = 0; at < codes.length; at += CONDITIONS_PER_ROW) {
+        add('CRC', '07', 'Y', ...codes.slice(at, at + CONDITIONS_PER_ROW));
+      }
+    }
     add('HI', ...diagnoses.map((code, position) => `${position === 0 ? 'ABK' : 'ABF'}:${code}`));
     if (claim.referrer !== null) {
       const { lastName, firstName, npi } = claim.referrer;
       add('NM1', 'DN', '1', text(lastName, 60), text(firstName, 35), '', '', '', 'XX', npi);
     }
-    const [first] = trips;
-    if (payer.sendsAddresses && first !== undefined) {
+    // For an ambulance they are never optional.
+    const sendsAddresses = payer.sendsAddresses || ambulance !== null;
+    if (sendsAddresses && first !== undefined) {
       place('PW', first.from);
       place('45', first.to);
     }
@@ -218,13 +250,17 @@ export function write837P(file: ClaimFile): string {
           '',
           pointers.join(':'),
         );
+        // Only what is different from the claim is written again.
+        if (ambulance !== null && trip.miles !== first?.miles) {
+          ambulanceRide(ambulance, trip.miles);
+        }
         add('DTP', '472', 'D8', digits(trip.serviceDate));
         add('REF', '6R', `${claim.number}-${position}`);
         if (line.note !== null) {
           add('NTE', 'ADD', text(line.note, 80));
         }
         // The addresses of the claim are those of its first trip.
-        if (payer.sendsAddresses && trip !== first) {
+        if (sendsAddresses && trip !== first) {
           place('PW', trip.from);
           place('45', trip.to);
         }

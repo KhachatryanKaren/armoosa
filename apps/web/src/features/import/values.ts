@@ -33,7 +33,7 @@ type Reader = (text: string) => unknown;
  */
 function readerOf(
   kind: ImportKind,
-  { name, type }: FieldSpec,
+  { name, type, options }: FieldSpec,
   column: readonly string[],
   choiceText: (value: string) => string,
 ): Reader {
@@ -63,6 +63,19 @@ function readerOf(
         ]),
       ]);
       return (text) => known.get(plain(text)) ?? text;
+    }
+    case 'several': {
+      const known = new Map(
+        (options ?? []).flatMap((option): [string, string][] => [
+          [plain(option), option],
+          [plain(choiceText(option)), option],
+        ]),
+      );
+      return (text) =>
+        text
+          .split(/[,;]/)
+          .map((part) => known.get(plain(part)) ?? part.trim())
+          .join(',');
     }
     default:
       // Excel drops the zero at the start of `02139` when it takes it for a number.

@@ -1,4 +1,13 @@
-import { CLAIM_TYPES, isNpi, MILE_ROUNDINGS, parseDiagnoses, SEVERITIES } from '@armoosa/domain';
+import {
+  AMBULANCE_REASONS,
+  CLAIM_TYPES,
+  isNpi,
+  MILE_ROUNDINGS,
+  parseConditions,
+  parseDiagnoses,
+  SEVERITIES,
+  type AmbulanceReason,
+} from '@armoosa/domain';
 import { z } from 'zod';
 import { optionalTextSchema as optionalText, textSchema as text } from '../common.js';
 import {
@@ -56,6 +65,8 @@ export const levelOfServiceSchema = z.object({
   capacityUnits: wholeNumber(1, 10),
   requiresLift: z.boolean(),
   requiresAttendant: z.boolean(),
+  /** Claims of its trips have the details of an ambulance. */
+  isAmbulance: z.boolean(),
   maxWeightLb: optionalWholeNumber(50, 1500),
   sortOrder: wholeNumber(0, 999),
   status: activeStatus,
@@ -296,6 +307,8 @@ export const authorizationSchema = z
     memberId: reference,
     payerId: reference,
     number: text(60),
+    /** The payer gave no number, so claims do not have it. */
+    isOwnNumber: z.boolean(),
     levelOfServiceId: optionalReference,
     validFrom: date,
     validTo: date,
@@ -306,6 +319,15 @@ export const authorizationSchema = z
     referrerNpi: optionalText(20)
       .transform((value) => value?.replace(/[\s-]/g, '') ?? null)
       .refine((value) => value === null || isNpi(value), { message: 'invalid_npi' }),
+    ambulanceReason: choice([
+      'NO_AMBULANCE',
+      ...(Object.keys(AMBULANCE_REASONS) as AmbulanceReason[]),
+    ]),
+    /** Names with commas, because secret fields are texts. */
+    ambulanceConditions: optionalText(200)
+      .refine((value) => value === null || parseConditions(value) !== null, { message: 'invalid' })
+      .transform((value) => (value === null ? null : (parseConditions(value) ?? []).join(','))),
+    stretcherPurpose: optionalText(80),
     notes,
   })
   .refine((value) => inOrder(value.validFrom, value.validTo), {

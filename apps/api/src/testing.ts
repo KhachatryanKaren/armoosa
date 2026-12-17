@@ -26,6 +26,8 @@ export const NO_CLAIMS = {
   claimTimes: true,
   claimNeedsReferrer: false,
 };
+/** What an authorization also needs, when a test is not about ambulances. */
+export const NO_AMBULANCE = { isOwnNumber: false, ambulanceReason: 'NO_AMBULANCE' };
 export const EXACT_RATES = { mileRounding: 'EXACT', waitBlockMinutes: 1 };
 
 /** A signed-in browser. */

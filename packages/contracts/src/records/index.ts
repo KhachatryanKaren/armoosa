@@ -64,7 +64,7 @@ export const RECORDS = {
     area: 'authorizations',
     input: schemas.authorizationSchema,
     references: { memberId: 'members', payerId: 'payers', levelOfServiceId: 'levelsOfService' },
-    secret: ['diagnosisCodes'],
+    secret: ['diagnosisCodes', 'ambulanceConditions', 'stretcherPurpose'],
     counted: ['tripsLeft'],
   },
   maintenance: {
