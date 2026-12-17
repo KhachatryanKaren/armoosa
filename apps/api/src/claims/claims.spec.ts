@@ -437,6 +437,188 @@ describe('claims', () => {
     expect(rows).toContain('HI*ABK:N186');
   });
 
+  describe('answers of the payer', () => {
+    const answer = (id: string, claimIds: string[], change: object = {}, by = owner) =>
+      by.post(path(`claims/batches/${id}/answers`)).send({
+        claimIds,
+        kind: 'PAID',
+        answeredOn: '2026-02-10',
+        ...change,
+      });
+    const fieldsOf = (body: unknown) =>
+      z.object({ error: z.object({ fields: z.record(z.string(), z.string()) }) }).parse(body).error
+        .fields;
+
+    /** Two sent claims: 70.00 and 60.00. */
+    async function sent(): Promise<{ id: string; claims: [string, string]; trips: string[] }> {
+      await saveSetup().expect(200);
+      const trips = [await charged(10), await charged(5)];
+      const id = await batch('130.00');
+      await step(id, '/sent', { isSent: true }).expect(204);
+      const [first, second] = (await open(id)).claims;
+      return { id, claims: [first?.id ?? '', second?.id ?? ''], trips };
+    }
+
+    it('adds up what the payer says, and takes back a wrong entry', async () => {
+      const { id, claims } = await sent();
+      expect((await list('WAITING')).total).toBe(1);
+      expect((await list('REFUSED')).total).toBe(0);
+      await answer(id, claims, { kind: 'ACCEPTED' }).expect(204);
+      expect((await open(id)).batch).toMatchObject({ paid: '0.00', waiting: 2, refused: 0 });
+
+      const [first, second] = claims;
+      const paid = { amount: '40.50', payerNumber: 'ICN-1', reference: 'Check 7' };
+      await answer(id, [first], paid).expect(204);
+      await answer(id, [second], { kind: 'REFUSED', note: 'CO-16' }).expect(204);
+      const opened = await open(id);
+      expect(opened.batch).toMatchObject({ paid: '40.50', waiting: 0, refused: 1 });
+      expect(opened.claims).toMatchObject([
+        { answer: 'PAID', paid: '40.50', payerNumber: 'ICN-1' },
+        { answer: 'REFUSED', paid: '0.00', payerNumber: null },
+      ]);
+      expect(opened.claims[0]?.answers).toMatchObject([
+        { kind: 'ACCEPTED', amount: null },
+        { kind: 'PAID', amount: '40.50', reference: 'Check 7', cancelReason: null },
+      ]);
+      expect((await list('WAITING')).total).toBe(0);
+      expect((await list('REFUSED')).items).toEqual([opened.batch]);
+
+      const tooMuch = await answer(id, [first], { amount: '29.51' }).expect(400);
+      expect(fieldsOf(tooMuch.body)).toEqual({ amount: 'more_than_claim' });
+      // Without an amount the rest is paid.
+      await answer(id, [first]).expect(204);
+      expect((await open(id)).batch.paid).toBe('70.00');
+      expect(codeOf((await answer(id, [first]).expect(409)).body)).toBe('claim_step_not_allowed');
+
+      const wrong = (await open(id)).claims[0]?.answers[1]?.id ?? '';
+      await step(id, `/answers/${wrong}/cancel`, { reason: 'Other claim' }).expect(204);
+      await step(id, `/answers/${wrong}/cancel`, { reason: 'Again' }).expect(409);
+      expect((await open(id)).claims[0]).toMatchObject({ paid: '29.50', payerNumber: null });
+    });
+
+    it('puts a late entry at its day', async () => {
+      const {
+        id,
+        claims: [first],
+      } = await sent();
+      await answer(id, [first], { kind: 'REFUSED', note: 'x' }).expect(204);
+      await answer(id, [first], { answeredOn: '2026-02-01', amount: '70.00' }).expect(204);
+      expect((await open(id)).claims[0]).toMatchObject({ answer: 'REFUSED', paid: '0.00' });
+      await answer(id, [first], { answeredOn: '2026-02-11' }).expect(204);
+      const refusal = (await open(id)).claims[0]?.answers.find(({ kind }) => kind === 'REFUSED');
+      const refused = await step(id, `/answers/${refusal?.id}/cancel`, { reason: 'x' }).expect(409);
+      expect(codeOf(refused.body)).toBe('claim_answer_needed');
+    });
+
+    it('refuses answers that cannot be right', async () => {
+      const { id, claims } = await sent();
+      const [first] = claims;
+      for (const [claimIds, change, field] of [
+        [[first], { kind: 'REFUSED' }, 'note'],
+        [[first], { kind: 'ACCEPTED', amount: '5.00' }, 'amount'],
+        [[first], { amount: '0' }, 'amount'],
+        [[first], { answeredOn: '2099-01-01' }, 'answeredOn'],
+        [claims, { amount: '5.00' }, 'amount'],
+        [claims, { payerNumber: 'ICN' }, 'payerNumber'],
+      ] as const) {
+        const refused = await answer(id, [...claimIds], change).expect(400);
+        expect(Object.keys(fieldsOf(refused.body))).toEqual([field]);
+      }
+      await answer(id, [FOREIGN_ID]).expect(409);
+      await answer(id, [first]).expect(204);
+      expect(codeOf((await step(id, '/sent', { isSent: false }).expect(409)).body)).toBe(
+        'claim_has_answers',
+      );
+      for (const rest of ['/cancel', `/claims/${first}/cancel`]) {
+        expect(codeOf((await step(id, rest, { reason: 'x' }).expect(409)).body)).toBe('claim_paid');
+      }
+
+      const reader = await employee(['claims:view']);
+      await answer(id, [first], {}, reader).expect(403);
+      const other = await api.createCompany(`claims-answers-${companyNumber}`);
+      const stranger = await api.join(other.token);
+      await stranger
+        .post(path(`claims/batches/${id}/answers`, other.companyId))
+        .send({ claimIds: [first], kind: 'PAID', answeredOn: '2026-02-10' })
+        .expect(404);
+
+      await charged(1, { serviceDate: '2026-01-25' });
+      const waiting = await batch('52.00');
+      const [unsent] = (await open(waiting)).claims;
+      const early = await answer(waiting, [unsent?.id ?? '']).expect(409);
+      expect(codeOf(early.body)).toBe('claim_not_sent');
+    });
+
+    it('is not paid twice when two people save the same payment', async () => {
+      const {
+        id,
+        claims: [first],
+      } = await sent();
+      const answers = await Promise.all([answer(id, [first]), answer(id, [first])]);
+      expect(answers.map(({ status }) => status).sort()).toEqual([204, 409]);
+      expect((await open(id)).claims[0]?.paid).toBe('70.00');
+    });
+
+    it('replaces a claim that the payer already has', async () => {
+      const {
+        id,
+        claims: [first],
+        trips: [trip = ''],
+      } = await sent();
+      const correction = () => step(id, `/claims/${first}/correct`, { reason: 'Wrong miles' });
+      expect(codeOf((await correction().expect(409)).body)).toBe('claim_no_payer_number');
+      await answer(id, [first], { amount: '40.00', payerNumber: 'ICN-1' }).expect(204);
+      await correction().expect(204);
+      await correction().expect(409);
+      expect((await open(id)).claims[0]).toMatchObject({ isCorrected: true, correctedBy: null });
+      expect((await open(id)).batch).toMatchObject({ claims: 1, paid: '0.00' });
+
+      await putCharge(trip, 12).expect(204);
+      const next = await batch('74.00');
+      const { rows } = await download(next);
+      expect(rows).toEqual(
+        expect.arrayContaining(['CLM*C000003*74***41:B:7*Y*A*Y*Y', 'REF*F8*ICN-1']),
+      );
+      expect((await open(next)).claims[0]).toMatchObject({
+        corrects: { number: 'C000001', batchId: id },
+      });
+      expect((await open(id)).claims[0]).toMatchObject({
+        correctedBy: { number: 'C000003', batchId: next },
+      });
+
+      // The payer still has the first claim when the correction never left the house.
+      await step(next, '/cancel', { reason: 'Again' }).expect(204);
+      const again = await batch('74.00');
+      expect((await download(again)).rows).toContain('REF*F8*ICN-1');
+    });
+
+    it('replaces a claim only with all its trips', async () => {
+      await saveSetup().expect(200);
+      await changePayer({ claimPerDay: true });
+      const there = await charged(10);
+      const back = await charged(10, { pickupTime: '13:00', dropoffTime: '13:40' });
+      const id = await batch('140.00');
+      await step(id, '/sent', { isSent: true }).expect(204);
+      const claimId = (await open(id)).claims[0]?.id ?? '';
+      const refusal = { kind: 'REFUSED', note: 'x', payerNumber: 'ICN-9' };
+      await answer(id, [claimId], refusal).expect(204);
+      await step(id, `/claims/${claimId}/correct`, { reason: 'x' }).expect(204);
+
+      // Also when the payer has separate claims by now.
+      await changePayer({ claimPerDay: false });
+      expect((await correct(back)).status).toBeLessThan(300);
+      expect(await preview()).toMatchObject({
+        claims: 0,
+        notReadyTrips: [
+          { tripId: there, problems: ['correction'] },
+          { tripId: back, problems: ['price_check'] },
+        ],
+      });
+      await putCharge(back, 10).expect(204);
+      expect(await preview()).toMatchObject({ claims: 1, trips: 2, notReady: 0 });
+    });
+  });
+
   it('asks for a new check after a correction', async () => {
     await saveSetup().expect(200);
     const tripId = await charged(10);

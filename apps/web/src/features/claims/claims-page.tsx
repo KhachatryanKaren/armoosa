@@ -109,6 +109,9 @@ export function ClaimsPage() {
                 <th scope="col" className="md:text-right">
                   {t('total')}
                 </th>
+                <th scope="col" className="md:text-right">
+                  {t('paid')}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -138,9 +141,22 @@ export function ClaimsPage() {
                   </td>
                   <td data-label={t('state')}>
                     <ClaimStateBadge state={batch.state} />
+                    {batch.state === 'SENT' && batch.waiting > 0 && (
+                      <p className="text-muted mt-1 text-xs">
+                        {t('waiting', { count: batch.waiting })}
+                      </p>
+                    )}
+                    {batch.refused > 0 && (
+                      <p className="text-danger mt-1 text-xs">
+                        {t('refused', { count: batch.refused })}
+                      </p>
+                    )}
                   </td>
                   <td data-label={t('total')} className="tabular-nums md:text-right">
                     {format.money(batch.total)}
+                  </td>
+                  <td data-label={t('paid')} className="tabular-nums md:text-right">
+                    {batch.state === 'SENT' ? format.money(batch.paid) : '–'}
                   </td>
                 </tr>
               ))}

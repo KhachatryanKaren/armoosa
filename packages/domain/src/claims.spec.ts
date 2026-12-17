@@ -129,6 +129,7 @@ const facts: ClaimFacts = {
   tripId: 'trip-1',
   tripNumber: 17,
   serviceDate: '2026-12-15',
+  replaces: null,
   pickedUpAt: '09:15',
   droppedOffAt: '09:50',
   member: {
@@ -322,6 +323,16 @@ describe('one claim for a day', () => {
     expect(joined?.content.trips.map(({ tripNumber }) => tripNumber)).toEqual([17, 18]);
   });
 
+  it('always joins the trips of a corrected claim, and only them', () => {
+    const corrected = (content: ClaimContent) => ({
+      memberId: 'a',
+      content: { ...content, replaces: 'ICN1' },
+    });
+    const trips = [corrected(contentOf()), corrected(back), one];
+    expect(joinClaims(trips, false).map(({ content }) => content.trips.length)).toEqual([2, 1]);
+    expect(joinClaims(trips, true).map(({ content }) => content.trips.length)).toEqual([2, 1]);
+  });
+
   it('keeps apart what cannot be on one claim', () => {
     const otherDay = contentOf({ serviceDate: '2026-12-16' });
     const otherNumber = contentOf({
@@ -454,6 +465,16 @@ describe('837P file', () => {
       'NM1*45*2*HOME',
       'N3*1 MAIN ST',
       'N4*GLENDALE*CA*91204',
+    ]);
+  });
+
+  it('replaces another claim at the payer', () => {
+    const rows = rowsOf({ claims: [{ ...contentOf(), replaces: 'ICN-1', number: 'C2' }] });
+    const claim = rows.findIndex((row) => row.startsWith('CLM'));
+    expect(rows.slice(claim, claim + 3)).toEqual([
+      'CLM*C2*110***41:B:7*Y*A*Y*Y',
+      'REF*G1*PA-77',
+      'REF*F8*ICN-1',
     ]);
   });
 

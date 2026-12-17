@@ -36,6 +36,16 @@ Only the text is printed, on original red forms that the company buys. We do not
 - A claim never changes a price. Rounding of miles and blocks of waiting time belong to the rate schedule, so the price of the trip, the invoice and the claim are always the same.
 - A code that was empty when the price was saved is taken from the rate schedule of today.
 
+## Answers and corrected claims
+
+- A person enters what the payer says (`ClaimAnswer`): accepted, refused or paid. `claimStanding` in `claim-answers.ts` puts the answers of a claim together, ordered by their date. A refusal after a payment means that the payer took the money back.
+- Only a file that is marked as sent can have answers. A wrong entry is taken back with a reason and stays visible.
+- `Claim.answer`, `paid` and `payerNumber` are saved results of these answers. Only `ClaimAnswerService` writes them.
+- A claim that the payer already has cannot simply be sent again: it would be a duplicate. "Correct claim" frees its trips and marks them with `TripCharge.correctsClaimId`. Their next claim replaces the old one: frequency code 7 and `REF*F8` in the file, box 22 on paper. It needs the claim number of the payer.
+- The new claim must have all trips of the old one that can still be billed. Until then the trips are not ready (`correction`).
+- When another payer pays the trip now, the new claim is a normal one. The old claim must then be cancelled at the old payer.
+- Every change of a file waits for the lock of its batch (`lockBatch`).
+
 ## Plans have different rules
 
 Nothing about one plan is fixed in the code. These are settings of the payer or of the rate schedule. Check them with the plan before the first real file.

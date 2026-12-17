@@ -13,7 +13,8 @@ import { ReasonForm } from '@/components/reason-form';
 import { useCompany } from '@/features/auth/session';
 import { useFormat } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
-import { ClaimStateBadge } from './claim-state';
+import { ClaimAnswers, ClaimAnswerSheet, type SavedClaim } from './claim-answer-sheet';
+import { ClaimAnswerBadge, ClaimStateBadge } from './claim-state';
 import { useClaimDownload, useClaimStep, useOpenedClaimBatch } from './queries';
 
 export function ClaimBatchPage({ id }: { id: string }) {
@@ -51,13 +52,26 @@ function SavedBatch({ opened }: { opened: OpenedClaimBatch }) {
   const { batch, claims, currency } = opened;
   const step = useClaimStep(batch.id);
   const download = useClaimDownload(batch.id);
-  /** The claim to cancel, or all of them. */
-  const [cancelling, setCancelling] = useState<(typeof claims)[number] | 'all' | null>(null);
+  /** What the person must give a reason for. Without a claim it is for all of them. */
+  const [asked, setAsked] = useState<{ step: 'cancel' | 'correct'; claim?: SavedClaim } | null>(
+    null,
+  );
+  const [answering, setAnswering] = useState<readonly SavedClaim[] | null>(null);
 
   const isOpen = batch.state === 'READY' || batch.state === 'SENT';
-  const ask = (next: typeof cancelling) => {
+  const isSent = batch.state === 'SENT';
+  const isAnswered = claims.some(({ answers }) =>
+    answers.some(({ cancelReason }) => cancelReason === null),
+  );
+  const hasAnswers = isSent || claims.some(({ answers }) => answers.length > 0);
+  const waiting = claims.filter(
+    ({ cancelReason, answer }) =>
+      cancelReason === null && (answer === null || answer === 'ACCEPTED'),
+  );
+  const ask = (next: typeof asked) => {
     step.reset();
-    setCancelling(next);
+    setAsked(next);
+    window.scrollTo({ top: 0 });
   };
   const facts: [string, string][] = [
     [t('payer'), batch.payerName],
@@ -65,6 +79,7 @@ function SavedBatch({ opened }: { opened: OpenedClaimBatch }) {
     [t('claims'), format.number(batch.claims)],
     [t('trips'), format.number(batch.trips)],
     [t('total'), format.money(batch.total, currency)],
+    ...(isSent ? [[t('paid'), format.money(batch.paid, currency)] as [string, string]] : []),
   ];
 
   return (
@@ -76,10 +91,12 @@ function SavedBatch({ opened }: { opened: OpenedClaimBatch }) {
         </h1>
         {mayEdit && batch.state !== 'CANCELLED' && (
           <div className="flex flex-wrap gap-2">
-            {isOpen && <Button onClick={() => ask('all')}>{t('cancelAll')}</Button>}
-            {isOpen && (
+            {isOpen && Number(batch.paid) === 0 && (
+              <Button onClick={() => ask({ step: 'cancel' })}>{t('cancelAll')}</Button>
+            )}
+            {isOpen && !isAnswered && (
               <Button
-                busy={step.isPending && cancelling === null}
+                busy={step.isPending && asked === null}
                 onClick={() => {
                   ask(null);
                   step.mutate({ rest: '/sent', body: { isSent: batch.state === 'READY' } });
@@ -97,44 +114,70 @@ function SavedBatch({ opened }: { opened: OpenedClaimBatch }) {
                 {t('forms.open')}
               </Link>
             )}
-            <Button variant="primary" busy={download.isPending} onClick={() => download.mutate()}>
+            {isSent && waiting.length > 1 && (
+              <Button onClick={() => setAnswering(waiting)}>{t('answer.forAll')}</Button>
+            )}
+            <Button
+              variant={isSent ? 'secondary' : 'primary'}
+              busy={download.isPending}
+              onClick={() => download.mutate()}
+            >
               <Download aria-hidden className="size-4" />
               {t('download')}
             </Button>
           </div>
         )}
       </div>
-      {cancelling !== null && (
+      {asked !== null && (
         <Panel className="flex flex-col gap-3 p-4">
           <ReasonForm
-            key={cancelling === 'all' ? 'all' : cancelling.id}
+            key={`${asked.step} ${asked.claim?.id ?? ''}`}
             label={
-              cancelling === 'all'
+              asked.claim === undefined
                 ? t('cancelAllQuestion')
-                : t('cancelQuestion', { number: cancelling.number })
+                : t(asked.step === 'cancel' ? 'cancelQuestion' : 'answer.correctQuestion', {
+                    number: asked.claim.number,
+                  })
             }
-            action={t(cancelling === 'all' ? 'cancelAll' : 'cancelOne')}
+            action={t(
+              asked.step === 'correct'
+                ? 'answer.correct'
+                : asked.claim === undefined
+                  ? 'cancelAll'
+                  : 'cancelOne',
+            )}
             placeholder={t('reason')}
             closeLabel={t('close')}
             busy={step.isPending}
-            onClose={() => setCancelling(null)}
+            onClose={() => setAsked(null)}
             onSave={(reason) =>
               step.mutate(
                 {
-                  rest: cancelling === 'all' ? '/cancel' : `/claims/${cancelling.id}/cancel`,
+                  rest:
+                    asked.claim === undefined
+                      ? '/cancel'
+                      : `/claims/${asked.claim.id}/${asked.step}`,
                   body: { reason },
                 },
-                { onSuccess: () => setCancelling(null) },
+                { onSuccess: () => setAsked(null) },
               )
             }
           />
-          {batch.state === 'SENT' && <p className="text-warning">{t('cancelSentHint')}</p>}
+          {asked.step === 'correct' && (
+            <p className="text-muted">
+              {t('answer.correctText', { number: asked.claim?.payerNumber ?? '' })}
+            </p>
+          )}
+          {asked.step === 'cancel' && isSent && (
+            <p className="text-warning">{t('cancelSentHint')}</p>
+          )}
         </Panel>
       )}
       {step.isError && <Notice tone="danger">{errorText(step.error)}</Notice>}
       {download.isError && <Notice tone="danger">{errorText(download.error)}</Notice>}
       {batch.state === 'TEST' && <Notice>{t('testFile')}</Notice>}
       {batch.state === 'READY' && mayEdit && <Notice>{t('readyText')}</Notice>}
+      {isSent && mayEdit && waiting.length > 0 && <Notice>{t('answer.sentText')}</Notice>}
       <Panel className="p-5">
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-3">
           {facts.map(([label, value]) => (
@@ -161,6 +204,7 @@ function SavedBatch({ opened }: { opened: OpenedClaimBatch }) {
               <th scope="col" className="md:text-right">
                 {t('amount')}
               </th>
+              {hasAnswers && <th scope="col">{t('answer.column')}</th>}
               {mayEdit && isOpen && (
                 <th scope="col">
                   <span className="sr-only">{t('cancelOne')}</span>
@@ -177,9 +221,39 @@ function SavedBatch({ opened }: { opened: OpenedClaimBatch }) {
                     <span className={classes('font-medium', isCancelled && 'line-through')}>
                       {claim.number}
                     </span>
+                    {claim.corrects !== null && (
+                      <p className="text-muted text-xs">
+                        {t('answer.corrects')}{' '}
+                        <Link
+                          className="link"
+                          href={`/${company.slug}/claims/${claim.corrects.batchId}`}
+                        >
+                          {claim.corrects.number}
+                        </Link>
+                      </p>
+                    )}
                     {claim.cancelReason !== null && (
                       <p className="text-muted text-xs whitespace-normal">
-                        {t('cancelledBecause', { reason: claim.cancelReason })}
+                        {t(claim.isCorrected ? 'answer.correctedBecause' : 'cancelledBecause', {
+                          reason: claim.cancelReason,
+                        })}
+                      </p>
+                    )}
+                    {claim.isCorrected && (
+                      <p className="text-xs whitespace-normal">
+                        {claim.correctedBy === null ? (
+                          <span className="text-warning">{t('answer.correctionWaits')}</span>
+                        ) : (
+                          <>
+                            {t('answer.correctedBy')}{' '}
+                            <Link
+                              className="link"
+                              href={`/${company.slug}/claims/${claim.correctedBy.batchId}`}
+                            >
+                              {claim.correctedBy.number}
+                            </Link>
+                          </>
+                        )}
                       </p>
                     )}
                   </td>
@@ -200,16 +274,51 @@ function SavedBatch({ opened }: { opened: OpenedClaimBatch }) {
                   >
                     {format.money(claim.total, currency)}
                   </td>
+                  {hasAnswers && (
+                    <td data-label={t('answer.column')}>
+                      <div className="flex flex-col items-start gap-1">
+                        <ClaimAnswerBadge answer={claim.answer} />
+                        {Number(claim.paid) > 0 && (
+                          <span className="tabular-nums">{format.money(claim.paid, currency)}</span>
+                        )}
+                        {claim.payerNumber !== null && (
+                          <span className="text-muted text-xs">{claim.payerNumber}</span>
+                        )}
+                        {claim.answers.length > 0 && (
+                          <ClaimAnswers
+                            batchId={batch.id}
+                            currency={currency}
+                            claim={claim}
+                            mayChange={mayEdit && isSent && !isCancelled}
+                          />
+                        )}
+                      </div>
+                    </td>
+                  )}
                   {mayEdit && isOpen && (
                     <td className="md:text-right">
-                      {!isCancelled && (
+                      {!isCancelled && isSent && (
+                        <Button
+                          aria-label={t('answer.titleOf', { number: claim.number })}
+                          onClick={() => setAnswering([claim])}
+                        >
+                          {t('answer.column')}
+                        </Button>
+                      )}
+                      {!isCancelled && isSent && claim.payerNumber !== null && (
+                        <Button
+                          variant="quiet"
+                          aria-label={t('answer.correctOf', { number: claim.number })}
+                          onClick={() => ask({ step: 'correct', claim })}
+                        >
+                          {t('answer.correct')}
+                        </Button>
+                      )}
+                      {!isCancelled && Number(claim.paid) === 0 && (
                         <Button
                           variant="quiet"
                           aria-label={t('cancelOneOf', { number: claim.number })}
-                          onClick={() => {
-                            ask(claim);
-                            window.scrollTo({ top: 0 });
-                          }}
+                          onClick={() => ask({ step: 'cancel', claim })}
                         >
                           {t('cancelOne')}
                         </Button>
@@ -222,6 +331,14 @@ function SavedBatch({ opened }: { opened: OpenedClaimBatch }) {
           </tbody>
         </table>
       </Panel>
+      {answering !== null && (
+        <ClaimAnswerSheet
+          batchId={batch.id}
+          currency={currency}
+          claims={answering}
+          onClose={() => setAnswering(null)}
+        />
+      )}
     </>
   );
 }

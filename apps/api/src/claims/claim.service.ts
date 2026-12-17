@@ -25,7 +25,9 @@ import {
   toLocalText,
   write837P,
   type ChargeLineType,
+  type ClaimAnswerKind,
   type ClaimContent,
+  type ClaimFacts,
   type ClaimFile,
   type ClaimRules,
   type ClaimTripProblem,
@@ -37,6 +39,7 @@ import type { Member } from '../auth/access.js';
 import { conflict, invalid, notFound } from '../common/app-error.js';
 import { decrypt, encrypt } from '../common/encryption.js';
 import { personName } from '../trips/trip-data.js';
+import { lockBatch } from './claim-answer.service.js';
 import { ClaimSetupService } from './claim-setup.service.js';
 
 const PAGE_SIZE = 50;
@@ -56,7 +59,13 @@ const TRIP_INCLUDE = {
   authorization: true,
   pickupFacility: true,
   dropoffFacility: true,
-  charge: { include: { lines: { orderBy: { position: 'asc' } }, rateSchedule: true } },
+  charge: {
+    include: {
+      lines: { orderBy: { position: 'asc' } },
+      rateSchedule: true,
+      correctsClaim: { include: { batch: { select: { payerId: true } } } },
+    },
+  },
 } as const satisfies Prisma.TripInclude;
 type TripRow = Prisma.TripGetPayload<{ include: typeof TRIP_INCLUDE }>;
 type PayerRow = Prisma.PayerGetPayload<Record<string, never>>;
@@ -68,10 +77,15 @@ const BATCH_QUERY = {
 } as const satisfies Prisma.ClaimBatchDefaultArgs;
 type BatchRow = Prisma.ClaimBatchGetPayload<typeof BATCH_QUERY>;
 
+const OTHER_CLAIM = { number: true, batchId: true } as const;
+
 interface Counted {
   readonly claims: number;
   readonly trips: number;
   readonly total: string;
+  readonly paid: string;
+  readonly waiting: number;
+  readonly refused: number;
 }
 
 function toBatch(row: BatchRow, counted: Counted): ClaimBatch {
@@ -108,6 +122,8 @@ interface Candidates {
   readonly currency: string;
   readonly timezone: string;
   readonly claims: readonly { readonly memberId: string; readonly content: ClaimContent }[];
+  /** The claim that a trip corrects, by the id of the trip. */
+  readonly corrected: ReadonlyMap<string, string>;
   /** The charges of these claims, by the id of their trip. */
   readonly charges: ReadonlyMap<string, string>;
   readonly notReady: readonly {
@@ -126,13 +142,20 @@ export class ClaimService {
   list(member: Member, { state, page }: ClaimBatchQuery): Promise<ClaimBatchPage> {
     const { companyId } = member;
     const open = { some: { cancelReason: null } };
+    const sentWith = (claim: Prisma.ClaimWhereInput) => ({
+      isTest: false,
+      sentAt: { not: null },
+      claims: { some: { cancelReason: null, ...claim } },
+    });
     const where: Prisma.ClaimBatchWhereInput = {
       companyId,
       ...{
         ALL: {},
         TEST: { isTest: true },
         READY: { isTest: false, sentAt: null, claims: open },
-        SENT: { isTest: false, sentAt: { not: null }, claims: open },
+        SENT: sentWith({}),
+        WAITING: sentWith({ OR: [{ answer: null }, { answer: 'ACCEPTED' }] }),
+        REFUSED: sentWith({ answer: 'REFUSED' }),
         CANCELLED: { isTest: false, claims: { none: { cancelReason: null } } },
       }[state],
     };
@@ -191,11 +214,8 @@ export class ClaimService {
         WHERE c."company_id" = ${companyId}::uuid AND c."payer_id" = ${payerId}::uuid
           AND t."service_date" BETWEEN ${from}::date AND ${to}::date
         ORDER BY c.id FOR UPDATE OF c`;
-      const { payer, setup, currency, timezone, claims, charges } = await this.candidates(
-        tx,
-        companyId,
-        input,
-      );
+      const { payer, setup, currency, timezone, claims, charges, corrected } =
+        await this.candidates(tx, companyId, input);
       if (missingForClaims(setup).length > 0 || claimPayerProblems(toRules(payer)).length > 0) {
         throw conflict('claim_setup_missing', 'The set-up for claims is not complete');
       }
@@ -247,6 +267,7 @@ export class ClaimService {
           serviceDate: new Date(content.trips[0]?.serviceDate ?? from),
           tripCount: content.trips.length,
           total: content.total,
+          correctsId: corrected.get(content.trips[0]?.tripId ?? '') ?? null,
         })),
         select: { id: true, number: true },
       });
@@ -284,6 +305,14 @@ export class ClaimService {
       const counts = await this.count(tx, companyId, [id]);
       const claims = await tx.claim.findMany({
         where: { companyId, batchId: id },
+        include: {
+          answers: { orderBy: [{ answeredOn: 'asc' }, { id: 'asc' }] },
+          corrects: { select: OTHER_CLAIM },
+          corrections: {
+            where: { cancelReason: null, batch: { isTest: false } },
+            select: OTHER_CLAIM,
+          },
+        },
         orderBy: { number: 'asc' },
       });
       await this.audit.record(tx, member, {
@@ -310,6 +339,23 @@ export class ClaimService {
             codes: [...new Set(codes)],
             total: claim.total.toFixed(2),
             cancelReason: claim.cancelReason,
+            isCorrected: claim.isCorrected,
+            corrects: claim.corrects,
+            correctedBy: claim.corrections[0] ?? null,
+            answer: claim.answer as ClaimAnswerKind | null,
+            paid: claim.paid.toFixed(2),
+            payerNumber: claim.payerNumber,
+            answers: claim.answers.map((answer) => ({
+              id: answer.id,
+              kind: answer.kind as ClaimAnswerKind,
+              answeredOn: dayOf(answer.answeredOn),
+              amount: answer.amount?.toFixed(2) ?? null,
+              payerNumber: answer.payerNumber,
+              reference: answer.reference,
+              note: answer.note,
+              savedBy: answer.savedByName,
+              cancelReason: answer.cancelReason,
+            })),
           };
         }),
       };
@@ -372,6 +418,11 @@ export class ClaimService {
   markSent(member: Member, id: string, isSent: boolean): Promise<void> {
     const { companyId } = member;
     return member.run(async (tx) => {
+      await lockBatch(tx, companyId, id);
+      const answered = { companyId, batchId: id, answers: { some: { cancelReason: null } } };
+      if (!isSent && (await tx.claim.count({ where: answered })) > 0) {
+        throw conflict('claim_has_answers', 'The payer has answered, so the file was sent');
+      }
       const { count } = await tx.claimBatch.updateMany({
         where: {
           id,
@@ -399,13 +450,20 @@ export class ClaimService {
   cancel(member: Member, id: string, claimId: string | null, reason: string): Promise<void> {
     const { companyId } = member;
     return member.run(async (tx) => {
+      await lockBatch(tx, companyId, id);
+      const wanted = {
+        companyId,
+        batchId: id,
+        cancelReason: null,
+        ...(claimId !== null && { id: claimId }),
+      };
+      if ((await tx.claim.count({ where: { ...wanted, paid: { gt: 0 } } })) > 0) {
+        throw conflict('claim_paid', 'A paid claim can only be corrected');
+      }
       const cancelled = await tx.claim.updateManyAndReturn({
         where: {
-          companyId,
-          batchId: id,
-          cancelReason: null,
+          ...wanted,
           batch: { isTest: false },
-          ...(claimId !== null && { id: claimId }),
         },
         data: { cancelReason: reason },
         select: { id: true, number: true },
@@ -481,17 +539,22 @@ export class ClaimService {
     batchIds: string[],
   ): Promise<(id: string) => Counted> {
     const groups = await tx.claim.groupBy({
-      by: ['batchId'],
+      by: ['batchId', 'answer'],
       where: { companyId, batchId: { in: batchIds }, cancelReason: null },
       _count: true,
-      _sum: { tripCount: true, total: true },
+      _sum: { tripCount: true, total: true, paid: true },
     });
     return (id) => {
-      const group = groups.find(({ batchId }) => batchId === id);
+      const own = groups.filter(({ batchId }) => batchId === id);
+      const countOf = (...answers: (string | null)[]) =>
+        own.reduce((sum, { answer, _count }) => sum + (answers.includes(answer) ? _count : 0), 0);
       return {
-        claims: group?._count ?? 0,
-        trips: group?._sum.tripCount ?? 0,
-        total: group?._sum.total?.toFixed(2) ?? '0.00',
+        claims: own.reduce((sum, { _count }) => sum + _count, 0),
+        trips: own.reduce((sum, { _sum }) => sum + (_sum.tripCount ?? 0), 0),
+        total: addAmounts(own.map(({ _sum }) => _sum.total?.toFixed(2) ?? '0')),
+        paid: addAmounts(own.map(({ _sum }) => _sum.paid?.toFixed(2) ?? '0')),
+        waiting: countOf(null, 'ACCEPTED'),
+        refused: countOf('REFUSED'),
       };
     };
   }
@@ -538,27 +601,78 @@ export class ClaimService {
 
     const rules = toRules(payer);
     const ready: { memberId: string; content: ClaimContent }[] = [];
-    const notReady: { trip: TripRow; problems: readonly ClaimTripProblem[] }[] = [];
+    const problemsOf = new Map<string, readonly ClaimTripProblem[]>();
+    const corrected = new Map<string, string>();
     for (const trip of rows) {
-      const { content, problems } = prepareClaim(this.facts(trip, timezone), rules);
+      const old = trip.charge?.correctsClaim;
+      // A trip that another payer pays now has nothing to replace there.
+      const replaced = old?.batch.payerId === payerId ? old : null;
+      if (replaced) {
+        corrected.set(trip.id, replaced.id);
+      }
+      const facts = this.facts(trip, timezone, replaced?.payerNumber ?? null);
+      const { content, problems } = prepareClaim(facts, rules);
       if (content === null) {
-        notReady.push({ trip, problems });
+        problemsOf.set(trip.id, problems);
       } else {
         ready.push({ memberId: trip.memberId, content });
       }
     }
+
+    const joined = joinClaims(ready, payer.claimPerDay);
+    const correctedBy = (content: ClaimContent) => corrected.get(content.trips[0]?.tripId ?? '');
+    const all = await this.waitingTrips(tx, companyId, payerId, [...new Set(corrected.values())]);
+    const claims = joined.filter(({ content }) => {
+      const old = correctedBy(content);
+      // Half of the trips would remove the other half at the payer.
+      const isWhole = old === undefined || content.trips.length === all.get(old);
+      if (!isWhole) {
+        content.trips.forEach(({ tripId }) => problemsOf.set(tripId, ['correction']));
+      }
+      return isWhole;
+    });
     return {
       payer,
       setup,
       currency,
       timezone,
-      claims: joinClaims(ready, payer.claimPerDay),
+      claims,
+      corrected,
       charges: new Map(rows.flatMap(({ id, charge }) => (charge ? [[id, charge.id]] : []))),
-      notReady,
+      notReady: rows.flatMap((trip) => {
+        const problems = problemsOf.get(trip.id);
+        return problems === undefined ? [] : [{ trip, problems }];
+      }),
     };
   }
 
-  private facts(trip: TripRow, timezone: string): Parameters<typeof prepareClaim>[0] {
+  /** How many trips of each corrected claim wait for a new one, in any period. */
+  private async waitingTrips(
+    tx: Transaction,
+    companyId: string,
+    payerId: string,
+    claimIds: string[],
+  ): Promise<ReadonlyMap<string, number>> {
+    if (claimIds.length === 0) {
+      return new Map();
+    }
+    const groups = await tx.tripCharge.groupBy({
+      by: ['correctsClaimId'],
+      where: {
+        companyId,
+        payerId,
+        correctsClaimId: { in: claimIds },
+        claimId: null,
+        invoiceId: null,
+        trip: { status: { in: [...CHARGED_STATUSES] } },
+        OR: [{ total: { gt: 0 } }, { isOutdated: true }],
+      },
+      _count: true,
+    });
+    return new Map(groups.map(({ correctsClaimId, _count }) => [correctsClaimId ?? '', _count]));
+  }
+
+  private facts(trip: TripRow, timezone: string, replaces: string | null): ClaimFacts {
     const { member, authorization, charge } = trip;
     const clock = (moment: Date | null) => moment && toLocal(moment, timezone).time;
     const schedule = charge?.rateSchedule;
@@ -566,6 +680,7 @@ export class ClaimService {
       tripId: trip.id,
       tripNumber: trip.number,
       serviceDate: dayOf(trip.serviceDate),
+      replaces,
       pickedUpAt: clock(trip.pickedUpAt),
       droppedOffAt: clock(trip.droppedOffAt),
       member: { ...member, birthDate: member.birthDate && dayOf(member.birthDate) },

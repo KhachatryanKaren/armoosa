@@ -168,7 +168,7 @@ export function write837P(file: ClaimFile): string {
       number(claim.total),
       '',
       '',
-      `${payer.placeOfService}:B:1`,
+      `${payer.placeOfService}:B:${claim.replaces === null ? '1' : '7'}`,
       'Y',
       'A',
       'Y',
@@ -176,6 +176,9 @@ export function write837P(file: ClaimFile): string {
     );
     if (claim.authorization !== null) {
       add('REF', 'G1', text(claim.authorization, 50));
+    }
+    if (claim.replaces !== null) {
+      add('REF', 'F8', text(claim.replaces, 50));
     }
     add('HI', ...diagnoses.map((code, position) => `${position === 0 ? 'ABK' : 'ABF'}:${code}`));
     if (claim.referrer !== null) {

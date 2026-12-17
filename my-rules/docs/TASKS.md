@@ -15,7 +15,7 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 | 3. Operations | Trips with stops, runs, dispatch board, units and repeating plans work. The route map is missing |
 | 4. Driver app | Login, shift, trip steps, signature, work without internet and GPS recording are built. Not tried on a real phone yet |
 | 5. Billing | Payers, rates, authorizations, trip charges, invoices and proof of no-shows work. Miles from a map are missing |
-| 6. Claims | The set-up, the rules of each payer and the 837P file work. The paper form, answers of payers and a clearinghouse are missing |
+| 6. Claims | The set-up, the rules of each payer and the 837P file work. The paper form and the answers of payers work too. A clearinghouse is missing |
 | 7. Insight | The overview, expiring documents, reports and alerts work. Maps and alerts by email are missing |
 | 8. Extras | Not started |
 
@@ -145,7 +145,9 @@ How it works and where the rules come from: [CLAIMS.md](CLAIMS.md).
 - [x] Paper form CMS-1500 (02/12): the text for the red form, with a page to align the printer
 - [ ] Print it once on a real red form
 - [x] Doctor who ordered the transport, on the authorization and on the claim. A payer can require it
-- [ ] Answers of payers: accepted, refused, paid. Corrected claims with the number of the payer
+- [x] Answers of payers: accepted, refused, paid, with the claim number of the payer. Corrected claims that replace the old one
+- [ ] Read the answers from the file of the payer (835), so nobody types them
+- [ ] Cancel a claim at the payer with a file (frequency code 8)
 - [ ] Claims for ambulances (they need more fields than vans)
 - [ ] Clearinghouse connection (needs a contract)
 

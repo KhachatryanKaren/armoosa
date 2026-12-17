@@ -1,4 +1,5 @@
 import {
+  CLAIM_ANSWERS,
   CLAIM_BATCH_STATES,
   CLAIM_ID_TYPES,
   CLAIM_PAYER_PROBLEMS,
@@ -9,7 +10,15 @@ import {
 } from '@armoosa/domain';
 import { z } from 'zod';
 import { idSchema, optionalTextSchema as optionalText } from './common.js';
-import { date, inOrder, optionalEmail, optionalPhone, reference } from './records/fields.js';
+import {
+  date,
+  inOrder,
+  optionalEmail,
+  optionalMoney,
+  optionalPhone,
+  pastDate,
+  reference,
+} from './records/fields.js';
 import { address } from './records/schemas.js';
 
 const amount = z.string();
@@ -88,7 +97,8 @@ export const newClaimBatchSchema = z
   .refine(({ from, to }) => inOrder(from, to), checkPeriod);
 export type NewClaimBatchInput = z.infer<typeof newClaimBatchSchema>;
 
-export const CLAIM_BATCH_FILTERS = ['ALL', ...CLAIM_BATCH_STATES] as const;
+/** `WAITING` and `REFUSED` are sent files with at least one such claim. */
+export const CLAIM_BATCH_FILTERS = ['ALL', ...CLAIM_BATCH_STATES, 'WAITING', 'REFUSED'] as const;
 
 export const claimBatchQuerySchema = z.object({
   state: z.enum(CLAIM_BATCH_FILTERS).default('ALL'),
@@ -108,6 +118,10 @@ export const claimBatchSchema = z.object({
   claims: z.int(),
   trips: z.int(),
   total: amount,
+  paid: amount,
+  /** Claims without a decision of the payer. */
+  waiting: z.int(),
+  refused: z.int(),
   savedBy: z.string(),
   savedAt: z.iso.datetime(),
   sentAt: z.iso.datetime().nullable(),
@@ -120,6 +134,9 @@ export const claimBatchPageSchema = z.object({
   pageSize: z.int(),
 });
 export type ClaimBatchPage = z.infer<typeof claimBatchPageSchema>;
+
+/** A claim in another file that replaces this one, or that this one replaces. */
+const otherClaim = z.object({ number: z.string(), batchId: idSchema }).nullable();
 
 export const openedClaimBatchSchema = z.object({
   batch: claimBatchSchema,
@@ -135,10 +152,60 @@ export const openedClaimBatchSchema = z.object({
       codes: z.array(z.string()),
       total: amount,
       cancelReason: z.string().nullable(),
+      /** Cancelled, but the payer keeps it until a new claim replaces it. */
+      isCorrected: z.boolean(),
+      corrects: otherClaim,
+      correctedBy: otherClaim,
+      answer: z.enum(CLAIM_ANSWERS).nullable(),
+      paid: amount,
+      payerNumber: z.string().nullable(),
+      answers: z.array(
+        z.object({
+          id: idSchema,
+          kind: z.enum(CLAIM_ANSWERS),
+          answeredOn: day,
+          amount: amount.nullable(),
+          payerNumber: z.string().nullable(),
+          reference: z.string().nullable(),
+          note: z.string().nullable(),
+          savedBy: z.string(),
+          cancelReason: z.string().nullable(),
+        }),
+      ),
     }),
   ),
 });
 export type OpenedClaimBatch = z.infer<typeof openedClaimBatchSchema>;
+
+/** An amount and a number of the payer belong to one claim. Without an amount it is paid in full. */
+export const newClaimAnswerSchema = z
+  .object({
+    claimIds: z.array(idSchema).min(1).max(5000),
+    kind: z.enum(CLAIM_ANSWERS),
+    answeredOn: pastDate,
+    amount: optionalMoney.refine((value) => value === null || Number(value) > 0, {
+      message: 'missing',
+    }),
+    payerNumber: optionalText(50),
+    reference: optionalText(80),
+    note: optionalText(300),
+  })
+  .refine(({ kind, note }) => kind !== 'REFUSED' || note !== null, {
+    path: ['note'],
+    message: 'missing',
+  })
+  .refine(({ claimIds, payerNumber }) => claimIds.length === 1 || payerNumber === null, {
+    path: ['payerNumber'],
+    message: 'invalid',
+  })
+  .refine(
+    ({ claimIds, kind, amount: sum }) => sum === null || (claimIds.length === 1 && kind === 'PAID'),
+    {
+      path: ['amount'],
+      message: 'invalid',
+    },
+  );
+export type NewClaimAnswerInput = z.infer<typeof newClaimAnswerSchema>;
 
 export const claimDownloadSchema = z.object({ name: z.string(), content: z.string() });
 export type ClaimDownload = z.infer<typeof claimDownloadSchema>;
@@ -213,6 +280,8 @@ export const claimFileSchema: z.ZodType<ClaimFile> = z.object({
   claims: z.array(
     z.object({
       number: z.string(),
+      // Older files do not have it.
+      replaces: z.string().nullable().default(null),
       patient: z.object({
         id: z.string(),
         firstName: z.string(),

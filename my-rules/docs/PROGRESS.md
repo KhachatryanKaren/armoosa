@@ -8,7 +8,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 ## Now
 
 - Trips, runs and the dispatch board work
-- Units, standing orders and run schedules work. The migrations up to `20261217210000_claim_referrer` are applied to the development database
+- Units, standing orders and run schedules work. The migrations up to `20261217220000_claim_answers` are applied to the development database
 - During the day: change of driver or vehicle, correction of how a finished trip ended, moving trips by dragging, cancelling the trips of a standing order together
 - New sidebar, and today's trip counters on the overview
 - The layout was checked at phone width on every page
@@ -49,7 +49,8 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - Ready for a server: error pages and reports, safe production mode, `pnpm run server:check`, and the files and guide for the first server
 - Insurance claims: the set-up of the company, the rules of each payer, the 837P file, and the text for the paper form CMS-1500. No payer has checked them yet
 - Claims can have the doctor who ordered the transport
-- Next: the answers of payers, and corrected claims
+- Answers of payers for each claim, and corrected claims that replace the old one
+- Next: reading the answers from the 835 file of the payer
 
 ## Waiting for
 

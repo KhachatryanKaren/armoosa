@@ -262,7 +262,12 @@
     "claim_changed": "A price or the set-up has just changed. Check the new total and try again.",
     "claim_too_long": "A file can have at most 2,000 trips. Choose a shorter period.",
     "claim_step_not_allowed": "This is not possible now. Another person may have just changed these claims.",
-    "claim_forms_test": "A test file has no paper forms, because nobody could see on paper that it is a test."
+    "claim_forms_test": "A test file has no paper forms, because nobody could see on paper that it is a test.",
+    "claim_not_sent": "Mark the file as sent first. Then you can enter answers.",
+    "claim_has_answers": "The payer has already answered, so this file was sent. Take back the answers first.",
+    "claim_paid": "This claim is paid. Correct it, or take back the payment first.",
+    "claim_no_payer_number": "Enter the claim number of the payer first. A correction needs it.",
+    "claim_answer_needed": "Without this refusal the payments would be more than the claim. Take back a payment first."
   },
   "fieldErrors": {
     "invalid": "Check this value.",
@@ -317,7 +322,8 @@
     "invalid_npi": "This is not a correct NPI. Check its 10 digits.",
     "invalid_ein": "A tax ID (EIN) has 9 digits.",
     "invalid_taxonomy": "A taxonomy code has 10 letters and digits.",
-    "invalid_diagnosis": "Use an ICD-10 code, for example Z02.9."
+    "invalid_diagnosis": "Use an ICD-10 code, for example Z02.9.",
+    "more_than_claim": "This is more than the rest of the claim."
   },
   "recordSections": {
     "referrer": "Doctor who ordered the transport",
@@ -993,7 +999,8 @@
       "claim_batch": "Claim file",
       "claim_file": "Download of a claim file",
       "claim_forms": "Paper forms of claims",
-      "claim": "Insurance claim"
+      "claim": "Insurance claim",
+      "claim_answer": "Answer of a payer"
     },
     "reason": "Reason: {reason}",
     "openText": "Enter your password to open the history. It stays open for 15 minutes on this device.",
@@ -2111,7 +2118,9 @@
       "TEST": "Tests",
       "READY": "Not sent yet",
       "SENT": "Sent",
-      "CANCELLED": "Cancelled"
+      "CANCELLED": "Cancelled",
+      "WAITING": "Waiting for an answer",
+      "REFUSED": "With refused claims"
     },
     "states": {
       "TEST": "Test",
@@ -2168,7 +2177,8 @@
       "deadhead_code": "No correct code for empty miles",
       "wait_code": "No correct code for waiting",
       "escort_code": "No correct code for escorts",
-      "no_show_code": "No correct code for a no-show or late cancel"
+      "no_show_code": "No correct code for a no-show or late cancel",
+      "correction": "All trips of the corrected claim must be ready, with the same day, authorization and doctor"
     },
     "create": "Create file",
     "createTest": "Create test file",
@@ -2270,6 +2280,53 @@
       },
       "offsetHint": "Use a minus to move left or up. It is saved on this computer only, because every printer is different.",
       "printAlign": "Print alignment page"
+    },
+    "paid": "Paid",
+    "waiting": "{count, plural, one {# claim waits} other {# claims wait}}",
+    "refused": "{count, plural, one {# claim refused} other {# claims refused}}",
+    "answer": {
+      "column": "Answer",
+      "forAll": "Same answer for all waiting",
+      "title": "Answer for claim {number}",
+      "titleOf": "Enter the answer for claim {number}",
+      "titleAll": "Same answer for {count, plural, one {# claim} other {# claims}}",
+      "none": "Waiting",
+      "kinds": {
+        "ACCEPTED": "Accepted",
+        "REFUSED": "Refused",
+        "PAID": "Paid"
+      },
+      "kind": "The payer says",
+      "kindHints": {
+        "ACCEPTED": "The payer has the claim and will decide later.",
+        "REFUSED": "The payer does not pay. A payment from before does not count any more.",
+        "PAID": "The payer sent money, all of it or a part."
+      },
+      "answeredOn": "Date",
+      "amount": "Amount",
+      "reference": "Check or payment number",
+      "referenceHint": "You find the money in your bank with it.",
+      "payerNumber": "Claim number of the payer",
+      "payerNumberHint": "You need it to correct the claim later.",
+      "note": "Reason or note",
+      "noteHint": "For example the code of the payer, such as CO-16.",
+      "paidOf": "{paid} of {total} is paid",
+      "save": "Save answer",
+      "close": "Close",
+      "reason": "Reason",
+      "history": "{count, plural, one {# entry} other {# entries}}",
+      "takeBack": "Take back",
+      "takeBackQuestion": "Why is this entry wrong?",
+      "wrongBecause": "Wrong entry: {reason}",
+      "sentText": "When the payer answers, enter it here for each claim.",
+      "correct": "Correct claim",
+      "correctOf": "Correct claim {number}",
+      "correctQuestion": "What is wrong with claim {number}?",
+      "correctText": "Its trips become free, so you can correct them. The next claim of these trips replaces number {number} at the payer.",
+      "corrects": "Replaces",
+      "correctedBecause": "Corrected: {reason}",
+      "correctedBy": "Replaced by",
+      "correctionWaits": "Correct the trips, then create new claims for the same period."
     }
   }
 }

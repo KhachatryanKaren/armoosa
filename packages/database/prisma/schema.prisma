@@ -158,6 +158,7 @@ model Company {
   claimSetup      ClaimSetup?
   claimBatches    ClaimBatch[]
   claims          Claim[]
+  claimAnswers    ClaimAnswer[]
 
   vehicleInspections VehicleInspection[]
   driverShifts       DriverShift[]
@@ -1077,17 +1078,20 @@ model TripCharge {
   invoiceId       String?  @map("invoice_id") @db.Uuid
   /// The insurance claim that bills it now. Never together with an invoice.
   claimId         String?  @map("claim_id") @db.Uuid
+  /// The next claim of the trip replaces this one at the payer.
+  correctsClaimId String?  @map("corrects_claim_id") @db.Uuid
   savedByName     String   @map("saved_by_name")
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company      Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  trip         Trip             @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  payer        Payer            @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  rateSchedule RateSchedule     @relation(fields: [companyId, rateScheduleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  invoice      Invoice?         @relation(fields: [companyId, invoiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  claim        Claim?           @relation(fields: [companyId, claimId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  lines        TripChargeLine[]
+  company       Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  trip          Trip             @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  payer         Payer            @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  rateSchedule  RateSchedule     @relation(fields: [companyId, rateScheduleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  invoice       Invoice?         @relation(fields: [companyId, invoiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  correctsClaim Claim?           @relation("corrected", fields: [companyId, correctsClaimId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  claim         Claim?           @relation("billed", fields: [companyId, claimId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  lines         TripChargeLine[]
 
   @@unique([companyId, id])
   @@unique([companyId, tripId])
@@ -1095,6 +1099,7 @@ model TripCharge {
   @@index([companyId, rateScheduleId])
   @@index([companyId, invoiceId])
   @@index([companyId, claimId])
+  @@index([companyId, correctsClaimId])
   @@map("trip_charge")
 }
 
@@ -1317,19 +1322,60 @@ model Claim {
   total        Decimal  @db.Decimal(14, 2)
   /// Why it was wrong. Its trips can be billed again.
   cancelReason String?  @map("cancel_reason")
+  /// Cancelled here, but the payer keeps it until a new claim replaces it.
+  isCorrected  Boolean  @default(false) @map("is_corrected")
+  /// The claim that this one replaces at the payer.
+  correctsId   String?  @map("corrects_id") @db.Uuid
+  /// What the answers say together. `null` while there is none.
+  answer       String?
+  paid         Decimal  @default(0) @db.Decimal(14, 2)
+  /// The number that the payer gave to the claim.
+  payerNumber  String?  @map("payer_number")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  batch   ClaimBatch   @relation(fields: [companyId, batchId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  member  Member       @relation(fields: [companyId, memberId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  charges TripCharge[]
+  company     Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  batch       ClaimBatch    @relation(fields: [companyId, batchId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  member      Member        @relation(fields: [companyId, memberId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  charges     TripCharge[]  @relation("billed")
+  answers     ClaimAnswer[]
+  corrects    Claim?        @relation("corrections", fields: [companyId, correctsId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  corrections Claim[]       @relation("corrections")
+  waiting     TripCharge[]  @relation("corrected")
 
   @@unique([companyId, id])
   @@unique([companyId, number])
   @@index([companyId, batchId])
   @@index([companyId, memberId])
+  @@index([companyId, correctsId])
   @@map("claim")
+}
+
+/// One message of the payer about a claim, entered by a person.
+model ClaimAnswer {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  claimId      String   @map("claim_id") @db.Uuid
+  kind         String
+  answeredOn   DateTime @map("answered_on") @db.Date
+  amount       Decimal? @db.Decimal(14, 2)
+  payerNumber  String?  @map("payer_number")
+  /// For example the number of the check.
+  reference    String?
+  /// Why the payer refused it or paid less.
+  note         String?
+  savedByName  String   @map("saved_by_name")
+  /// Why this entry was wrong. It does not count any more.
+  cancelReason String?  @map("cancel_reason")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  claim   Claim   @relation(fields: [companyId, claimId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, claimId])
+  @@map("claim_answer")
 }
 
 /// Last trip number given in each company.

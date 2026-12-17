@@ -227,6 +227,8 @@ export interface ClaimReferrer {
 }
 
 export interface ClaimContent {
+  /** The number at the payer of the claim that this one replaces. */
+  readonly replaces: string | null;
   readonly patient: ClaimPatient;
   readonly diagnoses: readonly string[];
   readonly authorization: string | null;
@@ -246,6 +248,8 @@ export interface ClaimFacts {
   readonly tripId: string;
   readonly tripNumber: number;
   readonly serviceDate: string;
+  /** Set when the trip was on a claim that is being corrected. */
+  readonly replaces: string | null;
   /** `HH:mm` on the clock of the company. */
   readonly pickedUpAt: string | null;
   readonly droppedOffAt: string | null;
@@ -305,6 +309,8 @@ export const CLAIM_TRIP_PROBLEMS = [
   'wait_code',
   'escort_code',
   'no_show_code',
+  // Found later, when all trips of a corrected claim are compared.
+  'correction',
 ] as const;
 export type ClaimTripProblem = (typeof CLAIM_TRIP_PROBLEMS)[number];
 
@@ -463,6 +469,7 @@ export function prepareClaim(
   return {
     problems: [],
     content: {
+      replaces: facts.replaces,
       patient: { id, firstName, middleName, lastName, birthDate, sex, address: home },
       diagnoses,
       authorization: authorization?.number ?? null,
@@ -488,6 +495,7 @@ const MOST_LINES = 50;
 /**
  * Puts the trips of one passenger and one day together, when the payer wants it. They must have
  * the same authorization, diagnoses and doctor, because a claim has these only once.
+ * A corrected claim always has all its trips again, because it replaces the old one as a whole.
  */
 export function joinClaims(
   claims: readonly { readonly memberId: string; readonly content: ClaimContent }[],
@@ -497,14 +505,15 @@ export function joinClaims(
   const linesOf = ({ trips }: ClaimContent) =>
     trips.reduce((count, { lines }) => count + lines.length, 0);
   for (const { memberId, content } of claims) {
-    const { authorization, diagnoses, referrer, trips } = content;
+    const { authorization, diagnoses, referrer, replaces, trips } = content;
     const day = trips[0]?.serviceDate;
-    const key = JSON.stringify([memberId, day, authorization, diagnoses, referrer]);
-    const index = perDay
-      ? joined.findIndex(
-          (other) => other.key === key && linesOf(other.content) + linesOf(content) <= MOST_LINES,
-        )
-      : -1;
+    const key = JSON.stringify([replaces, memberId, day, authorization, diagnoses, referrer]);
+    const index =
+      perDay || replaces !== null
+        ? joined.findIndex(
+            (other) => other.key === key && linesOf(other.content) + linesOf(content) <= MOST_LINES,
+          )
+        : -1;
     const other = joined[index];
     if (other === undefined) {
       joined.push({ key, memberId, content });

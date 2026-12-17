@@ -257,6 +257,11 @@ export function fillClaimForms(file: ClaimFile, mailingAddress: string | null): 
         const column = DIAGNOSIS_COLUMNS[position % 4] ?? 0;
         sheet.exact('21', 40 + Math.floor(position / 4), column, 7, code);
       });
+      if (claim.replaces !== null) {
+        // 7 stands for a claim that replaces another one.
+        sheet.text('22', 40, 50, 11, '7');
+        sheet.exact('22', 40, 61, 18, cleanText(claim.replaces));
+      }
       sheet.exact('23', 42, 50, 29, cleanText(claim.authorization ?? '').replace(/[\s-]/g, ''));
 
       lines.forEach((line, position) => {

@@ -30,6 +30,7 @@ const trip = (lines: ClaimLine[], change: Partial<ClaimTrip> = {}): ClaimTrip =>
 
 const claim = (change: Partial<ClaimContent> = {}): ClaimFile['claims'][number] => ({
   number: 'C000031',
+  replaces: null,
   patient: {
     id: '90000000A',
     firstName: 'Rosé',
@@ -158,6 +159,13 @@ describe('fillClaimForms', () => {
       [62, '                                                 GLENDALE CA 912041234'],
       [63, '                                                  1234567893 ZZ343900000X'],
     ]);
+  });
+
+  it('names the claim that it replaces', () => {
+    const form = only(fillClaimForms(file([claim({ replaces: 'icn-2026 001' })]), null));
+    expect(boxOf(form, '22')).toEqual(['7', 'ICN-2026 001']);
+    const long = only(fillClaimForms(file([claim({ replaces: '9'.repeat(19) })]), null));
+    expect(long.byHand).toEqual([{ box: '22', text: '9'.repeat(19) }]);
   });
 
   it('leaves box 17 empty without a doctor', () => {

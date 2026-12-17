@@ -24,6 +24,7 @@ function placeOf(problem: ClaimTripProblem, { tripId, memberId }: NotReadyTrip):
   switch (problem) {
     case 'no_price':
     case 'price_check':
+    case 'correction':
       return `charges?open=${tripId}`;
     case 'member_name':
     case 'birth_date':

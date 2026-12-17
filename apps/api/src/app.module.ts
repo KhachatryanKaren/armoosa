@@ -24,6 +24,7 @@ import { ChargeController } from './charges/charge.controller.js';
 import { ChargeService } from './charges/charge.service.js';
 import { ClaimController } from './claims/claim.controller.js';
 import { ClaimService } from './claims/claim.service.js';
+import { ClaimAnswerService } from './claims/claim-answer.service.js';
 import { ClaimSetupService } from './claims/claim-setup.service.js';
 import { loggerOptions } from './config/logger.js';
 import { DatabaseModule } from './database/database.module.js';
@@ -119,6 +120,7 @@ import { TripService } from './trips/trip.service.js';
     ProblemService,
     ChargeService,
     InvoiceService,
+    ClaimAnswerService,
     ClaimSetupService,
     ClaimService,
     ReportService,

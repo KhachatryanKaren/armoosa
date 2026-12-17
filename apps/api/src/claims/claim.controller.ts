@@ -6,6 +6,7 @@ import {
   claimSetupSchema,
   idSchema,
   markSentSchema,
+  newClaimAnswerSchema,
   newClaimBatchSchema,
   type ClaimBatchPage,
   type ClaimBatchQuery,
@@ -15,6 +16,7 @@ import {
   type ClaimPreview,
   type ClaimPreviewQuery,
   type ClaimSetupInput,
+  type NewClaimAnswerInput,
   type NewClaimBatchInput,
   type OpenedClaimBatch,
 } from '@armoosa/contracts';
@@ -30,6 +32,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { CurrentMember, Requires, type Member } from '../auth/access.js';
+import { ClaimAnswerService } from './claim-answer.service.js';
 import { ClaimSetupService } from './claim-setup.service.js';
 import { ClaimService } from './claim.service.js';
 
@@ -37,6 +40,7 @@ import { ClaimService } from './claim.service.js';
 export class ClaimController {
   constructor(
     private readonly claims: ClaimService,
+    private readonly answers: ClaimAnswerService,
     private readonly setups: ClaimSetupService,
   ) {}
 
@@ -142,5 +146,40 @@ export class ClaimController {
     @Body({ schema: cancelReasonSchema }) { reason }: { reason: string },
   ): Promise<void> {
     return this.claims.cancel(member, id, claimId, reason);
+  }
+
+  @Post('batches/:id/claims/:claimId/correct')
+  @Requires('claims:edit')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  correct(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+    @Param('claimId', { schema: idSchema }) claimId: string,
+    @Body({ schema: cancelReasonSchema }) { reason }: { reason: string },
+  ): Promise<void> {
+    return this.answers.correct(member, id, claimId, reason);
+  }
+
+  @Post('batches/:id/answers')
+  @Requires('claims:edit')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  addAnswer(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: newClaimAnswerSchema }) input: NewClaimAnswerInput,
+  ): Promise<void> {
+    return this.answers.add(member, id, input);
+  }
+
+  @Post('batches/:id/answers/:answerId/cancel')
+  @Requires('claims:edit')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  cancelAnswer(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+    @Param('answerId', { schema: idSchema }) answerId: string,
+    @Body({ schema: cancelReasonSchema }) { reason }: { reason: string },
+  ): Promise<void> {
+    return this.answers.cancel(member, id, answerId, reason);
   }
 }
