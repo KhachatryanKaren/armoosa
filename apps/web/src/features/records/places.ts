@@ -1,19 +1,17 @@
 import type { PassengerRide, RecordItem } from '@armoosa/contracts';
-import { unitText } from '@armoosa/domain';
+import { addressLine } from '@armoosa/domain';
 
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 /** One readable line from the address columns of a member or facility. */
-export function addressOf({
-  street,
-  unit,
-  city,
-  state,
-  zip,
-}: Readonly<Record<string, unknown>>): string {
-  const region = [state, zip].map(textOf).filter(Boolean).join(' ');
-  return [textOf(street), unitText(textOf(unit)), textOf(city), region].filter(Boolean).join(', ');
-}
+export const addressOf = (record: Readonly<Record<string, unknown>>): string =>
+  addressLine({
+    street: textOf(record.street),
+    unit: textOf(record.unit),
+    city: textOf(record.city),
+    state: textOf(record.state),
+    zip: textOf(record.zip),
+  });
 
 export type PlaceName = 'home' | 'clinic' | 'hospital' | 'pharmacy';
 

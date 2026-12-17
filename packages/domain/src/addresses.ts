@@ -18,3 +18,9 @@ export function postalAddress({ street, unit, city, state, zip }: PostalAddress)
   const line = (...parts: readonly (string | null)[]) => parts.filter(Boolean).join(', ');
   return `${line(street, unit && unitText(unit))}\n${line(city, region)}`;
 }
+
+/** The whole address in one line, as it is saved in a trip. Missing parts are left out. */
+export function addressLine({ street, unit, city, state, zip }: PostalAddress): string {
+  const region = [state, zip].filter(Boolean).join(' ');
+  return [street, unit && unitText(unit), city, region].filter(Boolean).join(', ');
+}

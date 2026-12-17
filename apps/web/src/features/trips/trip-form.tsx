@@ -46,6 +46,7 @@ const TEXT_FIELDS = [
   'levelOfServiceId',
   'payerId',
   'authorizationId',
+  'payerTripNumber',
   'escorts',
   'careAttendants',
   'notes',
@@ -367,6 +368,7 @@ export function TripForm({
               }}
             />
           </div>
+          {input('payerTripNumber')}
           {input('escorts', 'number')}
           {input('careAttendants', 'number')}
           <Field

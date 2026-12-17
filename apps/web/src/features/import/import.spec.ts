@@ -5,6 +5,7 @@ import { headOf, matchColumns, missingFields, withMatch } from './columns';
 import { dayOrderOf, readDay } from './dates';
 import { splitName } from './names';
 import { groupProblems } from './problems';
+import { shapeOf } from './shape';
 import { rowsOf } from './values';
 
 const label = (name: string) => (messages.fields as Record<string, string>)[name] ?? '';
@@ -51,7 +52,12 @@ describe('the columns of a file', () => {
   it.each(IMPORT_KINDS)('match the titles of the empty file for %s', (kind) => {
     const titles = Object.keys(messages.fields).map(label);
     const table = { name: '', rows: [titles] };
-    expect(missingFields(kind, matchColumns(headOf(table, kind, label), kind, label))).toEqual([]);
+    expect(
+      missingFields(
+        shapeOf(kind),
+        matchColumns(headOf(table, shapeOf(kind), label), shapeOf(kind), label),
+      ),
+    ).toEqual([]);
   });
 
   it('are found by usual titles, below a heading', () => {
@@ -64,7 +70,7 @@ describe('the columns of a file', () => {
         ['Stone', '', 'Mary', '2/3/50', 'Golden Plan', '', 'red'],
       ],
     };
-    const head = headOf(table, 'members', label);
+    const head = headOf(table, shapeOf('members'), label);
     expect(head.firstRow).toBe(3);
     expect(head.columns.map(({ index, sample }) => [index, sample])).toEqual([
       [0, 'Stone'],
@@ -74,7 +80,7 @@ describe('the columns of a file', () => {
       [4, 'Golden Plan'],
       [6, 'red'],
     ]);
-    expect(matchColumns(head, 'members', label)).toEqual({
+    expect(matchColumns(head, shapeOf('members'), label)).toEqual({
       0: 'lastName',
       2: 'firstName',
       3: 'birthDate',
@@ -83,8 +89,8 @@ describe('the columns of a file', () => {
   });
 
   it('name what is missing', () => {
-    expect(missingFields('members', { 0: 'lastName' })).toEqual(['firstName']);
-    expect(missingFields('vehicles', {})).toEqual(['fleetNumber', 'plate']);
+    expect(missingFields(shapeOf('members'), { 0: 'lastName' })).toEqual(['firstName']);
+    expect(missingFields(shapeOf('vehicles'), {})).toEqual(['fleetNumber', 'plate']);
   });
 });
 
@@ -129,9 +135,9 @@ describe('a whole name', () => {
 
   const read = (kind: 'members' | 'drivers', titles: string[], ...cells: string[][]) => {
     const table = { name: '', rows: [titles, ...cells] };
-    const head = headOf(table, kind, label);
-    const matches = matchColumns(head, kind, label);
-    return { matches, rows: rowsOf(table, head, kind, matches, choice) };
+    const head = headOf(table, shapeOf(kind), label);
+    const matches = matchColumns(head, shapeOf(kind), label);
+    return { matches, rows: rowsOf(table, head, shapeOf(kind), matches, choice) };
   };
 
   it('fills the separate fields', () => {
@@ -142,7 +148,7 @@ describe('a whole name', () => {
       ['', ''],
     );
     expect(members.matches).toEqual({ 0: 'fullName', 1: 'birthDate' });
-    expect(missingFields('members', members.matches)).toEqual([]);
+    expect(missingFields(shapeOf('members'), members.matches)).toEqual([]);
     expect(members.rows).toHaveLength(1);
     expect(members.rows[0]?.values).toMatchObject({
       firstName: 'Mary',
@@ -173,8 +179,8 @@ describe('a whole name', () => {
 
   it('with one word is one problem', () => {
     const { rows } = read('members', ['Name'], ['Madonna']);
-    const result = { saved: 0, problems: [{ row: 0, fields: { firstName: 'missing' } }] };
-    expect(groupProblems('members', { rows, result }, () => 'Madonna')).toEqual([
+    const result = { problems: [{ row: 0, fields: { firstName: 'missing' } }] };
+    expect(groupProblems(shapeOf('members'), { rows, result }, () => 'Madonna')).toEqual([
       { field: 'fullName', code: 'half_name', value: 'Madonna', rows: [2] },
     ]);
   });
@@ -191,9 +197,9 @@ describe('the rows of a file', () => {
         ['Hill', 'John', '', '91201', 'heavy', 'maybe', ''],
       ],
     };
-    const head = headOf(table, 'members', label);
-    const matches = matchColumns(head, 'members', label);
-    const rows = rowsOf(table, head, 'members', matches, choice);
+    const head = headOf(table, shapeOf('members'), label);
+    const matches = matchColumns(head, shapeOf('members'), label);
+    const rows = rowsOf(table, head, shapeOf('members'), matches, choice);
     expect(rows.map(({ index }) => index)).toEqual([1, 3]);
     expect(rows[0]?.values).toMatchObject({
       lastName: 'Stone',
@@ -220,9 +226,11 @@ describe('the rows of a file', () => {
         ['A-1', 'Was moved on a stretcher, BED_CONFINED; hungry'],
       ],
     };
-    const head = headOf(table, 'authorizations', label);
-    const matches = matchColumns(head, 'authorizations', label);
-    expect(rowsOf(table, head, 'authorizations', matches, choice)[0]?.values).toMatchObject({
+    const head = headOf(table, shapeOf('authorizations'), label);
+    const matches = matchColumns(head, shapeOf('authorizations'), label);
+    expect(
+      rowsOf(table, head, shapeOf('authorizations'), matches, choice)[0]?.values,
+    ).toMatchObject({
       number: 'A-1',
       ambulanceConditions: 'MOVED_BY_STRETCHER,BED_CONFINED,hungry',
       ambulanceReason: 'NO_AMBULANCE',
@@ -240,8 +248,8 @@ describe('the rows of a file', () => {
     const values: Record<string, string> = { weightLb: 'heavy', payerId: 'Golden Plan' };
     expect(
       groupProblems(
-        'members',
-        { rows: [row(1), row(3), row(4)], result: { saved: 0, problems } },
+        shapeOf('members'),
+        { rows: [row(1), row(3), row(4)], result: { problems } },
         (_, field) => values[field] ?? '',
       ),
     ).toEqual([

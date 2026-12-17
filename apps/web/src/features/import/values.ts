@@ -1,10 +1,10 @@
-import { recordDefinition, type ImportKind } from '@armoosa/contracts';
-import { z } from 'zod';
-import { fieldsOf, fromFormValues, toFormValues, type FieldSpec } from '@/features/records/forms';
+import type { FieldSpec } from '@/features/records/forms';
 import type { Table } from '@/lib/table/read-table';
 import type { Matches, TableHead } from './columns';
 import { dayOrderOf, readDay } from './dates';
 import { hasMiddleName, isFullName, LAST_NAME_FIRST, splitName, type SplitName } from './names';
+import type { ImportShape } from './shape';
+import { readTime } from './times';
 
 const YES = new Set(['yes', 'y', 'true', '1', 'x', 'on']);
 const NO = new Set(['no', 'n', 'false', '0', 'off']);
@@ -32,7 +32,7 @@ type Reader = (text: string) => unknown;
  * Nothing is ever left out silently.
  */
 function readerOf(
-  kind: ImportKind,
+  shape: ImportShape,
   { name, type, options }: FieldSpec,
   column: readonly string[],
   choiceText: (value: string) => string,
@@ -40,6 +40,13 @@ function readerOf(
   switch (type) {
     case 'number': {
       return (text) => {
+        // Some lists only say whether somebody comes along.
+        if (
+          ['escorts', 'careAttendants'].includes(name) &&
+          (YES.has(plain(text)) || NO.has(plain(text)))
+        ) {
+          return YES.has(plain(text)) ? 1 : 0;
+        }
         const value = Number(text.replace(/(\d),(?=\d{3}(\D|$))/g, '$1'));
         return Number.isFinite(value) ? value : text;
       };
@@ -50,14 +57,14 @@ function readerOf(
       const order = dayOrderOf(column);
       return (text) => readDay(text, { order, isBirth: name === 'birthDate' }) ?? text;
     }
+    case 'time':
+      return (text) => readTime(text) ?? text;
     case 'check':
       return (text) => YES.has(plain(text)) || (NO.has(plain(text)) ? false : text);
     case 'choice': {
-      const schema = recordDefinition(kind).input.shape[name];
-      const options = schema instanceof z.ZodEnum ? schema.options.map(String) : [];
       const known = new Map([
         ...(name === 'sex' ? Object.entries(SHORT_SEX) : []),
-        ...options.flatMap((option): [string, string][] => [
+        ...(shape.options[name] ?? []).flatMap((option): [string, string][] => [
           [plain(option), option],
           [plain(choiceText(option)), option],
         ]),
@@ -89,15 +96,14 @@ function readerOf(
 export function rowsOf(
   { rows }: Table,
   { firstRow }: TableHead,
-  kind: ImportKind,
+  shape: ImportShape,
   matches: Matches,
   choiceText: (value: string) => string,
 ): ImportRow[] {
-  const usual = fromFormValues(kind, toFormValues(kind));
   const filled = rows.flatMap((cells, index) =>
     index >= firstRow && cells.some((text) => text !== '') ? [{ cells, index }] : [],
   );
-  const readers = fieldsOf(kind).flatMap((spec) => {
+  const readers = shape.fields.flatMap((spec) => {
     const column = Object.keys(matches)
       .map(Number)
       .find((index) => matches[index] === spec.name);
@@ -105,7 +111,7 @@ export function rowsOf(
       return [];
     }
     const texts = filled.map(({ cells }) => cells[column] ?? '');
-    return [{ name: spec.name, column, read: readerOf(kind, spec, texts, choiceText) }];
+    return [{ name: spec.name, column, read: readerOf(shape, spec, texts, choiceText) }];
   });
   const nameColumn = Object.keys(matches)
     .map(Number)
@@ -116,7 +122,7 @@ export function rowsOf(
       return undefined;
     }
     const name = splitName(text, matches[nameColumn] === LAST_NAME_FIRST);
-    return hasMiddleName(kind) || name.middleName === ''
+    return hasMiddleName(shape) || name.middleName === ''
       ? { ...name, text }
       : { ...name, text, firstName: `${name.firstName} ${name.middleName}`, middleName: '' };
   };
@@ -126,7 +132,7 @@ export function rowsOf(
       index,
       ...(name !== undefined && { name }),
       values: {
-        ...usual,
+        ...shape.usual,
         ...(name !== undefined && namesOf(name)),
         ...Object.fromEntries(
           readers.flatMap(({ name, column, read }) => {

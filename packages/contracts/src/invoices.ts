@@ -109,6 +109,8 @@ export const invoiceDocumentSchema = z.object({
     z.object({
       tripId: idSchema,
       tripNumber: z.int(),
+      /** Older invoices were saved without it. */
+      payerTripNumber: z.string().nullable().default(null),
       serviceDate: day,
       status: tripStatusSchema,
       memberName: z.string(),

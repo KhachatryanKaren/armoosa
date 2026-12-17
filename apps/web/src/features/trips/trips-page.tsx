@@ -12,6 +12,7 @@ import { EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { Input, Select } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
 import { useCompany } from '@/features/auth/session';
+import { ImportTrips } from '@/features/import/import-trips';
 import { addDays, useFormat } from '@/lib/format';
 import { useDebounced } from '@/lib/use-debounced';
 import { useErrorText } from '@/lib/use-error-text';
@@ -76,6 +77,7 @@ export function TripsPage() {
       actions={
         can('trips:edit') && (
           <div className="flex flex-wrap gap-2">
+            <ImportTrips />
             {can('dispatch:edit') && (
               <Button onClick={() => open(OUTSIDE_TRIP)}>
                 <ClipboardCheck aria-hidden className="size-4" />

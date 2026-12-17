@@ -25,8 +25,10 @@ const stopSchema = z.object({
 });
 export type TripStop = z.infer<typeof stopSchema>;
 
-const tripFields = z.object({
+export const tripFields = z.object({
   ...rideFields,
+  /** The number that a broker or another payer gave to this trip. */
+  payerTripNumber: optionalText(40),
   stops: z.array(stopSchema).max(MAX_STOPS),
   serviceDate: date,
   /** The clinic calls when the passenger is ready, so there is no pickup time yet. */
@@ -36,7 +38,7 @@ const tripFields = z.object({
 
 type TripTimes = Pick<z.infer<typeof tripFields>, 'willCall' | 'pickupTime' | 'appointmentTime'>;
 
-function checkTimes(trip: TripTimes, context: z.RefinementCtx): void {
+export function checkTripTimes(trip: TripTimes, context: z.RefinementCtx): void {
   if (!trip.willCall && trip.pickupTime === null) {
     context.addIssue({ code: 'custom', path: ['pickupTime'], message: 'invalid_type' });
   }
@@ -70,7 +72,7 @@ export const coverageSchema = z.object({
 });
 export type Coverage = z.infer<typeof coverageSchema>;
 
-export const tripInputSchema = tripFields.superRefine(checkTimes);
+export const tripInputSchema = tripFields.superRefine(checkTripTimes);
 export type TripInput = z.infer<typeof tripInputSchema>;
 
 export const newTripSchema = tripFields
@@ -80,7 +82,7 @@ export const newTripSchema = tripFields
     returnTime: optionalTime,
   })
   .superRefine((trip, context) => {
-    checkTimes(trip, context);
+    checkTripTimes(trip, context);
     checkReturn(trip, context);
   });
 export type NewTripInput = z.infer<typeof newTripSchema>;
@@ -130,6 +132,7 @@ export const tripSchema = z.object({
   escorts: z.int(),
   careAttendants: z.int(),
   payerName: z.string().nullable(),
+  payerTripNumber: z.string().nullable(),
   runId: idSchema.nullable(),
   runName: z.string().nullable(),
   /** The repeating plan that created this trip. */
@@ -184,6 +187,7 @@ export const openedTripSchema = z.object({
     levelOfServiceId: idSchema,
     payerId: idSchema.nullable(),
     authorizationId: idSchema.nullable(),
+    payerTripNumber: z.string().nullable(),
     escorts: z.int(),
     careAttendants: z.int(),
     notes: z.string().nullable(),

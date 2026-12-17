@@ -56,6 +56,7 @@ const toItem = ({
 }: ChargeRow): InvoiceDocument['items'][number] => ({
   tripId: trip.id,
   tripNumber: trip.number,
+  payerTripNumber: trip.payerTripNumber,
   serviceDate: dayOf(trip.serviceDate),
   status: trip.status,
   memberName: personName(trip.member),

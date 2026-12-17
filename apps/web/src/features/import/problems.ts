@@ -1,6 +1,6 @@
-import type { ImportKind, ImportResult } from '@armoosa/contracts';
-import { fieldsOf } from '@/features/records/forms';
+import type { ImportResult } from '@armoosa/contracts';
 import { FULL_NAME } from './names';
+import type { ImportShape } from './shape';
 import type { ImportRow } from './values';
 
 /** The same problem with the same value, in one or many rows. */
@@ -15,22 +15,25 @@ export interface ProblemGroup {
 
 /** One unknown payer in 300 rows is one problem to solve, not 300. The largest comes first. */
 export function groupProblems(
-  kind: ImportKind,
-  { rows, result }: { readonly rows: readonly ImportRow[]; readonly result: ImportResult },
+  { fields }: ImportShape,
+  {
+    rows,
+    result,
+  }: { readonly rows: readonly ImportRow[]; readonly result: Pick<ImportResult, 'problems'> },
   valueOf: (index: number, field: string) => string,
 ): ProblemGroup[] {
   const groups = new Map<string, Omit<ProblemGroup, 'rows'> & { rows: number[] }>();
-  const order = fieldsOf(kind).map(({ name }) => name);
+  const order = fields.map(({ name }) => name);
   const add = (problem: Omit<ProblemGroup, 'rows'>, index: number) => {
     const key = JSON.stringify([problem.field, problem.code, problem.value]);
     const group = groups.get(key) ?? { ...problem, rows: [] };
     group.rows.push(index + 1);
     groups.set(key, group);
   };
-  for (const { row, fields } of result.problems) {
+  for (const { row, fields: wrong } of result.problems) {
     const index = rows[row]?.index ?? 0;
     const name = rows[row]?.name;
-    for (const [field, problem] of Object.entries(fields)) {
+    for (const [field, problem] of Object.entries(wrong)) {
       if (name !== undefined && problem === 'missing' && field in name) {
         add({ field: FULL_NAME, code: 'half_name', value: name.text }, index);
         continue;

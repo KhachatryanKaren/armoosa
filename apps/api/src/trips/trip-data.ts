@@ -84,6 +84,7 @@ export const searchFilter = (search: string | undefined): Prisma.TripWhereInput[
         { pickupAddress: match },
         { dropoffAddress: match },
         { stops: { some: { address: match } } },
+        { payerTripNumber: match },
         ...(/^\d{1,9}$/.test(word) ? [{ number: Number(word) }] : []),
       ],
     };
@@ -123,6 +124,8 @@ export function toReturnInput(
     dropoffFacilityId: there.pickupFacilityId,
     dropoffLabel: there.pickupLabel,
     dropoffAddress: there.pickupAddress,
+    // Payers give every way its own number.
+    payerTripNumber: null,
     stops: [],
   };
 }
@@ -219,6 +222,7 @@ export function toTripInput(row: TripRow, timezone: string): OpenedTrip['input']
     levelOfServiceId: row.levelOfServiceId,
     payerId: row.payerId,
     authorizationId: row.authorizationId,
+    payerTripNumber: row.payerTripNumber,
     escorts: row.escorts,
     careAttendants: row.careAttendants,
     notes: notesOf(row),
@@ -262,6 +266,7 @@ export function toTrip(row: TripRow): Trip {
     escorts: row.escorts,
     careAttendants: row.careAttendants,
     payerName: row.payer?.name ?? null,
+    payerTripNumber: row.payerTripNumber,
     runId: row.runId,
     runName: row.run?.name ?? null,
     standingOrderId: row.standingOrderId,

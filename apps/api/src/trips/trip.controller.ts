@@ -8,6 +8,7 @@ import {
   idSchema,
   newTripSchema,
   outsideTripSchema,
+  tripImportSchema,
   tripInputSchema,
   tripQuerySchema,
   tripStepSchema,
@@ -22,6 +23,8 @@ import {
   type OutsideTripInput,
   type PassengerRide,
   type Trip,
+  type TripImportInput,
+  type TripImportResult,
   type TripInput,
   type TripPage,
   type TripQuery,
@@ -42,6 +45,7 @@ import {
 import { CurrentMember, Requires, type Member } from '../auth/access.js';
 import { forbidden } from '../common/app-error.js';
 import { PassengerService } from './passenger.service.js';
+import { TripImportService } from './trip-import.service.js';
 import { TripService } from './trip.service.js';
 
 @Controller('companies/:companyId')
@@ -49,6 +53,7 @@ export class TripController {
   constructor(
     private readonly trips: TripService,
     private readonly passengers: PassengerService,
+    private readonly imports: TripImportService,
   ) {}
 
   @Get('board')
@@ -105,6 +110,16 @@ export class TripController {
     @Body({ schema: newTripSchema }) input: NewTripInput,
   ): Promise<Trip[]> {
     return this.trips.create(member, input);
+  }
+
+  @Post('trips/import')
+  @Requires('trips:edit')
+  @HttpCode(HttpStatus.OK)
+  import(
+    @CurrentMember() member: Member,
+    @Body({ schema: tripImportSchema }) input: TripImportInput,
+  ): Promise<TripImportResult> {
+    return this.imports.run(member, input);
   }
 
   /** Saved as completed, so it needs the right to change the status as well. */

@@ -99,6 +99,7 @@ export function TripDetails({
         : `${trip.levelOfService}. ${t('companions', { count: companions })}`,
     ],
     [t('payer'), trip.payerName],
+    [text.field('payerTripNumber'), trip.payerTripNumber],
     [text.field('authorizationId'), authorization],
     [t('phone'), trip.memberPhone && phoneText(trip.memberPhone)],
     [t('run'), trip.runName ?? (trip.isOutside ? t('outside.short') : t('noRun'))],

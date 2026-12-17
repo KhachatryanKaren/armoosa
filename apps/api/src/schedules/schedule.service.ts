@@ -20,12 +20,12 @@ import { AuditService, type AuditActor } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
 import { conflict, invalid, notFound } from '../common/app-error.js';
 import { decrypt } from '../common/encryption.js';
+import { saveNewTrips, type NewTrip } from '../trips/new-trips.js';
 import { toReturnInput, toTripData, type CompanyRules } from '../trips/trip-data.js';
 
 const DAY_MINUTES = 24 * 60;
 
 type StandingOrder = Prisma.StandingOrderGetPayload<{ include: { member: true } }>;
-type NewTrip = Prisma.TripCreateManyInput & { id: string };
 
 interface Period {
   readonly rules: CompanyRules;
@@ -93,7 +93,7 @@ export class ScheduleService {
             .filter((order) => isNew.has(keyOf(order.id, new Date(day))))
             .flatMap((order) => this.tripsOf(order, day, rules)),
         );
-      await this.saveTrips(tx, member, trips);
+      await saveNewTrips(tx, member, trips);
       await this.record(tx, member, 'created_trips', trips.length, until);
       return {
         created: trips.length,
@@ -290,6 +290,7 @@ export class ScheduleService {
       levelOfServiceId: order.levelOfServiceId,
       payerId: order.payerId,
       authorizationId: order.authorizationId,
+      payerTripNumber: null,
       escorts: order.escorts,
       careAttendants: order.careAttendants,
       notes:
@@ -310,36 +311,6 @@ export class ScheduleService {
     return returnTrip === 'WILL_CALL' || returnTrip === 'TIMED'
       ? [outbound, toTrip(toReturnInput(there, returnTrip, order.returnTime), outbound.id)]
       : [outbound];
-  }
-
-  private async saveTrips(
-    tx: Transaction,
-    member: Member,
-    trips: readonly NewTrip[],
-  ): Promise<void> {
-    const { companyId, userId, actorName } = member;
-    if (trips.length === 0) {
-      return;
-    }
-    // All numbers are taken at once, so trips added by hand meanwhile get the next ones.
-    const { lastNumber } = await tx.tripCounter.upsert({
-      where: { companyId },
-      create: { companyId, lastNumber: trips.length },
-      update: { lastNumber: { increment: trips.length } },
-    });
-    const first = lastNumber - trips.length + 1;
-    await tx.trip.createMany({
-      data: trips.map((trip, index) => ({ ...trip, number: first + index })),
-    });
-    await tx.tripEvent.createMany({
-      data: trips.map(({ id, status }) => ({
-        companyId,
-        tripId: id,
-        toStatus: status,
-        actorId: userId,
-        actorName,
-      })),
-    });
   }
 
   private async record(

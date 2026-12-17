@@ -13,7 +13,7 @@ const jsonAt =
   (address: RegExp) =>
   ({ url = '', headers }: IncomingMessage) =>
     address.test(url) && headers['content-type']?.startsWith('application/json') === true;
-const isImport = jsonAt(/^\/v1\/companies\/[^/]+\/records\/[^/]+\/import$/);
+const isImport = jsonAt(/^\/v1\/companies\/[^/]+\/(records\/[^/]+|trips)\/import$/);
 const isAnswerFile = jsonAt(/^\/v1\/companies\/[^/]+\/claims\/answer-file$/);
 
 /** Settings shared by the running API and the tests. */

@@ -8,7 +8,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 ## Now
 
 - Trips, runs and the dispatch board work
-- Units, standing orders and run schedules work. The migrations up to `20261218020000_invoice_member` are applied to the development database
+- Units, standing orders and run schedules work. The migrations up to `20261218030000_payer_trip_number` are applied to the development database
 - During the day: change of driver or vehicle, correction of how a finished trip ended, moving trips by dragging, cancelling the trips of a standing order together
 - New sidebar, and today's trip counters on the overview
 - The layout was checked at phone width on every page
@@ -57,6 +57,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - Full rehearsal with a made-up company, from registration to invoices and test claims. The problems found are fixed
 - Private clients get separate invoices and never see the trips of each other
 - People who plan trips find passengers by name and get only the address, the service and the payer. The full member record stays closed for them
+- Import of a trip list from a broker, with its new passengers. The app shows what a newer list has changed or cancelled. Tried only with a made-up list: no real list of a broker has been seen yet
 
 ## Waiting for
 

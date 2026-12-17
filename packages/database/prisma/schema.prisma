@@ -960,6 +960,8 @@ model Trip {
   levelOfServiceId  String     @map("level_of_service_id") @db.Uuid
   payerId           String?    @map("payer_id") @db.Uuid
   authorizationId   String?    @map("authorization_id") @db.Uuid
+  /// The number that a broker or another payer gave to this trip.
+  payerTripNumber   String?    @map("payer_trip_number")
   escorts           Int
   careAttendants    Int        @map("care_attendants")
   notes             String?
@@ -1005,6 +1007,7 @@ model Trip {
   @@unique([companyId, number])
   @@index([companyId, serviceDate, status])
   @@index([companyId, memberId, serviceDate])
+  @@index([companyId, payerTripNumber])
   @@index([companyId, runId])
   @@index([companyId, authorizationId])
   @@index([companyId, standingOrderId])

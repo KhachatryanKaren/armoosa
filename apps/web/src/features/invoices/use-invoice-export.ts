@@ -19,6 +19,7 @@ export function useInvoiceExport({ invoice, document, currency }: OpenedInvoice)
         columns: [
           { title: t('date'), type: 'day' },
           { title: t('trip'), type: 'plainNumber' },
+          { title: t('excel.payerTrip'), type: 'text' },
           { title: t('excel.member'), type: 'text' },
           { title: t('excel.memberNumber'), type: 'text' },
           { title: t('from'), type: 'text' },
@@ -32,6 +33,7 @@ export function useInvoiceExport({ invoice, document, currency }: OpenedInvoice)
         rows: document.items.map((item) => [
           item.serviceDate,
           item.tripNumber,
+          item.payerTripNumber,
           item.memberName,
           item.memberNumber,
           item.from,
@@ -44,7 +46,7 @@ export function useInvoiceExport({ invoice, document, currency }: OpenedInvoice)
         ]),
         totals: {
           label: t('total'),
-          values: [null, null, null, null, null, null, null, null, null, null, invoice.total],
+          values: [null, null, null, null, null, null, null, null, null, null, null, invoice.total],
         },
       });
       saveFile(file, `${name}.xlsx`);

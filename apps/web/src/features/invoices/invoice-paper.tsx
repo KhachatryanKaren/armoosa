@@ -117,6 +117,8 @@ export function InvoicePaper({ opened, busy, onRemove }: InvoicePaperProps) {
                   <p className="text-muted text-xs">
                     {[
                       t('tripNumber', { number: String(item.tripNumber) }),
+                      item.payerTripNumber !== null &&
+                        t('payerTrip', { number: item.payerTripNumber }),
                       item.levelOfService,
                       item.status !== 'COMPLETED' && trips(`status.${item.status}`),
                       item.authorizationNumber !== null &&

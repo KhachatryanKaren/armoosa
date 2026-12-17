@@ -1,5 +1,4 @@
-import type { ImportKind } from '@armoosa/contracts';
-import { fieldsOf } from '@/features/records/forms';
+import type { ImportShape } from './shape';
 
 /** A column with the whole name of a person. The import divides it into the real fields. */
 export const FULL_NAME = 'fullName';
@@ -10,12 +9,12 @@ export const isFullName = (field: string | undefined): boolean =>
 /** The fields that a whole name fills. */
 export const NAME_PARTS: readonly string[] = ['firstName', 'middleName', 'lastName'];
 
-const hasField = (kind: ImportKind, field: string) =>
-  fieldsOf(kind).some(({ name }) => name === field);
+const hasField = ({ fields }: ImportShape, field: string) =>
+  fields.some(({ name }) => name === field);
 
-export const hasPersonName = (kind: ImportKind): boolean =>
-  hasField(kind, 'firstName') && hasField(kind, 'lastName');
-export const hasMiddleName = (kind: ImportKind): boolean => hasField(kind, 'middleName');
+export const hasPersonName = (shape: ImportShape): boolean =>
+  hasField(shape, 'firstName') && hasField(shape, 'lastName');
+export const hasMiddleName = (shape: ImportShape): boolean => hasField(shape, 'middleName');
 
 export interface SplitName {
   readonly firstName: string;

@@ -100,6 +100,9 @@ The items marked done were tested with an in-memory database. They start working
 - [x] Cancelling the created trips of a standing order together, for a period
 - [x] Vehicle or driver change during the day, with a reason
 - [x] Every finished trip keeps its driver, vehicle and real times
+- [x] Import of trips from the Excel or CSV list of a broker, a clinic or another payer: every sender can have its own columns and words, missing passengers are added, doubts about a person are shown, and a newer list tells which saved trips were changed or cancelled. The trip number of the payer is on the trip and on the invoice
+- [ ] Try it with the real list of a broker, without sending it by normal email or chat (needs a customer)
+- [ ] Trips directly from the system of a broker, without a file (needs a contract with the broker)
 - [x] Problem report during the day: creates an incident, shown on the board and the overview until it is resolved
 - [x] Responsible dispatchers of drivers and trips, and "Only my work" on the board
 - [ ] Route map

@@ -10,6 +10,7 @@ export * from './remittance-match.js';
 export * from './dispatchers.js';
 export * from './invoices.js';
 export * from './overview.js';
+export * from './passengers.js';
 export * from './permissions.js';
 export * from './reports.js';
 export * from './problems.js';
