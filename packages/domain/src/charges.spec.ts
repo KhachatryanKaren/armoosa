@@ -12,15 +12,20 @@ const rates: Rates = {
   baseFare: '50.00',
   perLoadedMile: '3.26',
   perDeadheadMile: '0.00',
+  mileRounding: 'EXACT',
   minimumFare: '0.00',
   freeWaitMinutes: 10,
   perWaitMinute: '0.50',
+  waitBlockMinutes: 1,
   noShowFee: '25.00',
   lateCancelFee: '15.00',
   escortFee: '10.00',
   baseCode: 'A0130',
   mileageCode: 'A0425',
   waitCode: null,
+  deadheadCode: null,
+  escortCode: null,
+  noShowCode: null,
 };
 const facts: ChargeFacts = {
   status: 'COMPLETED',
@@ -61,6 +66,31 @@ describe('charge of a trip', () => {
     expect(lines.find(({ type }) => type === 'MINIMUM')?.amount).toBe('9.76');
     expect(total).toBe('97.50');
     expect(charge({}, { minimumFare: '70.24' }).total).toBe('87.74');
+  });
+
+  it('rounds miles and waiting up like the payer counts them', () => {
+    const unitsOf = (prices: Partial<Rates>, change: Partial<ChargeFacts> = {}) =>
+      charge(change, prices).lines.map(({ type, units, amount }) => [type, units, amount]);
+    expect(unitsOf({ mileRounding: 'TENTH_UP' })).toContainEqual(['LOADED_MILES', '6.30', '20.54']);
+    expect(unitsOf({ mileRounding: 'WHOLE_UP' })).toContainEqual(['LOADED_MILES', '7.00', '22.82']);
+    expect(unitsOf({ mileRounding: 'WHOLE_UP' }, { loadedMiles: '7' })).toContainEqual([
+      'LOADED_MILES',
+      '7.00',
+      '22.82',
+    ]);
+    expect(unitsOf({ waitBlockMinutes: 30 })).toContainEqual(['WAIT', '30.00', '15.00']);
+    expect(unitsOf({ waitBlockMinutes: 30 }, { waitMinutes: 10 })).not.toContainEqual(
+      expect.arrayContaining(['WAIT']),
+    );
+  });
+
+  it('keeps the billing code of every line', () => {
+    const codes = { deadheadCode: 'A0380', escortCode: 'T2001', noShowCode: 'A0130-TP' };
+    const codesOf = (change: Partial<ChargeFacts>) =>
+      charge(change, { ...codes, perDeadheadMile: '1' }).lines.map(({ code }) => code);
+    expect(codesOf({ deadheadMiles: '2' })).toEqual(['A0130', 'A0425', 'A0380', null, 'T2001']);
+    expect(codesOf({ status: 'NO_SHOW' })).toEqual(['A0130-TP']);
+    expect(codesOf({ status: 'LATE_CANCEL' })).toEqual(['A0130-TP']);
   });
 
   it('charges only the fee when nobody was driven', () => {

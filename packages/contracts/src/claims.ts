@@ -1,0 +1,221 @@
+import {
+  CLAIM_BATCH_STATES,
+  CLAIM_ID_TYPES,
+  CLAIM_PAYER_PROBLEMS,
+  CLAIM_TRIP_PROBLEMS,
+  CLAIM_TYPES,
+  isNpi,
+  type ClaimFile,
+} from '@armoosa/domain';
+import { z } from 'zod';
+import { idSchema, optionalTextSchema as optionalText } from './common.js';
+import { date, inOrder, optionalEmail, optionalPhone, reference } from './records/fields.js';
+import { address } from './records/schemas.js';
+
+const amount = z.string();
+const day = z.iso.date();
+
+/** Optional, so the set-up can be saved before everything is known. */
+const optionalCode = (isValid: (value: string) => boolean, message: string) =>
+  z
+    .string()
+    .trim()
+    .toUpperCase()
+    .nullish()
+    .transform((value) => value || null)
+    .refine((value) => value === null || isValid(value), { message });
+
+export const claimSetupSchema = z.object({
+  /** The legal name, like in the register of NPI numbers. */
+  name: optionalText(60),
+  npi: optionalCode(isNpi, 'invalid_npi'),
+  /** The EIN. People often write it as `12-3456789`. */
+  taxId: z
+    .string()
+    .nullish()
+    .transform((value) => value?.replace(/[\s-]/g, '') || null)
+    .refine((value) => value === null || /^\d{9}$/.test(value), { message: 'invalid_ein' }),
+  taxonomy: optionalCode((value) => /^[0-9A-Z]{10}$/.test(value), 'invalid_taxonomy'),
+  ...address,
+  contactName: optionalText(60),
+  phone: optionalPhone,
+  email: optionalEmail,
+  submitterIdType: z.enum(CLAIM_ID_TYPES),
+  submitterId: optionalText(15),
+  receiverIdType: z.enum(CLAIM_ID_TYPES),
+  receiverId: optionalText(15),
+  receiverName: optionalText(60),
+  signaturesOnFile: z.boolean(),
+  isTest: z.boolean(),
+});
+export type ClaimSetupInput = z.infer<typeof claimSetupSchema>;
+
+const period = { payerId: reference, from: date, to: date };
+const checkPeriod = { path: ['to'], message: 'end_before_start' };
+
+export const claimPreviewQuerySchema = z
+  .object(period)
+  .refine(({ from, to }) => inOrder(from, to), checkPeriod);
+export type ClaimPreviewQuery = z.infer<typeof claimPreviewQuerySchema>;
+
+export const claimPreviewSchema = z.object({
+  /** What the file would have now. */
+  claims: z.int(),
+  trips: z.int(),
+  total: amount,
+  isTest: z.boolean(),
+  /** Nothing can be claimed while one of these is not empty. */
+  missingSetup: z.array(z.string()),
+  payerProblems: z.array(z.enum(CLAIM_PAYER_PROBLEMS)),
+  notReady: z.int(),
+  /** The first of them, oldest first. */
+  notReadyTrips: z.array(
+    z.object({
+      tripId: idSchema,
+      tripNumber: z.int(),
+      serviceDate: day,
+      memberId: idSchema,
+      memberName: z.string(),
+      problems: z.array(z.enum(CLAIM_TRIP_PROBLEMS)),
+    }),
+  ),
+});
+export type ClaimPreview = z.infer<typeof claimPreviewSchema>;
+
+/** `expectedTotal` is what the person saw. Nothing is created when a price has just changed. */
+export const newClaimBatchSchema = z
+  .object({ ...period, expectedTotal: amount, isTest: z.boolean() })
+  .refine(({ from, to }) => inOrder(from, to), checkPeriod);
+export type NewClaimBatchInput = z.infer<typeof newClaimBatchSchema>;
+
+export const CLAIM_BATCH_FILTERS = ['ALL', ...CLAIM_BATCH_STATES] as const;
+
+export const claimBatchQuerySchema = z.object({
+  state: z.enum(CLAIM_BATCH_FILTERS).default('ALL'),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+});
+export type ClaimBatchQuery = z.infer<typeof claimBatchQuerySchema>;
+
+export const claimBatchSchema = z.object({
+  id: idSchema,
+  number: z.int(),
+  state: z.enum(CLAIM_BATCH_STATES),
+  payerId: idSchema,
+  payerName: z.string(),
+  from: day,
+  to: day,
+  /** Without cancelled claims, like the next two. */
+  claims: z.int(),
+  trips: z.int(),
+  total: amount,
+  savedBy: z.string(),
+  savedAt: z.iso.datetime(),
+  sentAt: z.iso.datetime().nullable(),
+});
+export type ClaimBatch = z.infer<typeof claimBatchSchema>;
+
+export const claimBatchPageSchema = z.object({
+  items: z.array(claimBatchSchema),
+  total: z.int(),
+  pageSize: z.int(),
+});
+export type ClaimBatchPage = z.infer<typeof claimBatchPageSchema>;
+
+export const openedClaimBatchSchema = z.object({
+  batch: claimBatchSchema,
+  currency: z.string(),
+  claims: z.array(
+    z.object({
+      id: idSchema,
+      number: z.string(),
+      memberName: z.string(),
+      serviceDate: day,
+      tripNumbers: z.array(z.int()),
+      /** For example `A0130-UJ`. */
+      codes: z.array(z.string()),
+      total: amount,
+      cancelReason: z.string().nullable(),
+    }),
+  ),
+});
+export type OpenedClaimBatch = z.infer<typeof openedClaimBatchSchema>;
+
+export const claimDownloadSchema = z.object({ name: z.string(), content: z.string() });
+export type ClaimDownload = z.infer<typeof claimDownloadSchema>;
+
+const savedAddress = z.object({
+  street: z.string(),
+  unit: z.string().nullable(),
+  city: z.string(),
+  state: z.string(),
+  zip: z.string(),
+});
+const place = z.object({ name: z.string().nullable(), address: savedAddress });
+
+/** Everything in a saved file. It never changes again. */
+export const claimFileSchema: z.ZodType<ClaimFile> = z.object({
+  number: z.int(),
+  createdAt: z.string(),
+  isTest: z.boolean(),
+  sender: z.object({
+    name: z.string(),
+    npi: z.string(),
+    taxId: z.string(),
+    taxonomy: z.string(),
+    address: savedAddress,
+    contactName: z.string(),
+    phone: z.string(),
+    email: z.string().nullable(),
+    submitterIdType: z.enum(CLAIM_ID_TYPES),
+    submitterId: z.string(),
+    receiverIdType: z.enum(CLAIM_ID_TYPES),
+    receiverId: z.string(),
+    receiverName: z.string(),
+  }),
+  payer: z.object({
+    name: z.string(),
+    identifier: z.string(),
+    claimType: z.enum(CLAIM_TYPES),
+    placeOfService: z.string(),
+    providerNumber: z.string().nullable(),
+    sendsAddresses: z.boolean(),
+  }),
+  claims: z.array(
+    z.object({
+      number: z.string(),
+      patient: z.object({
+        id: z.string(),
+        firstName: z.string(),
+        middleName: z.string().nullable(),
+        lastName: z.string(),
+        birthDate: day,
+        sex: z.string(),
+        address: savedAddress,
+      }),
+      diagnoses: z.array(z.string()),
+      authorization: z.string().nullable(),
+      total: amount,
+      trips: z.array(
+        z.object({
+          tripId: idSchema,
+          tripNumber: z.int(),
+          serviceDate: day,
+          from: place,
+          to: place,
+          lines: z.array(
+            z.object({
+              code: z.string(),
+              modifiers: z.array(z.string()),
+              units: amount,
+              amount,
+              note: z.string().nullable(),
+            }),
+          ),
+        }),
+      ),
+    }),
+  ),
+});
+
+/** Whether the file was uploaded to the payer or the clearinghouse. */
+export const markSentSchema = z.object({ isSent: z.boolean() });

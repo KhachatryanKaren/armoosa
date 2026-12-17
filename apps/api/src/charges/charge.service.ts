@@ -19,13 +19,14 @@ import {
   waitedMinutes,
   type ApprovalStatus,
   type ChargeLineType,
+  type MileRounding,
   type Rates,
 } from '@armoosa/domain';
 import { Injectable } from '@nestjs/common';
 import { AuditService, changedValues, type AuditValues } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
 import { conflict, invalid, notFound } from '../common/app-error.js';
-import { refuseInvoiced } from '../invoices/locked-trips.js';
+import { refuseBilled } from '../common/billed-trips.js';
 import { isoOf, momentOf, searchFilter, toTrip, TRIP_INCLUDE } from '../trips/trip-data.js';
 
 const PAGE_SIZE = 50;
@@ -34,7 +35,7 @@ const CHARGED_INCLUDE = {
   ...TRIP_INCLUDE,
   noShowReason: true,
   payer: { include: { rateSchedule: true } },
-  charge: { include: { lines: { orderBy: { position: 'asc' } }, invoice: true } },
+  charge: { include: { lines: { orderBy: { position: 'asc' } }, invoice: true, claim: true } },
   approvals: { where: { status: { not: 'EXPIRED' } }, orderBy: { id: 'desc' }, take: 1 },
 } as const satisfies Prisma.TripInclude;
 type ChargedRow = Prisma.TripGetPayload<{ include: typeof CHARGED_INCLUDE }>;
@@ -45,18 +46,23 @@ const toRates = (row: RateRow): Rates => ({
   baseFare: row.baseFare.toFixed(2),
   perLoadedMile: row.perLoadedMile.toFixed(2),
   perDeadheadMile: row.perDeadheadMile.toFixed(2),
+  mileRounding: row.mileRounding as MileRounding,
   minimumFare: row.minimumFare.toFixed(2),
   freeWaitMinutes: row.freeWaitMinutes,
   perWaitMinute: row.perWaitMinute.toFixed(2),
+  waitBlockMinutes: row.waitBlockMinutes,
   noShowFee: row.noShowFee.toFixed(2),
   lateCancelFee: row.lateCancelFee.toFixed(2),
   escortFee: row.escortFee.toFixed(2),
   baseCode: row.baseCode,
   mileageCode: row.mileageCode,
   waitCode: row.waitCode,
+  deadheadCode: row.deadheadCode,
+  escortCode: row.escortCode,
+  noShowCode: row.noShowCode,
 });
 
-const toSummary = (charge: Omit<ChargeRow, 'lines' | 'invoice'>) => ({
+const toSummary = (charge: Omit<ChargeRow, 'lines' | 'invoice' | 'claim'>) => ({
   total: charge.total.toFixed(2),
   loadedMiles: charge.loadedMiles.toFixed(2),
   notBilledReason: notBilledSchema.nullable().parse(charge.notBilledReason),
@@ -211,6 +217,9 @@ export class ChargeService {
               isLocked: charge.invoice.status !== 'DRAFT',
             }
           : null,
+        claim: charge?.claim
+          ? { batchId: charge.claim.batchId, number: charge.claim.number }
+          : null,
         suggestion: {
           loadedMiles: last?.loadedMiles.toFixed(2) ?? null,
           milesFrom: last?.trip.serviceDate.toISOString().slice(0, 10) ?? null,
@@ -225,7 +234,7 @@ export class ChargeService {
     return member.run(async (tx) => {
       // A correction of the same trip waits until the charge is saved.
       await tx.$queryRaw`SELECT id FROM "trip" WHERE id = ${tripId}::uuid FOR UPDATE`;
-      await refuseInvoiced(tx, companyId, tripId);
+      await refuseBilled(tx, companyId, tripId);
       const row = await this.find(tx, companyId, tripId);
       const { problem, notBilledReason, source, newRates } = await this.price(tx, row);
       if (source === null) {

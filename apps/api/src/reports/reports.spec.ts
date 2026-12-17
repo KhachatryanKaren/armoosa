@@ -10,7 +10,7 @@ import {
 } from '@armoosa/contracts';
 import type { Permission, ReportName } from '@armoosa/domain';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { startTestApi, type Browser, type TestApi } from '../testing.js';
+import { EXACT_RATES, NO_CLAIMS, startTestApi, type Browser, type TestApi } from '../testing.js';
 
 const PERIOD = 'from=2026-01-01&to=2026-01-31';
 
@@ -117,6 +117,7 @@ describe('reports', () => {
       noShowFee: '25.00',
       lateCancelFee: '15.00',
       escortFee: '0',
+      ...EXACT_RATES,
       status: 'ACTIVE',
     });
     ids.payer = await add('payers', {
@@ -129,6 +130,7 @@ describe('reports', () => {
       noShowLateGraceMinutes: 0,
       noShowEvidence: 'NONE',
       noShowWithoutArrival: 'NEVER',
+      ...NO_CLAIMS,
       status: 'ACTIVE',
     });
     ids.driver = await add('drivers', {

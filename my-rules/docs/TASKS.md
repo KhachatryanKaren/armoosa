@@ -15,7 +15,7 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 | 3. Operations | Trips with stops, runs, dispatch board, units and repeating plans work. The route map is missing |
 | 4. Driver app | Login, shift, trip steps, signature, work without internet and GPS recording are built. Not tried on a real phone yet |
 | 5. Billing | Payers, rates, authorizations, trip charges, invoices and proof of no-shows work. Miles from a map are missing |
-| 6. Claims | Not started |
+| 6. Claims | The set-up, the rules of each payer and the 837P file work. The paper form, answers of payers and a clearinghouse are missing |
 | 7. Insight | The overview, expiring documents, reports and alerts work. Maps and alerts by email are missing |
 | 8. Extras | Not started |
 
@@ -134,10 +134,19 @@ The items marked done were tested with an in-memory database. They start working
 
 ## 6. Claims
 
-- [ ] Billing provider set-up
-- [ ] 837P file
+How it works and where the rules come from: [CLAIMS.md](CLAIMS.md).
+
+- [x] Billing provider set-up: legal name, NPI, tax ID, address, IDs of the sender and the receiver. The page lists everything that is missing
+- [x] Rules of each payer: type of insurance, place of service, one claim for a trip or for a day, addresses, times, letters of origin and destination, night modifier, usual diagnosis
+- [x] Rounding of miles, blocks of waiting time, and codes for empty miles, escorts and no-shows in the rate schedule
+- [x] New claims for a payer and a period, with the reason why each other trip is not ready
+- [x] 837P file, also as a test file. Marking it as sent, cancelling one claim or all of them
+- [ ] The first real test file accepted by a clearinghouse or a payer (needs a customer with an NPI)
 - [ ] CMS-1500 form
-- [ ] Clearinghouse connection
+- [ ] Referring provider of an authorization, for payers that want the prescription on the claim
+- [ ] Answers of payers: accepted, refused, paid. Corrected claims with the number of the payer
+- [ ] Claims for ambulances (they need more fields than vans)
+- [ ] Clearinghouse connection (needs a contract)
 
 ## 7. Insight
 

@@ -19,20 +19,31 @@ export const CHARGED_STATUSES = ['COMPLETED', 'NO_SHOW', 'LATE_CANCEL'] as const
 export const isCharged = (status: TripStatus): boolean =>
   CHARGED_STATUSES.some((charged) => charged === status);
 
+/** How the miles of a trip are rounded before they are paid. */
+export const MILE_ROUNDINGS = ['EXACT', 'TENTH_UP', 'WHOLE_UP'] as const;
+export type MileRounding = (typeof MILE_ROUNDINGS)[number];
+
 /** Prices of a rate schedule. Amounts are texts, because JavaScript numbers round them. */
 export interface Rates {
   readonly baseFare: string;
   readonly perLoadedMile: string;
   readonly perDeadheadMile: string;
+  readonly mileRounding: MileRounding;
   readonly minimumFare: string;
   readonly freeWaitMinutes: number;
   readonly perWaitMinute: string;
+  /** Paid waiting is rounded up to whole blocks, for example of 30 minutes. */
+  readonly waitBlockMinutes: number;
   readonly noShowFee: string;
   readonly lateCancelFee: string;
   readonly escortFee: string;
   readonly baseCode: string | null;
   readonly mileageCode: string | null;
   readonly waitCode: string | null;
+  readonly deadheadCode: string | null;
+  readonly escortCode: string | null;
+  /** Also for a late cancel. */
+  readonly noShowCode: string | null;
 }
 
 export interface ChargeLine {
@@ -55,13 +66,25 @@ export interface ChargeFacts {
 }
 
 /** `12.5` as 1250. Whole numbers are exact, and BigInt has no upper limit. */
-function toHundredths(value: string): bigint {
+export function toHundredths(value: string): bigint {
   const [whole = '0', part = ''] = value.split('.');
   return BigInt(whole) * 100n + BigInt(part.padEnd(2, '0').slice(0, 2));
 }
 
-const fromHundredths = (value: bigint): string =>
+export const fromHundredths = (value: bigint): string =>
   `${value / 100n}.${String(value % 100n).padStart(2, '0')}`;
+
+/** Hundredths of a mile in one step. */
+const ROUNDING_STEPS: Readonly<Record<MileRounding, bigint>> = {
+  EXACT: 1n,
+  TENTH_UP: 10n,
+  WHOLE_UP: 100n,
+};
+
+function roundMiles(miles: string, rounding: MileRounding): string {
+  const step = ROUNDING_STEPS[rounding];
+  return fromHundredths(((toHundredths(miles) + step - 1n) / step) * step);
+}
 
 /** The price of a trip, line by line. Every line is rounded to a cent, like on an invoice. */
 export function calculateCharge(
@@ -90,20 +113,28 @@ export function calculateCharge(
 
   if (facts.status === 'COMPLETED') {
     add('BASE', '1', rates.baseFare, rates.baseCode);
-    addIfAny('LOADED_MILES', facts.loadedMiles, rates.perLoadedMile, rates.mileageCode);
-    addIfAny('DEADHEAD_MILES', facts.deadheadMiles, rates.perDeadheadMile);
+    const miles = (driven: string) => roundMiles(driven, rates.mileRounding);
+    addIfAny('LOADED_MILES', miles(facts.loadedMiles), rates.perLoadedMile, rates.mileageCode);
+    addIfAny(
+      'DEADHEAD_MILES',
+      miles(facts.deadheadMiles),
+      rates.perDeadheadMile,
+      rates.deadheadCode,
+    );
     // The lowest fare is about the ride itself. Waiting and escorts come on top.
     const missing = toHundredths(rates.minimumFare) - total;
     if (missing > 0n) {
       add('MINIMUM', '1', fromHundredths(missing));
     }
     const paidWait = Math.max(0, facts.waitMinutes - rates.freeWaitMinutes);
-    addIfAny('WAIT', String(paidWait), rates.perWaitMinute, rates.waitCode);
-    addIfAny('ESCORT', String(facts.escorts), rates.escortFee);
+    const block = rates.waitBlockMinutes;
+    const countedWait = Math.ceil(paidWait / block) * block;
+    addIfAny('WAIT', String(countedWait), rates.perWaitMinute, rates.waitCode);
+    addIfAny('ESCORT', String(facts.escorts), rates.escortFee, rates.escortCode);
   } else if (facts.status === 'NO_SHOW' && facts.noShowProblem === null) {
-    add('NO_SHOW', '1', rates.noShowFee);
+    add('NO_SHOW', '1', rates.noShowFee, rates.noShowCode);
   } else if (facts.status === 'LATE_CANCEL') {
-    add('LATE_CANCEL', '1', rates.lateCancelFee);
+    add('LATE_CANCEL', '1', rates.lateCancelFee, rates.noShowCode);
   }
   return { lines, total: fromHundredths(total) };
 }

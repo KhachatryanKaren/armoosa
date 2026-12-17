@@ -87,7 +87,8 @@ function ChargeForm({
   const fieldError = useFieldErrorText();
   const format = useFormat();
   const { can, company } = useCompany();
-  const { trip, charge, rates, newRates, notBilledReason, problem, suggestion, invoice } = opened;
+  const { trip, charge, rates, newRates, notBilledReason, problem, suggestion, invoice, claim } =
+    opened;
   const save = useSaveCharge(trip.id);
 
   const [loadedMiles, setLoadedMiles] = useState(
@@ -100,7 +101,8 @@ function ChargeForm({
   const [useNewRates, setUseNewRates] = useState(false);
 
   const driven = trip.status === 'COMPLETED';
-  const canSave = can('invoices:edit') && rates !== null && invoice?.isLocked !== true;
+  const canSave =
+    can('invoices:edit') && rates !== null && invoice?.isLocked !== true && claim === null;
   const prices = useNewRates && newRates !== null ? newRates : rates;
   const parsed = saveChargeSchema.omit({ expectedTotal: true }).safeParse({
     loadedMiles: toDecimal(loadedMiles),
@@ -218,6 +220,14 @@ function ChargeForm({
             {t(invoice.isLocked ? 'invoiced' : 'inDraft')}{' '}
             <Link href={`/${company.slug}/invoices/${invoice.id}`} className="link">
               {invoice.number ?? t('openDraft')}
+            </Link>
+          </Notice>
+        )}
+        {claim !== null && (
+          <Notice>
+            {t('claimed')}{' '}
+            <Link href={`/${company.slug}/claims/${claim.batchId}`} className="link">
+              {claim.number}
             </Link>
           </Notice>
         )}

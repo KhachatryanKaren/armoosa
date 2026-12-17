@@ -12,7 +12,7 @@ import {
 import type { Permission } from '@armoosa/domain';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { startTestApi, type Browser, type TestApi } from '../testing.js';
+import { EXACT_RATES, NO_CLAIMS, startTestApi, type Browser, type TestApi } from '../testing.js';
 
 const DAY = '2026-01-20';
 const PERIOD = { from: '2026-01-01', to: '2026-01-31' };
@@ -45,6 +45,7 @@ describe('invoices', () => {
       noShowLateGraceMinutes: 0,
       noShowEvidence: 'NONE',
       noShowWithoutArrival: 'NEVER',
+      ...NO_CLAIMS,
       status: 'ACTIVE',
     });
 
@@ -162,6 +163,7 @@ describe('invoices', () => {
       noShowFee: '25.00',
       lateCancelFee: '15.00',
       escortFee: '0',
+      ...EXACT_RATES,
       status: 'ACTIVE',
     });
     ids.payer = await payer('Golden Plan');

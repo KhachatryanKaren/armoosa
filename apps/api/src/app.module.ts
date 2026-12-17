@@ -22,6 +22,9 @@ import { ChangeFeed } from './changes/change-feed.js';
 import { ChangeInterceptor } from './changes/change.interceptor.js';
 import { ChargeController } from './charges/charge.controller.js';
 import { ChargeService } from './charges/charge.service.js';
+import { ClaimController } from './claims/claim.controller.js';
+import { ClaimService } from './claims/claim.service.js';
+import { ClaimSetupService } from './claims/claim-setup.service.js';
 import { loggerOptions } from './config/logger.js';
 import { DatabaseModule } from './database/database.module.js';
 import { DispatcherController } from './dispatchers/dispatcher.controller.js';
@@ -82,6 +85,7 @@ import { TripService } from './trips/trip.service.js';
     ProblemController,
     ChargeController,
     InvoiceController,
+    ClaimController,
     ReportController,
     DriverController,
     InspectionController,
@@ -115,6 +119,8 @@ import { TripService } from './trips/trip.service.js';
     ProblemService,
     ChargeService,
     InvoiceService,
+    ClaimSetupService,
+    ClaimService,
     ReportService,
     AdjustmentService,
     DriverService,

@@ -1,4 +1,4 @@
-import { SEVERITIES } from '@armoosa/domain';
+import { CLAIM_TYPES, MILE_ROUNDINGS, parseDiagnoses, SEVERITIES } from '@armoosa/domain';
 import { z } from 'zod';
 import { optionalTextSchema as optionalText, textSchema as text } from '../common.js';
 import {
@@ -28,7 +28,7 @@ const activeStatus = choice(['ACTIVE', 'INACTIVE']);
 const positionType = choice(['AMBULATORY', 'WHEELCHAIR', 'STRETCHER']);
 const notes = optionalText(NOTES);
 
-const address = {
+export const address = {
   street: optionalText(160),
   unit: optionalText(40),
   city: optionalText(80),
@@ -202,15 +202,20 @@ export const rateScheduleSchema = z.object({
   baseFare: money,
   perLoadedMile: money,
   perDeadheadMile: money,
+  mileRounding: choice(MILE_ROUNDINGS),
   minimumFare: money,
   freeWaitMinutes: wholeNumber(0, 600),
   perWaitMinute: money,
+  waitBlockMinutes: wholeNumber(1, 60),
   noShowFee: money,
   lateCancelFee: money,
   escortFee: money,
   baseCode: optionalText(12),
   mileageCode: optionalText(12),
   waitCode: optionalText(12),
+  deadheadCode: optionalText(12),
+  escortCode: optionalText(12),
+  noShowCode: optionalText(12),
   notes,
   status: activeStatus,
 });
@@ -239,6 +244,21 @@ export const payerSchema = z.object({
   noShowLateGraceMinutes: wholeNumber(0, 240),
   noShowEvidence: choice(['NONE', 'LOCATION', 'CONTACT_ATTEMPT', 'BOTH']),
   noShowWithoutArrival: choice(['NEVER', 'WITH_APPROVAL', 'ALWAYS']),
+  claimType: choice(CLAIM_TYPES),
+  claimPlaceOfService: z
+    .string()
+    .trim()
+    .regex(/^\d{2}$/),
+  claimPerDay: z.boolean(),
+  claimPlaceLetters: z.boolean(),
+  claimNightModifier: z.boolean(),
+  claimAddresses: z.boolean(),
+  claimTimes: z.boolean(),
+  claimDefaultDiagnosis: optionalText(40).refine(
+    (value) => value === null || parseDiagnoses(value) !== null,
+    { message: 'invalid_diagnosis' },
+  ),
+  claimProviderNumber: optionalText(50),
   billingNotes: notes,
   status: activeStatus,
 });

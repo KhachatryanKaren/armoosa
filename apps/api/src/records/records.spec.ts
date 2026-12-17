@@ -12,7 +12,7 @@ import {
 } from '@armoosa/contracts';
 import { arrangeBoxes, type Permission } from '@armoosa/domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startTestApi, type Browser, type TestApi } from '../testing.js';
+import { EXACT_RATES, NO_CLAIMS, startTestApi, type Browser, type TestApi } from '../testing.js';
 
 const today = new Date().toISOString().slice(0, 10);
 const yearFrom = (years: number) => {
@@ -115,6 +115,7 @@ describe('records', () => {
       noShowFee: '25',
       lateCancelFee: '25',
       escortFee: '10',
+      ...EXACT_RATES,
       status: 'ACTIVE',
     }),
     payers: () => ({
@@ -127,6 +128,7 @@ describe('records', () => {
       noShowLateGraceMinutes: 0,
       noShowEvidence: 'LOCATION',
       noShowWithoutArrival: 'NEVER',
+      ...NO_CLAIMS,
       status: 'ACTIVE',
     }),
     members: () => ({

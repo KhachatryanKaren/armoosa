@@ -15,6 +15,18 @@ import { EmailService, type EmailContent } from './email/email.service.js';
 
 export const PASSWORD = 'a long test password';
 
+/** What a payer and a rate schedule also need, when a test is not about claims. */
+export const NO_CLAIMS = {
+  claimType: 'NO_CLAIMS',
+  claimPlaceOfService: '41',
+  claimPerDay: false,
+  claimPlaceLetters: false,
+  claimNightModifier: false,
+  claimAddresses: true,
+  claimTimes: true,
+};
+export const EXACT_RATES = { mileRounding: 'EXACT', waitBlockMinutes: 1 };
+
 /** A signed-in browser. */
 export type Browser = ReturnType<typeof request.agent>;
 

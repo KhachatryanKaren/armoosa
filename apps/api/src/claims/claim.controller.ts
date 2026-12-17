@@ -1,0 +1,133 @@
+import {
+  cancelReasonSchema,
+  claimBatchQuerySchema,
+  claimPreviewQuerySchema,
+  claimSetupSchema,
+  idSchema,
+  markSentSchema,
+  newClaimBatchSchema,
+  type ClaimBatchPage,
+  type ClaimBatchQuery,
+  type ClaimDownload,
+  type ClaimPreview,
+  type ClaimPreviewQuery,
+  type ClaimSetupInput,
+  type NewClaimBatchInput,
+  type OpenedClaimBatch,
+} from '@armoosa/contracts';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
+import { CurrentMember, Requires, type Member } from '../auth/access.js';
+import { ClaimSetupService } from './claim-setup.service.js';
+import { ClaimService } from './claim.service.js';
+
+@Controller('companies/:companyId/claims')
+export class ClaimController {
+  constructor(
+    private readonly claims: ClaimService,
+    private readonly setups: ClaimSetupService,
+  ) {}
+
+  @Get('setup')
+  @Requires('claims:view')
+  readSetup(@CurrentMember() member: Member): Promise<ClaimSetupInput> {
+    return this.setups.read(member);
+  }
+
+  @Put('setup')
+  @Requires('claims:edit')
+  saveSetup(
+    @CurrentMember() member: Member,
+    @Body({ schema: claimSetupSchema }) input: ClaimSetupInput,
+  ): Promise<ClaimSetupInput> {
+    return this.setups.save(member, input);
+  }
+
+  @Get('preview')
+  @Requires('claims:view')
+  preview(
+    @CurrentMember() member: Member,
+    @Query({ schema: claimPreviewQuerySchema }) query: ClaimPreviewQuery,
+  ): Promise<ClaimPreview> {
+    return this.claims.preview(member, query);
+  }
+
+  @Get('batches')
+  @Requires('claims:view')
+  list(
+    @CurrentMember() member: Member,
+    @Query({ schema: claimBatchQuerySchema }) query: ClaimBatchQuery,
+  ): Promise<ClaimBatchPage> {
+    return this.claims.list(member, query);
+  }
+
+  @Post('batches')
+  @Requires('claims:edit')
+  create(
+    @CurrentMember() member: Member,
+    @Body({ schema: newClaimBatchSchema }) input: NewClaimBatchInput,
+  ): Promise<{ id: string }> {
+    return this.claims.create(member, input);
+  }
+
+  @Get('batches/:id')
+  @Requires('claims:view')
+  open(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+  ): Promise<OpenedClaimBatch> {
+    return this.claims.open(member, id);
+  }
+
+  @Get('batches/:id/file')
+  @Requires('claims:edit')
+  download(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+  ): Promise<ClaimDownload> {
+    return this.claims.download(member, id);
+  }
+
+  @Post('batches/:id/sent')
+  @Requires('claims:edit')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  markSent(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: markSentSchema }) { isSent }: { isSent: boolean },
+  ): Promise<void> {
+    return this.claims.markSent(member, id, isSent);
+  }
+
+  @Post('batches/:id/cancel')
+  @Requires('claims:edit')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  cancelAll(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: cancelReasonSchema }) { reason }: { reason: string },
+  ): Promise<void> {
+    return this.claims.cancel(member, id, null, reason);
+  }
+
+  @Post('batches/:id/claims/:claimId/cancel')
+  @Requires('claims:edit')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  cancelOne(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+    @Param('claimId', { schema: idSchema }) claimId: string,
+    @Body({ schema: cancelReasonSchema }) { reason }: { reason: string },
+  ): Promise<void> {
+    return this.claims.cancel(member, id, claimId, reason);
+  }
+}

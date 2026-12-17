@@ -44,9 +44,9 @@ import { Injectable } from '@nestjs/common';
 import { AuditService, changedValues } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
 import { conflict, forbidden, invalid, notFound } from '../common/app-error.js';
+import { refuseBilled } from '../common/billed-trips.js';
 import { decrypt } from '../common/encryption.js';
 import { hasToBeRead, planVersion, tripsLeft } from '../driver/plan-version.js';
-import { refuseInvoiced } from '../invoices/locked-trips.js';
 import { toProblem } from '../problems/problem.service.js';
 import { lastPositions, minutesSince, toPosition } from './last-positions.js';
 import {
@@ -552,7 +552,7 @@ export class TripService {
 
   /** A correction can change the price, but only a person saves a new one. */
   private async askForNewCharge(tx: Transaction, companyId: string, tripId: string): Promise<void> {
-    await refuseInvoiced(tx, companyId, tripId);
+    await refuseBilled(tx, companyId, tripId);
     await tx.tripCharge.updateMany({ where: { companyId, tripId }, data: { isOutdated: true } });
     // Somebody approved the trip as it was before.
     await tx.noShowApproval.updateMany({

@@ -97,7 +97,7 @@ function toInvoice(
   };
 }
 
-/** Checked prices that are not on another invoice. */
+/** Checked prices that are not on another invoice or on an insurance claim. */
 const billable = (
   companyId: string,
   currency: string,
@@ -107,6 +107,7 @@ const billable = (
   payerId,
   currency,
   invoiceId: null,
+  claimId: null,
   isOutdated: false,
   total: { gt: 0 },
   trip: { serviceDate: { gte: new Date(from), lte: new Date(to) } },

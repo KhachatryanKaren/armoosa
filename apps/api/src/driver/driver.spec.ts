@@ -19,9 +19,23 @@ import { toLocal } from '@armoosa/domain';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { PASSWORD, startTestApi, type Browser, type TestApi } from '../testing.js';
+import {
+  EXACT_RATES,
+  NO_CLAIMS,
+  PASSWORD,
+  startTestApi,
+  type Browser,
+  type TestApi,
+} from '../testing.js';
 
-const TODAY = toLocal(new Date(), 'America/Los_Angeles').day;
+/**
+ * A fixed timezone where it is about noon now. Otherwise "an hour ago" is yesterday when the tests
+ * run soon after midnight.
+ */
+const HOURS_TO_NOON = 12 - new Date().getUTCHours();
+// The sign of these names is the other way round: `Etc/GMT-3` is three hours ahead.
+const TIMEZONE = `Etc/GMT${HOURS_TO_NOON > 0 ? '-' : '+'}${Math.abs(HOURS_TO_NOON)}`;
+const TODAY = toLocal(new Date(), TIMEZONE).day;
 const HERE = { latitude: 34.1425, longitude: -118.2551, accuracy: 12 };
 const DRAWING = 'M10 20L30 40L50 10M100 100L120 130';
 
@@ -176,6 +190,10 @@ describe('driver app', () => {
     companyNumber += 1;
     const company = await api.createCompany(`driver-${companyNumber}`);
     companyId = company.companyId;
+    await api.client.companySettings.update({
+      where: { companyId },
+      data: { timezone: TIMEZONE },
+    });
     owner = await api.join(company.token);
     ids = { member: '', level: '', payer: '', vehicle: '', reason: '', run: '' };
     ids.level = await add('levelsOfService', {
@@ -198,6 +216,7 @@ describe('driver app', () => {
       noShowFee: '25.00',
       lateCancelFee: '15.00',
       escortFee: '0',
+      ...EXACT_RATES,
       status: 'ACTIVE',
     });
     ids.payer = await add('payers', {
@@ -210,6 +229,7 @@ describe('driver app', () => {
       noShowLateGraceMinutes: 0,
       noShowEvidence: 'BOTH',
       noShowWithoutArrival: 'NEVER',
+      ...NO_CLAIMS,
       status: 'ACTIVE',
     });
     ids.reason = await add('noShowReasons', {

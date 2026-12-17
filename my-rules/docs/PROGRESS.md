@@ -1,14 +1,14 @@
 # Progress
 
-**Phase:** 4. Driver app
-**Updated:** 2026-12-16
+**Phase:** 6. Claims
+**Updated:** 2026-12-17
 
 The full list of done and open tasks is in [TASKS.md](TASKS.md).
 
 ## Now
 
 - Trips, runs and the dispatch board work
-- Units, standing orders and run schedules work. The migrations up to `20261216180000_automatic_runs` are applied to the development database
+- Units, standing orders and run schedules work. The migrations up to `20261217200000_claims` are applied to the development database
 - During the day: change of driver or vehicle, correction of how a finished trip ended, moving trips by dragging, cancelling the trips of a standing order together
 - New sidebar, and today's trip counters on the overview
 - The layout was checked at phone width on every page
@@ -47,7 +47,8 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - New look in white and grey for the office, the driver app, the front page and the emails. Red and amber are only for problems and warnings
 - Every person arranges their own overview page: which boxes, in which order, full or half width. A new box shows the next pickups of today
 - Ready for a server: error pages and reports, safe production mode, `pnpm run server:check`, and the files and guide for the first server
-- Next: tasks that wait for a service (email, maps, files)
+- Insurance claims: the set-up of the company, the rules of each payer, and the 837P file. No payer has checked a file yet
+- Next: the paper form CMS-1500
 
 ## Waiting for
 

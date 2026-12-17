@@ -1,4 +1,9 @@
-import { APPROVAL_STATUSES, CHARGE_LINE_TYPES, NO_SHOW_PROBLEMS } from '@armoosa/domain';
+import {
+  APPROVAL_STATUSES,
+  CHARGE_LINE_TYPES,
+  MILE_ROUNDINGS,
+  NO_SHOW_PROBLEMS,
+} from '@armoosa/domain';
 import { z } from 'zod';
 import { idSchema, optionalTextSchema, textSchema } from './common.js';
 import { miles, wholeNumber } from './records/fields.js';
@@ -44,20 +49,28 @@ export const chargePageSchema = z.object({
 });
 export type ChargePage = z.infer<typeof chargePageSchema>;
 
-/** Prices as they are saved with a charge. Later changes of the rate schedule do not touch it. */
+/**
+ * Prices as they are saved with a charge. Later changes of the rate schedule do not touch it.
+ * Older charges were saved before the fields with a default existed.
+ */
 export const ratesSchema = z.object({
   baseFare: amount,
   perLoadedMile: amount,
   perDeadheadMile: amount,
+  mileRounding: z.enum(MILE_ROUNDINGS).default('EXACT'),
   minimumFare: amount,
   freeWaitMinutes: z.int(),
   perWaitMinute: amount,
+  waitBlockMinutes: z.int().default(1),
   noShowFee: amount,
   lateCancelFee: amount,
   escortFee: amount,
   baseCode: z.string().nullable(),
   mileageCode: z.string().nullable(),
   waitCode: z.string().nullable(),
+  deadheadCode: z.string().nullable().default(null),
+  escortCode: z.string().nullable().default(null),
+  noShowCode: z.string().nullable().default(null),
 });
 
 export const chargeLineSchema = z.object({
@@ -107,6 +120,8 @@ export const openedChargeSchema = z.object({
   invoice: z
     .object({ id: idSchema, number: z.string().nullable(), isLocked: z.boolean() })
     .nullable(),
+  /** The insurance claim with this trip. */
+  claim: z.object({ batchId: idSchema, number: z.string() }).nullable(),
   /** Helps to fill in a new charge. */
   suggestion: z.object({
     /** Miles of the last charged trip between the same two addresses. */

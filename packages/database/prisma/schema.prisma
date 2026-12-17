@@ -155,6 +155,9 @@ model Company {
   invoices        Invoice[]
   invoiceCounters InvoiceCounter[]
   payments        Payment[]
+  claimSetup      ClaimSetup?
+  claimBatches    ClaimBatch[]
+  claims          Claim[]
 
   vehicleInspections VehicleInspection[]
   driverShifts       DriverShift[]
@@ -560,25 +563,33 @@ model DriverCredential {
 }
 
 model RateSchedule {
-  id              String   @id @default(uuid(7)) @db.Uuid
-  companyId       String   @map("company_id") @db.Uuid
-  name            String
-  baseFare        Decimal  @map("base_fare") @db.Decimal(10, 2)
-  perLoadedMile   Decimal  @map("per_loaded_mile") @db.Decimal(10, 2)
-  perDeadheadMile Decimal  @map("per_deadhead_mile") @db.Decimal(10, 2)
-  minimumFare     Decimal  @map("minimum_fare") @db.Decimal(10, 2)
-  freeWaitMinutes Int      @map("free_wait_minutes")
-  perWaitMinute   Decimal  @map("per_wait_minute") @db.Decimal(10, 2)
-  noShowFee       Decimal  @map("no_show_fee") @db.Decimal(10, 2)
-  lateCancelFee   Decimal  @map("late_cancel_fee") @db.Decimal(10, 2)
-  escortFee       Decimal  @map("escort_fee") @db.Decimal(10, 2)
-  baseCode        String?  @map("base_code")
-  mileageCode     String?  @map("mileage_code")
-  waitCode        String?  @map("wait_code")
-  notes           String?
-  status          String
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id               String   @id @default(uuid(7)) @db.Uuid
+  companyId        String   @map("company_id") @db.Uuid
+  name             String
+  baseFare         Decimal  @map("base_fare") @db.Decimal(10, 2)
+  perLoadedMile    Decimal  @map("per_loaded_mile") @db.Decimal(10, 2)
+  perDeadheadMile  Decimal  @map("per_deadhead_mile") @db.Decimal(10, 2)
+  /// How miles are rounded before they are paid: EXACT, TENTH_UP or WHOLE_UP.
+  mileRounding     String   @default("EXACT") @map("mile_rounding")
+  minimumFare      Decimal  @map("minimum_fare") @db.Decimal(10, 2)
+  freeWaitMinutes  Int      @map("free_wait_minutes")
+  perWaitMinute    Decimal  @map("per_wait_minute") @db.Decimal(10, 2)
+  /// Paid waiting is rounded up to blocks of so many minutes.
+  waitBlockMinutes Int      @default(1) @map("wait_block_minutes")
+  noShowFee        Decimal  @map("no_show_fee") @db.Decimal(10, 2)
+  lateCancelFee    Decimal  @map("late_cancel_fee") @db.Decimal(10, 2)
+  escortFee        Decimal  @map("escort_fee") @db.Decimal(10, 2)
+  baseCode         String?  @map("base_code")
+  mileageCode      String?  @map("mileage_code")
+  waitCode         String?  @map("wait_code")
+  deadheadCode     String?  @map("deadhead_code")
+  escortCode       String?  @map("escort_code")
+  /// Also for a late cancel.
+  noShowCode       String?  @map("no_show_code")
+  notes            String?
+  status           String
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   company Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
   payers  Payer[]
@@ -606,6 +617,17 @@ model Payer {
   noShowLateGraceMinutes Int      @map("no_show_late_grace_minutes")
   noShowEvidence         String   @map("no_show_evidence")
   noShowWithoutArrival   String   @map("no_show_without_arrival")
+  /// Which kind of insurance it is for a claim. NO_CLAIMS gets invoices only.
+  claimType              String   @default("NO_CLAIMS") @map("claim_type")
+  claimPlaceOfService    String   @default("41") @map("claim_place_of_service")
+  /// One claim for all trips of a passenger and a day.
+  claimPerDay            Boolean  @default(false) @map("claim_per_day")
+  claimPlaceLetters      Boolean  @default(false) @map("claim_place_letters")
+  claimNightModifier     Boolean  @default(false) @map("claim_night_modifier")
+  claimAddresses         Boolean  @default(true) @map("claim_addresses")
+  claimTimes             Boolean  @default(true) @map("claim_times")
+  claimDefaultDiagnosis  String?  @map("claim_default_diagnosis")
+  claimProviderNumber    String?  @map("claim_provider_number")
   billingNotes           String?  @map("billing_notes")
   status                 String
   rateScheduleId         String?  @map("rate_schedule_id") @db.Uuid
@@ -621,6 +643,7 @@ model Payer {
   trips          Trip[]
   charges        TripCharge[]
   invoices       Invoice[]
+  claimBatches   ClaimBatch[]
 
   @@unique([companyId, id])
   @@unique([companyId, name])
@@ -671,6 +694,7 @@ model Member {
 
   standingOrders StandingOrder[]
   trips          Trip[]
+  claims         Claim[]
 
   @@unique([companyId, id])
   @@index([companyId, lastName])
@@ -1045,6 +1069,8 @@ model TripCharge {
   isOutdated      Boolean  @default(false) @map("is_outdated")
   /// The invoice that bills it now. Only one, so a trip is never billed twice.
   invoiceId       String?  @map("invoice_id") @db.Uuid
+  /// The insurance claim that bills it now. Never together with an invoice.
+  claimId         String?  @map("claim_id") @db.Uuid
   savedByName     String   @map("saved_by_name")
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -1054,6 +1080,7 @@ model TripCharge {
   payer        Payer            @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   rateSchedule RateSchedule     @relation(fields: [companyId, rateScheduleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   invoice      Invoice?         @relation(fields: [companyId, invoiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  claim        Claim?           @relation(fields: [companyId, claimId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   lines        TripChargeLine[]
 
   @@unique([companyId, id])
@@ -1061,6 +1088,7 @@ model TripCharge {
   @@index([companyId, payerId])
   @@index([companyId, rateScheduleId])
   @@index([companyId, invoiceId])
+  @@index([companyId, claimId])
   @@map("trip_charge")
 }
 
@@ -1210,6 +1238,92 @@ model InvoiceCounter {
 
   @@id([companyId, year])
   @@map("invoice_counter")
+}
+
+/// The company as the sender of insurance claims. Can be saved before it is complete.
+model ClaimSetup {
+  companyId        String   @id @map("company_id") @db.Uuid
+  name             String?
+  npi              String?
+  taxId            String?  @map("tax_id")
+  taxonomy         String?
+  street           String?
+  unit             String?
+  city             String?
+  state            String?
+  zip              String?
+  contactName      String?  @map("contact_name")
+  phone            String?
+  email            String?
+  submitterIdType  String   @map("submitter_id_type")
+  submitterId      String?  @map("submitter_id")
+  receiverIdType   String   @map("receiver_id_type")
+  receiverId       String?  @map("receiver_id")
+  receiverName     String?  @map("receiver_name")
+  signaturesOnFile Boolean  @map("signatures_on_file")
+  /// New files are marked as a test and do not bill anything.
+  isTest           Boolean  @map("is_test")
+  lastBatchNumber  Int      @default(0) @map("last_batch_number")
+  lastClaimNumber  Int      @default(0) @map("last_claim_number")
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@map("claim_setup")
+}
+
+/// Claims that go to a payer in one file.
+model ClaimBatch {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  payerId     String    @map("payer_id") @db.Uuid
+  number      Int
+  isTest      Boolean   @map("is_test")
+  periodFrom  DateTime  @map("period_from") @db.Date
+  periodTo    DateTime  @map("period_to") @db.Date
+  currency    String    @db.Char(3)
+  /// Everything in the file, encrypted, because it has diagnoses. Checked by `claimFileSchema`.
+  content     String
+  sentAt      DateTime? @map("sent_at") @db.Timestamptz(3)
+  savedByName String    @map("saved_by_name")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  payer   Payer   @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  claims  Claim[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, number])
+  @@index([companyId, payerId])
+  @@map("claim_batch")
+}
+
+model Claim {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  batchId      String   @map("batch_id") @db.Uuid
+  memberId     String   @map("member_id") @db.Uuid
+  /// The payer gives it back in its answers.
+  number       String
+  serviceDate  DateTime @map("service_date") @db.Date
+  tripCount    Int      @map("trip_count")
+  total        Decimal  @db.Decimal(14, 2)
+  /// Why it was wrong. Its trips can be billed again.
+  cancelReason String?  @map("cancel_reason")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  batch   ClaimBatch   @relation(fields: [companyId, batchId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  member  Member       @relation(fields: [companyId, memberId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  charges TripCharge[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, number])
+  @@index([companyId, batchId])
+  @@index([companyId, memberId])
+  @@map("claim")
 }
 
 /// Last trip number given in each company.

@@ -98,7 +98,8 @@
       "invoices": "Invoices",
       "reports": "Reports",
       "inspections": "Vehicle checks",
-      "alerts": "Alerts"
+      "alerts": "Alerts",
+      "claims": "Insurance claims"
     }
   },
   "account": {
@@ -254,7 +255,13 @@
     "edited_meanwhile": "Another person has changed this record while you had it open, so your changes were not saved. Open the newest version and enter your changes again.",
     "import_changed": "Another person has just added one of these records. Check the file again.",
     "too_large": "This is too much at once. Use a smaller file.",
-    "password_needed": "Enter your password again to open the change history."
+    "password_needed": "Enter your password again to open the change history.",
+    "trip_claimed": "This trip is on an insurance claim. Cancel the claim first, then change the trip.",
+    "claim_setup_missing": "The set-up is not complete. Fill in what is missing first.",
+    "claim_empty": "There is nothing to claim. The trips are not ready, or they are already billed.",
+    "claim_changed": "A price or the set-up has just changed. Check the new total and try again.",
+    "claim_too_long": "A file can have at most 2,000 trips. Choose a shorter period.",
+    "claim_step_not_allowed": "This is not possible now. Another person may have just changed these claims."
   },
   "fieldErrors": {
     "invalid": "Check this value.",
@@ -305,7 +312,11 @@
     "name_not_unique": "Several records have this name. Use the number instead, or add this one by hand.",
     "already_saved": "This is already in the app.",
     "twice_in_table": "This is in the file more than once.",
-    "half_name": "Write the first and the last name."
+    "half_name": "Write the first and the last name.",
+    "invalid_npi": "This is not a correct NPI. Check its 10 digits.",
+    "invalid_ein": "A tax ID (EIN) has 9 digits.",
+    "invalid_taxonomy": "A taxonomy code has 10 letters and digits.",
+    "invalid_diagnosis": "Use an ICD-10 code, for example Z02.9."
   },
   "recordSections": {
     "identity": "Identity",
@@ -328,7 +339,9 @@
     "pickup": "Pickup",
     "dropoff": "Drop-off",
     "back": "Way back",
-    "usual": "Usual driver and vehicle"
+    "usual": "Usual driver and vehicle",
+    "claims": "Insurance claims",
+    "notes": "Notes"
   },
   "recordKinds": {
     "members": {
@@ -710,7 +723,21 @@
     "events": "Events",
     "fullName": "Full name",
     "fullNameLastFirst": "Full name, last name first",
-    "runDaysAhead": "Create runs ahead (days)"
+    "runDaysAhead": "Create runs ahead (days)",
+    "mileRounding": "Rounding of miles",
+    "waitBlockMinutes": "Waiting is counted in blocks of (minutes)",
+    "deadheadCode": "Empty miles code",
+    "escortCode": "Escort code",
+    "noShowCode": "No-show and late cancel code",
+    "claimType": "Type of insurance",
+    "claimPlaceOfService": "Place of service",
+    "claimProviderNumber": "Your provider number",
+    "claimDefaultDiagnosis": "Usual diagnosis",
+    "claimPerDay": "One claim for all trips of a passenger and a day",
+    "claimAddresses": "Send the pickup and drop-off addresses",
+    "claimTimes": "Send the pickup and drop-off times as a note",
+    "claimPlaceLetters": "Add the letters of origin and destination, for example RJ",
+    "claimNightModifier": "Add UJ to a pickup between 7 p.m. and 7 a.m."
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
@@ -732,7 +759,16 @@
     "windowMinutes": "Leave empty to use the company setting.",
     "pickupLabel": "Use a neutral name such as Home or Clinic.",
     "dropoffLabel": "Use a neutral name such as Home or Clinic.",
-    "returnTime": "Only for a way back at a fixed time."
+    "returnTime": "Only for a way back at a fixed time.",
+    "claimType": "Choose it only for a payer that gets insurance claims. Others get invoices.",
+    "claimPlaceOfService": "41 is a ride on land. Change it only when the payer asks for it.",
+    "claimProviderNumber": "Only when this payer gave you a number besides your NPI.",
+    "claimDefaultDiagnosis": "ICD-10 code for trips whose authorization has none. Use it only when the payer allows it.",
+    "waitBlockMinutes": "Most insurance codes count waiting by 30 minutes. 1 counts every minute.",
+    "mileRounding": "Follow the rule of the payer. Invoices use it too.",
+    "payerIdentifier": "For insurance claims: the payer ID from your clearinghouse.",
+    "baseCode": "HCPCS code with modifiers, for example A0130-UJ.",
+    "memberNumber": "On insurance claims, unless there is a policy number."
   },
   "choices": {
     "ACTIVE": "Active",
@@ -823,7 +859,16 @@
     "BREAKDOWN": "Vehicle breakdown",
     "MEDICAL_EMERGENCY": "Medical emergency",
     "DRIVER_ABSENT": "Driver ill or absent",
-    "DELAY": "Delay"
+    "DELAY": "Delay",
+    "EXACT": "Exact miles",
+    "TENTH_UP": "Up to the next tenth",
+    "WHOLE_UP": "Up to the next whole mile",
+    "NO_CLAIMS": "No insurance claims",
+    "CLAIM_MEDICAID": "Medicaid or Medi-Cal",
+    "CLAIM_MEDICARE": "Medicare Part B",
+    "CLAIM_HMO": "Health plan (HMO)",
+    "CLAIM_COMMERCIAL": "Private insurance",
+    "CLAIM_OTHER": "Other insurance"
   },
   "settings": {
     "title": "Settings",
@@ -936,7 +981,11 @@
       "vehicle_inspection": "Vehicle check",
       "handled_alert": "Alert",
       "history": "Change history",
-      "history_seal": "Seal of the history"
+      "history_seal": "Seal of the history",
+      "claim_setup": "Set-up of insurance claims",
+      "claim_batch": "Claim file",
+      "claim_file": "Download of a claim file",
+      "claim": "Insurance claim"
     },
     "reason": "Reason: {reason}",
     "openText": "Enter your password to open the history. It stays open for 15 minutes on this device.",
@@ -1007,7 +1056,8 @@
       "reportAdjustments": "Adjust reports",
       "audit": "Change history",
       "team": "Team",
-      "settings": "Settings"
+      "settings": "Settings",
+      "claims": "Insurance claims"
     },
     "driverText": "Drivers see only their own runs and trips, on this website or in the driver app. They have no office rights.",
     "createLink": "Create invitation link",
@@ -1524,7 +1574,8 @@
       "ask": "Ask for approval",
       "approve": "Approve",
       "refuse": "Refuse"
-    }
+    },
+    "claimed": "The price cannot change, because the trip is on an insurance claim:"
   },
   "invoices": {
     "title": "Invoices",
@@ -2039,6 +2090,146 @@
       "FUEL": "Fuel",
       "MAINTENANCE": "Maintenance",
       "VEHICLE": "Entered in the vehicle"
+    }
+  },
+  "claims": {
+    "title": "Insurance claims",
+    "text": "Bill Medicaid and health plans with an electronic 837P file. You upload it to the payer or to your clearinghouse.",
+    "new": "New claims",
+    "setup": "Set-up",
+    "filter": "Show",
+    "filters": {
+      "ALL": "All files",
+      "TEST": "Tests",
+      "READY": "Not sent yet",
+      "SENT": "Sent",
+      "CANCELLED": "Cancelled"
+    },
+    "states": {
+      "TEST": "Test",
+      "READY": "Not sent yet",
+      "SENT": "Sent",
+      "CANCELLED": "Cancelled"
+    },
+    "emptyTitle": "No claims yet",
+    "emptyText": "Complete the set-up, then create the first file for a payer and a period.",
+    "nothingTitle": "No files here",
+    "nothingText": "Choose another list.",
+    "file": "File",
+    "fileNumber": "File {number}",
+    "payer": "Payer",
+    "period": "Period",
+    "claims": "Claims",
+    "trips": "Trips",
+    "total": "Total",
+    "state": "Status",
+    "created": "Created",
+    "fromTo": "{from} to {to}",
+    "from": "From",
+    "to": "To",
+    "close": "Close",
+    "setupIncomplete": "Claims cannot be created yet, because the set-up is not complete.",
+    "openSetup": "Open the set-up",
+    "preview": "{trips, plural, =0 {No trips are ready to claim in this period.} one {# trip for {amount}} other {# trips for {amount}}}{claims, plural, =0 {} one { on # claim} other { on # claims}}",
+    "testText": "Test files are on in the set-up. This file is marked as a test: the payer does not pay it, and the trips can still be billed.",
+    "payerProblem": {
+      "no_claims": "This payer gets invoices. To send claims, choose its type of insurance first.",
+      "payer_identifier": "This payer has no payer identifier yet."
+    },
+    "openPayers": "Open payers and rates",
+    "notReady": "{count, plural, one {# finished trip is not ready. It will not be in the file.} other {# finished trips are not ready. They will not be in the file.}}",
+    "notReadyFirst": "These are the first {count}.",
+    "tripOf": "Trip {number}, {name}",
+    "problem": {
+      "no_price": "No price yet",
+      "price_check": "Price needs a check",
+      "member_name": "Name cannot be written in Latin letters",
+      "birth_date": "No date of birth",
+      "member_number": "No member ID",
+      "member_address": "Home address is not complete",
+      "authorization": "No authorization",
+      "diagnosis": "No correct diagnosis code",
+      "pickup_address": "Pickup address without city, state or ZIP",
+      "dropoff_address": "Drop-off address without city, state or ZIP",
+      "pickup_letter": "Pickup place has no claim letter",
+      "dropoff_letter": "Drop-off place has no claim letter",
+      "pickup_time": "No pickup time",
+      "base_code": "No correct code for the base fare",
+      "mileage_code": "No correct code for miles",
+      "deadhead_code": "No correct code for empty miles",
+      "wait_code": "No correct code for waiting",
+      "escort_code": "No correct code for escorts",
+      "no_show_code": "No correct code for a no-show or late cancel"
+    },
+    "create": "Create file",
+    "createTest": "Create test file",
+    "download": "Download 837P file",
+    "markSent": "Mark as sent",
+    "notSent": "Not sent after all",
+    "cancelAll": "Cancel all claims",
+    "cancelOne": "Cancel claim",
+    "cancelOneOf": "Cancel claim {number}",
+    "cancelAllQuestion": "Why are these claims wrong? All their trips can be billed again afterwards.",
+    "cancelQuestion": "Why is claim {number} wrong? Its trips can be billed again afterwards.",
+    "reason": "Reason",
+    "readyText": "Download the file and upload it to the payer or to your clearinghouse. Then mark it as sent.",
+    "sentText": "Sent {time}.",
+    "createdBy": "Created {time} by {name}.",
+    "testFile": "This is a test file. The payer does not pay it, and its trips can still be billed.",
+    "cancelSentHint": "Cancelling here does not cancel a claim at the payer. Do this only when the payer refused it or you have withdrawn it there.",
+    "number": "Claim",
+    "member": "Member",
+    "day": "Date",
+    "tripNumbers": "Trips",
+    "codes": "Codes",
+    "amount": "Amount",
+    "cancelledBecause": "Cancelled: {reason}",
+    "setupPage": {
+      "title": "Set-up of insurance claims",
+      "text": "These details go into every claim. They must be the same as at the payer and in the national register of NPI numbers.",
+      "complete": "The set-up is complete.",
+      "missing": "Still missing or not correct:",
+      "company": "Your company",
+      "companyText": "As it is registered for your NPI.",
+      "connection": "Where the files go",
+      "connectionText": "You get these numbers from your clearinghouse, or from the payer when you send files to it directly.",
+      "mode": "Before you start",
+      "isTest": "Create test files",
+      "isTestHint": "Receivers usually ask for test files first. Turn it off when they have accepted one.",
+      "signaturesOnFile": "We have the signed agreement with each payer, and the signed permission of our passengers to bill their insurance.",
+      "save": "Save",
+      "saved": "Saved",
+      "fields": {
+        "name": "Legal name",
+        "npi": "NPI",
+        "taxId": "Tax ID (EIN)",
+        "taxonomy": "Taxonomy code",
+        "street": "Street",
+        "unit": "Unit",
+        "city": "City",
+        "state": "State",
+        "zip": "ZIP+4",
+        "contactName": "Contact person or office",
+        "phone": "Phone",
+        "email": "Email",
+        "submitterId": "Your sender ID",
+        "submitterIdType": "Kind of sender ID",
+        "receiverId": "Receiver ID",
+        "receiverIdType": "Kind of receiver ID",
+        "receiverName": "Name of the receiver",
+        "signaturesOnFile": "Signatures"
+      },
+      "hints": {
+        "taxonomy": "343900000X is non-emergency medical transport by van.",
+        "street": "A post box is not accepted.",
+        "zip": "All nine digits, for example 91204-1234.",
+        "contactName": "Whom the receiver calls about a file."
+      },
+      "idTypes": {
+        "MUTUAL": "Agreed ID (ZZ)",
+        "TAX_ID": "Tax ID (30)",
+        "DUNS": "DUNS number (01)"
+      }
     }
   }
 }

@@ -256,6 +256,13 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
       noShowLateGraceMinutes: '0',
       noShowEvidence: 'NONE',
       noShowWithoutArrival: 'NEVER',
+      claimType: 'NO_CLAIMS',
+      claimPlaceOfService: '41',
+      claimPerDay: false,
+      claimPlaceLetters: false,
+      claimNightModifier: false,
+      claimAddresses: true,
+      claimTimes: true,
     },
     sections: [
       section(
@@ -275,8 +282,20 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
         choice('noShowWaitFrom'),
         number('noShowLateGraceMinutes'),
         choice('noShowEvidence', 'noShowWithoutArrival'),
-        area('billingNotes'),
       ),
+      section(
+        'claims',
+        choice('claimType'),
+        text('claimPlaceOfService', 'claimProviderNumber', 'claimDefaultDiagnosis'),
+        check(
+          'claimPerDay',
+          'claimAddresses',
+          'claimTimes',
+          'claimPlaceLetters',
+          'claimNightModifier',
+        ),
+      ),
+      section('notes', area('billingNotes')),
     ],
   },
   rateSchedules: {
@@ -292,16 +311,25 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
       noShowFee: '0',
       lateCancelFee: '0',
       escortFee: '0',
+      mileRounding: 'EXACT',
+      waitBlockMinutes: '1',
     },
     sections: [
       section('details', text('name'), choice('status')),
       section(
         'prices',
         money('baseFare', 'minimumFare', 'perLoadedMile', 'perDeadheadMile'),
+        choice('mileRounding'),
         number('freeWaitMinutes'),
-        money('perWaitMinute', 'escortFee', 'noShowFee', 'lateCancelFee'),
+        money('perWaitMinute'),
+        number('waitBlockMinutes'),
+        money('escortFee', 'noShowFee', 'lateCancelFee'),
       ),
-      section('billingCodes', text('baseCode', 'mileageCode', 'waitCode'), area('notes')),
+      section(
+        'billingCodes',
+        text('baseCode', 'mileageCode', 'deadheadCode', 'waitCode', 'escortCode', 'noShowCode'),
+        area('notes'),
+      ),
     ],
   },
   authorizations: {

@@ -10,7 +10,7 @@ import {
 import { calculateCharge, type Permission } from '@armoosa/domain';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { startTestApi, type Browser, type TestApi } from '../testing.js';
+import { EXACT_RATES, NO_CLAIMS, startTestApi, type Browser, type TestApi } from '../testing.js';
 
 const DAY = '2026-01-20';
 
@@ -25,6 +25,7 @@ const RATE = {
   noShowFee: '25.00',
   lateCancelFee: '15.00',
   escortFee: '10.00',
+  ...EXACT_RATES,
   baseCode: 'A0130',
   status: 'ACTIVE',
 };
@@ -55,6 +56,7 @@ describe('charges', () => {
       noShowLateGraceMinutes: 0,
       noShowEvidence: 'NONE',
       noShowWithoutArrival: 'NEVER',
+      ...NO_CLAIMS,
       status: 'ACTIVE',
       ...change,
     });

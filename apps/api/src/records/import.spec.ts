@@ -9,7 +9,7 @@ import {
 } from '@armoosa/contracts';
 import type { Permission } from '@armoosa/domain';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { startTestApi, type Browser, type TestApi } from '../testing.js';
+import { NO_CLAIMS, startTestApi, type Browser, type TestApi } from '../testing.js';
 
 const MEMBER = {
   firstName: 'Mary',
@@ -165,6 +165,7 @@ describe('import', () => {
       noShowLateGraceMinutes: 0,
       noShowEvidence: 'NONE',
       noShowWithoutArrival: 'NEVER',
+      ...NO_CLAIMS,
       status: 'ACTIVE',
     });
     const authorization = {

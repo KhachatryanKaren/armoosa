@@ -13,6 +13,7 @@ import { EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { Field, fieldAria, Input, Select } from '@/components/field';
 import { Panel } from '@/components/layout';
 import { Question } from '@/components/question';
+import { ReasonForm } from '@/components/reason-form';
 import { Sheet } from '@/components/sheet';
 import { useCompany } from '@/features/auth/session';
 import { toDecimal, useFormat } from '@/lib/format';
@@ -166,6 +167,8 @@ function SavedInvoice({ opened }: { opened: OpenedInvoice }) {
             <ReasonForm
               label={t('voidQuestion')}
               action={t('void')}
+              placeholder={t('reason')}
+              closeLabel={t('close')}
               busy={step.isPending}
               onClose={() => setAsked(null)}
               onSave={(reason) => step.mutate({ rest: '/void', body: { reason } }, done)}
@@ -205,43 +208,6 @@ function SavedInvoice({ opened }: { opened: OpenedInvoice }) {
       />
       {asked === 'payment' && <PaymentSheet opened={opened} onClose={() => setAsked(null)} />}
     </>
-  );
-}
-
-interface ReasonFormProps {
-  readonly label: string;
-  readonly action: string;
-  readonly busy: boolean;
-  readonly onClose: () => void;
-  readonly onSave: (reason: string) => void;
-}
-
-function ReasonForm({ label, action, busy, onClose, onSave }: ReasonFormProps) {
-  const t = useTranslations('invoices');
-  const [reason, setReason] = useState('');
-  return (
-    <form
-      className="flex flex-wrap items-end justify-end gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSave(reason);
-      }}
-    >
-      <Field id="reason" label={label} required className="min-w-60 flex-1">
-        <Input
-          id="reason"
-          autoFocus
-          maxLength={300}
-          placeholder={t('reason')}
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-        />
-      </Field>
-      <Button onClick={onClose}>{t('close')}</Button>
-      <Button type="submit" variant="danger" busy={busy} disabled={reason.trim() === ''}>
-        {action}
-      </Button>
-    </form>
   );
 }
 
@@ -300,6 +266,8 @@ function Payments({ opened, mayCancel }: { opened: OpenedInvoice; mayCancel: boo
                   <ReasonForm
                     label={t('cancelQuestion')}
                     action={t('cancelPayment')}
+                    placeholder={t('reason')}
+                    closeLabel={t('close')}
                     busy={step.isPending}
                     onClose={() => setCancelling(null)}
                     onSave={(reason) =>
