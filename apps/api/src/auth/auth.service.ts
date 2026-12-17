@@ -174,7 +174,7 @@ export class AuthService {
         lastName: user.lastName,
         twoStep: user.twoStepAt !== null,
       },
-      companies: memberships.map(({ company, role, permissions }) => ({
+      companies: memberships.map(({ company, role, permissions, jobTitle }) => ({
         id: company.id,
         name: company.name,
         slug: company.slug,
@@ -182,6 +182,7 @@ export class AuthService {
         permissions: [
           ...effectivePermissions({ role, permissions: permissions.filter(isPermission) }),
         ],
+        jobTitle,
         timezone: company.settings?.timezone ?? 'UTC',
         currency: company.settings?.currency ?? 'USD',
         distanceUnit: company.settings?.distanceUnit ?? 'MILE',
@@ -221,10 +222,8 @@ export class AuthService {
 
     try {
       return await this.database.run({ tokenHash }, async (tx) => {
-        const { companyId, email, role, permissions, driverId, id } = await this.openInvitation(
-          tx,
-          tokenHash,
-        );
+        const { companyId, email, role, permissions, jobTitle, driverId, id } =
+          await this.openInvitation(tx, tokenHash);
         await actAs(tx, { companyId, email });
 
         const account = await tx.user.findUnique({ where: { email } });
@@ -259,7 +258,7 @@ export class AuthService {
           throw conflict('driver_connected', 'This driver already has a login');
         }
         const membership = await tx.membership.create({
-          data: { companyId, userId: user.id, role, permissions, driverId },
+          data: { companyId, userId: user.id, role, permissions, jobTitle, driverId },
         });
         await this.audit.record(
           tx,
@@ -268,7 +267,7 @@ export class AuthService {
             action: 'CREATE',
             entityType: 'team_member',
             entityId: membership.id,
-            after: { email, role, permissions, driverId },
+            after: { email, role, permissions, jobTitle, driverId },
           },
         );
 

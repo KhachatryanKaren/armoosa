@@ -5,16 +5,22 @@ import { Page, Panel } from '@/components/layout';
 import { ChangeName } from './change-name';
 import { ChangePassword } from './change-password';
 import { DeviceList } from './device-list';
+import { JobTitle } from './job-title';
 import { TextSizeChoice } from './text-size';
 import { TwoStepSettings } from './two-step-settings';
 
 /** Name and login of the signed-in person. They are the same in all of their companies. */
 export function AccountPage() {
   const t = useTranslations('accountPage');
+  const fieldNames = useTranslations('fields');
   return (
     <Page title={t('title')} text={t('text')}>
       <Panel className="p-5">
         <ChangeName />
+      </Panel>
+      <Panel className="p-5">
+        <h2 className="mb-3 font-semibold">{fieldNames('jobTitle')}</h2>
+        <JobTitle />
       </Panel>
       <Panel className="p-5">
         <h2 className="mb-3 font-semibold">{t('textSize')}</h2>

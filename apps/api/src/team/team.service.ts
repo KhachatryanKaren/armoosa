@@ -3,6 +3,7 @@ import type {
   CreatedInvitation,
   IdentityInput,
   InviteInput,
+  JobTitleInput,
   Team,
 } from '@armoosa/contracts';
 import { actAs, together, type Prisma, type Transaction } from '@armoosa/database';
@@ -47,6 +48,7 @@ const toInvitation = (invitation: Prisma.InvitationGetPayload<{ include: { drive
   firstName: invitation.firstName,
   lastName: invitation.lastName,
   expiresAt: invitation.expiresAt.toISOString(),
+  jobTitle: invitation.jobTitle,
   driverId: invitation.driverId,
   driverName: driverName(invitation.driver),
   ...person(invitation),
@@ -55,11 +57,17 @@ const toInvitation = (invitation: Prisma.InvitationGetPayload<{ include: { drive
 /** Drivers only use the driver app, so office permissions are never stored for them. */
 function grantedAccess(
   member: Member,
-  { role, permissions, driverId }: AccessInput,
-): { role: AccessInput['role']; permissions: Permission[]; driverId: string | null } {
+  { role, permissions, jobTitle, driverId }: AccessInput,
+): {
+  role: AccessInput['role'];
+  permissions: Permission[];
+  jobTitle: string | null;
+  driverId: string | null;
+} {
   const access = {
     role,
     permissions: role === 'DRIVER' ? [] : normalizePermissions(permissions),
+    jobTitle,
     driverId: role === 'DRIVER' ? driverId : null,
   };
   if (missingToGrant(member, access).length > 0) {
@@ -105,6 +113,7 @@ export class TeamService {
           firstName: membership.user.firstName,
           lastName: membership.user.lastName,
           twoStep: membership.user.twoStepAt !== null,
+          jobTitle: membership.jobTitle,
           driverId: membership.driverId,
           driverName: driverName(membership.driver),
           ...person(membership),
@@ -204,6 +213,28 @@ export class TeamService {
         entityId: id,
         before: { email, ...before },
         after: { email, ...after },
+      });
+    });
+  }
+
+  /** Everybody in the office can write their own one, because it gives no rights. */
+  changeOwnJobTitle(member: Member, { jobTitle }: JobTitleInput): Promise<void> {
+    return member.run(async (tx) => {
+      const id = member.membershipId;
+      const { user, ...own } = await tx.membership.findUniqueOrThrow({
+        where: { id },
+        include: { user: true },
+      });
+      if (own.jobTitle === jobTitle) {
+        return;
+      }
+      await tx.membership.update({ where: { id }, data: { jobTitle } });
+      await this.audit.record(tx, member, {
+        action: 'UPDATE',
+        entityType: 'team_member',
+        entityId: id,
+        before: { email: user.email, jobTitle: own.jobTitle },
+        after: { email: user.email, jobTitle },
       });
     });
   }
@@ -330,7 +361,11 @@ export class TeamService {
     if (target === null) {
       throw notFound();
     }
-    const before = { ...person(target), driverId: target.driverId };
+    const before = {
+      ...person(target),
+      jobTitle: target.jobTitle,
+      driverId: target.driverId,
+    };
     // Nobody changes their own access, so a company cannot lose its last administrator by mistake.
     if (target.userId === member.userId || !canManage(member, before)) {
       throw forbidden();

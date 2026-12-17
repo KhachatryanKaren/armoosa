@@ -3,10 +3,12 @@ import {
   idSchema,
   identitySchema,
   inviteSchema,
+  jobTitleSchema,
   type AccessInput,
   type CreatedInvitation,
   type IdentityInput,
   type InviteInput,
+  type JobTitleInput,
   type Team,
 } from '@armoosa/contracts';
 import {
@@ -20,7 +22,13 @@ import {
   Post,
   Put,
 } from '@nestjs/common';
-import { CurrentMember, GuessLimit, Requires, type Member } from '../auth/access.js';
+import {
+  CurrentMember,
+  GuessLimit,
+  Requires,
+  RequiresOffice,
+  type Member,
+} from '../auth/access.js';
 import { TeamService } from './team.service.js';
 
 @Controller('companies/:companyId/team')
@@ -61,6 +69,16 @@ export class TeamController {
     @Param('id', { schema: idSchema }) id: string,
   ): Promise<void> {
     return this.team.revokeInvitation(member, id);
+  }
+
+  @Put('own/job-title')
+  @RequiresOffice()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  changeOwnJobTitle(
+    @CurrentMember() member: Member,
+    @Body({ schema: jobTitleSchema }) input: JobTitleInput,
+  ): Promise<void> {
+    return this.team.changeOwnJobTitle(member, input);
   }
 
   @Put(':id')

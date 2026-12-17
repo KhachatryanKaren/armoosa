@@ -47,6 +47,7 @@ export const sessionCompanySchema = z.object({
   role: z.enum(ROLES),
   /** What the person can really do, already calculated from role and permissions. */
   permissions: z.array(permissionSchema),
+  jobTitle: z.string().nullable(),
   timezone: z.string(),
   currency: z.string(),
   distanceUnit: distanceUnitSchema,

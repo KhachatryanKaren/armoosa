@@ -15,6 +15,7 @@ import { UserPlus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Controller, useWatch } from 'react-hook-form';
+import type { z } from 'zod';
 import { Button } from '@/components/button';
 import { Badge, EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { Field, fieldAria, Input, Select } from '@/components/field';
@@ -100,7 +101,12 @@ export function TeamPage() {
             <tbody>
               {members.map((member) => (
                 <tr key={member.id}>
-                  <td className="font-medium">{`${member.firstName} ${member.lastName}`}</td>
+                  <td>
+                    <span className="font-medium">{`${member.firstName} ${member.lastName}`}</span>
+                    {member.jobTitle !== null && (
+                      <span className="text-muted block">{member.jobTitle}</span>
+                    )}
+                  </td>
                   <td data-label={t('email')} className="break-all">
                     {member.email}
                   </td>
@@ -202,6 +208,7 @@ interface AccessSheetProps {
 
 function AccessSheet({ url, member, onClose }: AccessSheetProps) {
   const t = useTranslations('team');
+  const fieldNames = useTranslations('fields');
   const roles = useTranslations('companies.roles');
   const errorText = useErrorText();
   const fieldError = useFieldErrorText();
@@ -211,13 +218,14 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
   const [asksToRemove, setAsksToRemove] = useState(false);
   const [resetsTwoStep, setResetsTwoStep] = useState(false);
 
-  const form = useZodForm<InviteInput, InviteInput>({
+  const form = useZodForm<z.input<typeof inviteSchema>, InviteInput>({
     schema: inviteSchema,
     defaultValues: {
       email: member?.email ?? '',
       firstName: member?.firstName ?? '',
       lastName: member?.lastName ?? '',
       role: member === null || member.role === 'OWNER' ? 'EMPLOYEE' : member.role,
+      jobTitle: member?.jobTitle ?? '',
       driverId: member?.driverId ?? null,
       permissions: member?.permissions ?? PRESETS.dispatcher.filter(can),
     },
@@ -228,12 +236,14 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
   });
   const personName = `${firstName} ${lastName}`.trim();
   const { errors } = form.formState;
+  const jobTitleError = fieldError(errors.jobTitle?.message);
 
   const save = useMutation({
     mutationFn: async (input: InviteInput): Promise<CreatedInvitation | null> => {
       if (member !== null) {
-        const { role: newRole, permissions, driverId } = input;
-        await api.send('PUT', `${url}/${member.id}`, { role: newRole, permissions, driverId });
+        const { role: newRole, permissions, jobTitle, driverId } = input;
+        const access = { role: newRole, permissions, jobTitle, driverId };
+        await api.send('PUT', `${url}/${member.id}`, access);
         return null;
       }
       return api.submit('POST', `${url}/invitations`, input, createdInvitationSchema);
@@ -326,6 +336,19 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
                   </option>
                 ))}
               </Select>
+            </Field>
+            <Field
+              id="jobTitle"
+              label={fieldNames('jobTitle')}
+              hint={t('jobTitleHint')}
+              error={jobTitleError}
+            >
+              <Input
+                autoComplete="off"
+                maxLength={60}
+                {...fieldAria('jobTitle', jobTitleError, t('jobTitleHint'))}
+                {...form.register('jobTitle')}
+              />
             </Field>
           </div>
           {role === 'DRIVER' ? (

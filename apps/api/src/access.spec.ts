@@ -23,7 +23,7 @@ describe('login, team, settings and audit', () => {
   async function invite(
     by: Browser,
     email: string,
-    access: Omit<AccessInput, 'driverId'> & { driverId?: string },
+    access: Pick<AccessInput, 'role' | 'permissions'> & { driverId?: string; jobTitle?: string },
   ): Promise<string> {
     const response = await by
       .post(path('team/invitations'))
@@ -296,7 +296,10 @@ describe('login, team, settings and audit', () => {
 
     it('stops after it is revoked, replaced or expired', async () => {
       const email = `stop@${companyId}.com`;
-      const access: Omit<AccessInput, 'driverId'> = { role: 'EMPLOYEE', permissions: [] };
+      const access: Pick<AccessInput, 'role' | 'permissions'> = {
+        role: 'EMPLOYEE',
+        permissions: [],
+      };
       const isOpen = async (token: string) => {
         const { status } = await api
           .browser()
@@ -488,6 +491,50 @@ describe('login, team, settings and audit', () => {
       expect(auditPageSchema.parse(audit.body).items[0]).toMatchObject({
         action: 'UPDATE',
         after: { email, signedOut: true },
+      });
+    });
+
+    it('keeps a job title, which gives no rights and can be written by the person', async () => {
+      const email = `night@${companyId}.com`;
+      const access = {
+        role: 'EMPLOYEE',
+        permissions: ['team:view'],
+      } satisfies Partial<AccessInput>;
+      const worker = await api.join(
+        await invite(owner, email, { ...access, jobTitle: ' Night dispatcher ' }),
+      );
+      const titles = async () => {
+        const team = teamSchema.parse((await worker.get(path('team')).expect(200)).body);
+        return Object.fromEntries(team.members.map((person) => [person.email, person.jobTitle]));
+      };
+      expect(await titles()).toEqual({ [ownerEmail]: null, [email]: 'Night dispatcher' });
+
+      const own = (by: Browser, jobTitle: string) =>
+        by.put(path('team/own/job-title')).send({ jobTitle });
+      await own(owner, 'Director').expect(204);
+      await own(worker, 'x'.repeat(61)).expect(400);
+      await own(worker, '').expect(204);
+      expect(await titles()).toEqual({ [ownerEmail]: 'Director', [email]: null });
+      const session = await owner.get('/api/v1/auth/session').expect(200);
+      expect(sessionSchema.parse(session.body).companies[0]?.jobTitle).toBe('Director');
+
+      // Nobody writes the one of another person without the right to change the team.
+      const id = await memberId(email);
+      await worker
+        .put(path(`team/${id}`))
+        .send({ ...access, jobTitle: 'Boss' })
+        .expect(403);
+      await owner
+        .put(path(`team/${id}`))
+        .send({ ...access, jobTitle: 'Biller' })
+        .expect(204);
+      expect((await titles())[email]).toBe('Biller');
+
+      await api.openHistory(owner, companyId);
+      const audit = await owner.get(path('audit?entityType=team_member')).expect(200);
+      expect(auditPageSchema.parse(audit.body).items[0]).toMatchObject({
+        before: { email, jobTitle: null },
+        after: { email, jobTitle: 'Biller' },
       });
     });
 

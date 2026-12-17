@@ -51,8 +51,8 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 - [x] Company settings: timezone, currency, units, states, dispatch rules
 - [ ] Settings of later phases: alerts, calls, speed, AI, offices
 - [x] Office layout, light and dark theme, phone layout. The look follows DAXTOP NEMT for now, by the wish of the owner: blue buttons, a menu in groups with a page search, a top bar, and forms in a window in the middle
-- [x] Profile page: own name and text size, together with two-step login, password and devices
-- [ ] Profile page: photo (needs file storage), job title, language, screen PIN, change of the email address (needs an email service)
+- [x] Profile page: own name, job title and text size, together with two-step login, password and devices
+- [ ] Profile page: photo (needs file storage), language, screen PIN, change of the email address (needs an email service)
 - [ ] API documentation page (Swagger)
 - [ ] Update Prisma when it includes `effect` 3.22.1: the current one has a known high-severity problem. It is used only by the Prisma command-line tool
 

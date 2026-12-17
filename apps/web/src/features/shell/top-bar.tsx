@@ -101,6 +101,7 @@ function Account() {
         <div className="border-line bg-surface absolute right-0 z-30 mt-2 w-72 rounded-xl border p-2 shadow-xl">
           <div className="border-line mb-2 border-b px-3 pt-1 pb-3">
             <p className="truncate font-semibold">{`${user.firstName} ${user.lastName}`}</p>
+            {company.jobTitle !== null && <p className="truncate text-xs">{company.jobTitle}</p>}
             <p className="text-muted truncate text-xs">{user.email}</p>
           </div>
           <Link href={`/${company.slug}/account`} className={row} onClick={() => setIsOpen(false)}>

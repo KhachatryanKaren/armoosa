@@ -215,6 +215,8 @@ model Membership {
   userId        String   @map("user_id") @db.Uuid
   role          Role
   permissions   String[] @default([])
+  /// Only a text for colleagues, for example Night dispatcher. It gives no rights.
+  jobTitle      String?  @map("job_title")
   /// The driver record of this person. Only for the role DRIVER.
   driverId      String?  @map("driver_id") @db.Uuid
   /// How this person arranged the own overview. Empty: the usual order.
@@ -243,6 +245,7 @@ model Invitation {
   lastName    String    @map("last_name")
   role        Role
   permissions String[]  @default([])
+  jobTitle    String?   @map("job_title")
   driverId    String?   @map("driver_id") @db.Uuid
   tokenHash   String    @unique @map("token_hash")
   invitedById String?   @map("invited_by_id") @db.Uuid
