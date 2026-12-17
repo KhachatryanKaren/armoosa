@@ -7,16 +7,24 @@ import {
   type RecordKind,
   type RecordPeriod,
 } from '@armoosa/contracts';
-import { CalendarSync, CalendarX2, Gauge, Plus, UserRoundCog } from 'lucide-react';
+import {
+  CalendarDays,
+  CalendarSync,
+  CalendarX2,
+  Gauge,
+  Pencil,
+  Plus,
+  UserRoundCog,
+} from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { Button } from '@/components/button';
 import { classes } from '@/components/classes';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
-import { Input, Select } from '@/components/field';
+import { SearchInput, Select } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
 import { Sheet } from '@/components/sheet';
 import { useCompany } from '@/features/auth/session';
@@ -66,22 +74,7 @@ export function RecordsPage({ section }: { section: Section }) {
   };
 
   return (
-    <Page
-      title={navigation(section)}
-      text={kinds(`${kind}.text`)}
-      actions={
-        mayEdit && (
-          <div className="flex flex-wrap gap-2">
-            {isPlanKind(kind) && <CreatePlanned kind={kind} />}
-            {isImportKind(kind) && <ImportRecords key={kind} kind={kind} />}
-            <Button variant="primary" onClick={() => router.push(address(NEW), { scroll: false })}>
-              <Plus aria-hidden className="size-4" />
-              {kinds(`${kind}.add`)}
-            </Button>
-          </div>
-        )
-      }
-    >
+    <Page title={navigation(section)} text={kinds(`${kind}.text`)} isTitleHidden>
       {tabs.length > 1 && (
         <nav
           aria-label={navigation(section)}
@@ -104,7 +97,26 @@ export function RecordsPage({ section }: { section: Section }) {
           ))}
         </nav>
       )}
-      <RecordList key={kind} kind={kind} hrefOf={address} />
+      <RecordList
+        key={kind}
+        kind={kind}
+        hrefOf={address}
+        actions={
+          mayEdit && (
+            <div className="flex flex-wrap gap-2 lg:ml-auto">
+              {isPlanKind(kind) && <CreatePlanned kind={kind} />}
+              {isImportKind(kind) && <ImportRecords key={kind} kind={kind} />}
+              <Button
+                variant="primary"
+                onClick={() => router.push(address(NEW), { scroll: false })}
+              >
+                <Plus aria-hidden className="size-4" />
+                {kinds(`${kind}.add`)}
+              </Button>
+            </div>
+          )
+        }
+      />
       {opened !== null && (
         <RecordSheet
           key={`${kind}-${opened}`}
@@ -120,9 +132,11 @@ export function RecordsPage({ section }: { section: Section }) {
 interface RecordListProps {
   readonly kind: RecordKind;
   readonly hrefOf: (id: string) => string;
+  /** Buttons at the end of the filters. */
+  readonly actions: ReactNode;
 }
 
-function RecordList({ kind, hrefOf }: RecordListProps) {
+function RecordList({ kind, hrefOf, actions }: RecordListProps) {
   const t = useTranslations('records');
   const kinds = useTranslations('recordKinds');
   const text = useRecordText();
@@ -152,57 +166,55 @@ function RecordList({ kind, hrefOf }: RecordListProps) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Input
-          type="search"
-          aria-label={t('search')}
-          placeholder={t('search')}
-          className="max-w-xs"
+        <SearchInput
+          label={t('search')}
           value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
+          onChange={(value) => {
+            setSearch(value);
             setPage(1);
           }}
         />
-        {hasDays && (
-          <Select
-            aria-label={t('period')}
-            className="max-w-44"
-            value={period}
-            onChange={(event) => {
-              setPeriod(event.target.value as RecordPeriod);
-              setPage(1);
-            }}
-          >
-            {RECORD_PERIODS.map((name) => (
-              <option key={name} value={name}>
-                {t(`periods.${name}`)}
-              </option>
-            ))}
-          </Select>
-        )}
         {statuses.length > 0 && (
-          <Select
-            aria-label={text.field('status')}
-            className="max-w-44"
-            value={status}
-            onChange={(event) => {
-              setStatus(event.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">{t('anyStatus')}</option>
-            {statuses.map((option) => (
-              <option key={option} value={option}>
-                {text.choice(String(option))}
-              </option>
-            ))}
-          </Select>
+          <div className="w-52">
+            <Select
+              aria-label={text.field('status')}
+              value={status}
+              onChange={(event) => {
+                setStatus(event.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">{t('anyStatus')}</option>
+              {statuses.map((option) => (
+                <option key={option} value={option}>
+                  {text.choice(String(option))}
+                </option>
+              ))}
+            </Select>
+          </div>
         )}
-        {records.data !== undefined && (
-          <p role="status" className="text-muted ml-auto">
-            {t('total', { count: total })}
-          </p>
+        {hasDays && (
+          <span className="flex items-center gap-2">
+            <CalendarDays aria-hidden className="text-muted size-4" />
+            <span className="w-48">
+              <Select
+                aria-label={t('period')}
+                value={period}
+                onChange={(event) => {
+                  setPeriod(event.target.value as RecordPeriod);
+                  setPage(1);
+                }}
+              >
+                {RECORD_PERIODS.map((name) => (
+                  <option key={name} value={name}>
+                    {t(`periods.${name}`)}
+                  </option>
+                ))}
+              </Select>
+            </span>
+          </span>
         )}
+        {actions}
       </div>
 
       {records.isError && <Notice tone="danger">{errorText(records.error)}</Notice>}
@@ -223,6 +235,9 @@ function RecordList({ kind, hrefOf }: RecordListProps) {
                     {text.field(name)}
                   </th>
                 ))}
+                <th scope="col" className="w-0 text-right">
+                  {t('actions')}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -245,21 +260,36 @@ function RecordList({ kind, hrefOf }: RecordListProps) {
                       )}
                     </td>
                   ))}
+                  {/* The whole row opens the record. The pencil only shows it. */}
+                  <td aria-hidden className="text-muted text-right max-md:hidden">
+                    <Pencil className="inline size-4" />
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </Panel>
-      {pages > 1 && (
-        <div className="flex items-center justify-end gap-3">
-          <span className="text-muted">{t('pageOf', { page, pages })}</span>
-          <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            {t('previous')}
-          </Button>
-          <Button disabled={page >= pages} onClick={() => setPage(page + 1)}>
-            {t('next')}
-          </Button>
+      {records.data !== undefined && total > 0 && (
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <p role="status" className="text-muted mr-auto">
+            {t('showing', {
+              from: (page - 1) * pageSize + 1,
+              to: (page - 1) * pageSize + items.length,
+              total,
+            })}
+          </p>
+          {pages > 1 && (
+            <>
+              <span className="text-muted">{t('pageOf', { page, pages })}</span>
+              <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                {t('previous')}
+              </Button>
+              <Button disabled={page >= pages} onClick={() => setPage(page + 1)}>
+                {t('next')}
+              </Button>
+            </>
+          )}
         </div>
       )}
     </div>

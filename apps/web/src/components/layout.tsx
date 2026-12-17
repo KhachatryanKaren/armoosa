@@ -13,7 +13,13 @@ interface PageProps {
 export function Page({ title, text, actions, isTitleHidden = false, children }: PageProps) {
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-8">
-      <header className="flex flex-wrap items-end justify-between gap-3">
+      <header
+        className={classes(
+          'flex flex-wrap items-end justify-between gap-3',
+          // Without its own buttons the header would only leave an empty line.
+          isTitleHidden && actions === undefined && 'sr-only',
+        )}
+      >
         <div className={classes(isTitleHidden && 'sr-only')}>
           <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
           {text !== undefined && <p className="text-muted mt-1 max-w-2xl">{text}</p>}

@@ -1,7 +1,7 @@
 'use client';
 
 import { TRIP_STATUSES } from '@armoosa/domain';
-import { CalendarDays, ClipboardCheck, Plus, Search } from 'lucide-react';
+import { CalendarDays, ClipboardCheck, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { Button } from '@/components/button';
 import { classes } from '@/components/classes';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
-import { Input, Select } from '@/components/field';
+import { SearchInput, Select } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
 import { useCompany } from '@/features/auth/session';
 import { ImportTrips } from '@/features/import/import-trips';
@@ -77,23 +77,14 @@ export function TripsPage() {
       isTitleHidden
       actions={
         <div className="flex w-full flex-wrap items-center gap-2">
-          <div className="relative w-full max-w-xs">
-            <Search
-              aria-hidden
-              className="text-muted pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
-            />
-            <Input
-              type="search"
-              aria-label={t('search')}
-              placeholder={t('search')}
-              className="pl-9"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setPage(1);
-              }}
-            />
-          </div>
+          <SearchInput
+            label={t('search')}
+            value={search}
+            onChange={(value) => {
+              setSearch(value);
+              setPage(1);
+            }}
+          />
           <div className="w-44">
             <Select
               aria-label={t('statusTitle')}
@@ -242,7 +233,13 @@ export function TripsPage() {
         <div className="flex items-center justify-end gap-3">
           {trips.data !== undefined && (
             <p role="status" className="text-muted mr-auto">
-              {records('total', { count: total })}
+              {total === 0
+                ? records('total', { count: 0 })
+                : records('showing', {
+                    from: (page - 1) * pageSize + 1,
+                    to: (page - 1) * pageSize + items.length,
+                    total,
+                  })}
             </p>
           )}
           {pages > 1 && (

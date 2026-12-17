@@ -1,3 +1,4 @@
+import { Search } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { classes } from './classes';
 
@@ -78,5 +79,31 @@ export function Checkbox({ label, className, ...props }: CheckboxProps) {
       <input type="checkbox" className="accent-accent size-4 shrink-0" {...props} />
       <span>{label}</span>
     </label>
+  );
+}
+
+interface SearchInputProps {
+  readonly label: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+}
+
+/** The search field over a list, with its magnifier. */
+export function SearchInput({ label, value, onChange }: SearchInputProps) {
+  return (
+    <div className="relative w-full max-w-xs">
+      <Search
+        aria-hidden
+        className="text-muted pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+      />
+      <Input
+        type="search"
+        aria-label={label}
+        placeholder={label}
+        className="pl-9"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </div>
   );
 }

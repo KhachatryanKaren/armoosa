@@ -255,6 +255,8 @@
       "ALL": "All days"
     },
     "pageOf": "Page {page} of {pages}",
+    "showing": "Showing {from}–{to} of {total}",
+    "actions": "Actions",
     "previous": "Previous",
     "next": "Next",
     "save": "Save",
