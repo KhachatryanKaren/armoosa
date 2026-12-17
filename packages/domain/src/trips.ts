@@ -175,7 +175,8 @@ export interface RunFacts {
 /** Until a maps provider gives real driving times. */
 const ASSUMED_RIDE_MINUTES = 60;
 
-const rideEnd = ({ pickupAt, appointmentAt, stopMinutes }: PlannedTrip): Date =>
+/** The appointment, or an assumed end. */
+export const rideEnd = ({ pickupAt, appointmentAt, stopMinutes }: PlannedTrip): Date =>
   appointmentAt !== null && appointmentAt > pickupAt
     ? appointmentAt
     : addMinutes(pickupAt, ASSUMED_RIDE_MINUTES + stopMinutes);

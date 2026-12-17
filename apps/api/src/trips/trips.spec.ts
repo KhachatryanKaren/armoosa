@@ -1,4 +1,5 @@
 import {
+  assignedManySchema,
   boardSchema,
   createdInvitationSchema,
   coverageSchema,
@@ -10,6 +11,7 @@ import {
   recordOptionsSchema,
   recordPageSchema,
   recordSchema,
+  runSuggestionsSchema,
   tripPageSchema,
   tripSchema,
   type RecordKind,
@@ -531,6 +533,141 @@ describe('trips', () => {
         .expect(409);
       expect(codeOf(moved.body)).toBe('used_elsewhere');
       expect(codeOf((await owner.delete(url).expect(409)).body)).toBe('in_use');
+    });
+  });
+
+  describe('many trips at once', () => {
+    const suggestions = async (date = DAY) => {
+      const response = await owner.get(path(`board/suggestions?date=${date}`)).expect(200);
+      return runSuggestionsSchema.parse(response.body).items;
+    };
+    const assignMany = async (pairs: readonly (readonly [string, string])[]) => {
+      const items = pairs.map(([tripId, runId]) => ({ tripId, runId }));
+      const response = await owner.post(path('board/assign')).send({ items }).expect(200);
+      return assignedManySchema.parse(response.body);
+    };
+    const crew = async (number: string) => ({
+      vehicleId: await createVehicle(number),
+      driverId: await add('drivers', {
+        firstName: 'Carlos',
+        lastName: number,
+        urgentButton: false,
+        status: 'ACTIVE',
+      }),
+    });
+
+    it('suggests a run for each trip and saves what the person accepts', async () => {
+      const runId = await createRun('Morning', await crew('1'));
+      await createRun('Without a crew');
+      const first = await createTrip({ returnTrip: 'WILL_CALL' });
+      const together = await createTrip({ pickupTime: '09:10' });
+      const other = await createTrip({ pickupAddress: '9 Far Rd, Malibu' });
+      const forbidden = await createTrip({ payerId: ids.payer });
+      const none = { runId: null, reason: null, problem: null };
+      expect(await suggestions()).toEqual([
+        { tripId: first.id, runId, reason: 'free', problem: null },
+        { tripId: other.id, ...none },
+        { tripId: forbidden.id, ...none, problem: 'authorization_missing' },
+        { tripId: together.id, runId, reason: 'shared', problem: null },
+      ]);
+      expect((await board()).unassigned).toHaveLength(4);
+
+      expect(
+        await assignMany([
+          [first.id, runId],
+          [together.id, runId],
+          [forbidden.id, runId],
+        ]),
+      ).toEqual({
+        assigned: 2,
+        refused: [{ tripId: forbidden.id, problem: 'authorization_missing' }],
+      });
+      const { runs, unassigned } = await board();
+      expect(runs.find(({ id }) => id === runId)?.trips.map(({ id }) => id)).toEqual([
+        first.id,
+        together.id,
+      ]);
+      expect(unassigned.map(({ id }) => id)).toEqual([other.id, forbidden.id]);
+      const { events } = openedTripSchema.parse(
+        (await owner.get(path(`trips/${first.id}`)).expect(200)).body,
+      );
+      expect(events.map(({ toStatus, note }) => [toStatus, note])).toContainEqual([
+        'ASSIGNED',
+        '– → Morning',
+      ]);
+    });
+
+    it('refuses only the trips that are not allowed', async () => {
+      const runId = await createRun('Morning', {
+        vehicleId: await createVehicle('1', { hasLift: false }),
+      });
+      const tomorrow = await createRun('Tomorrow', { serviceDate: NEXT_DAY });
+      const covered = { payerId: ids.payer, authorizationId: ids.authorization };
+      const [one, two, chair, later, taken, lost] = [
+        await createTrip(covered),
+        await createTrip(covered),
+        await createTrip({ levelOfServiceId: ids.wheelchair }),
+        await createTrip(),
+        await createTrip(),
+        await createTrip(),
+      ];
+      const second = await createRun('Second');
+      await assign(taken.id, second).expect(200);
+      const problems = (await suggestions()).map(({ problem }) => problem);
+      expect(problems.filter((problem) => problem === 'authorization_used_up')).toHaveLength(1);
+
+      expect(
+        await assignMany([
+          [one.id, runId],
+          [two.id, runId],
+          [chair.id, runId],
+          [later.id, tomorrow],
+          [taken.id, runId],
+          [lost.id, crypto.randomUUID()],
+        ]),
+      ).toEqual({
+        assigned: 1,
+        refused: [
+          { tripId: two.id, problem: 'authorization_used_up' },
+          { tripId: chair.id, problem: 'needs_lift' },
+          { tripId: later.id, problem: 'other_day' },
+          { tripId: taken.id, problem: 'changed_meanwhile' },
+          { tripId: lost.id, problem: 'not_found' },
+        ],
+      });
+      const { runs } = await board();
+      expect(runs.find(({ id }) => id === second)?.trips.map(({ id }) => id)).toEqual([taken.id]);
+    });
+
+    it('suggests nothing for a day that is over', async () => {
+      await createRun('Old', { ...(await crew('1')), serviceDate: '2026-01-20' });
+      const { id } = await createTrip({ serviceDate: '2026-01-20' });
+      expect(await suggestions('2026-01-20')).toEqual([
+        { tripId: id, runId: null, reason: null, problem: null },
+      ]);
+    });
+
+    it('needs the right to dispatch and never touches another company', async () => {
+      const trip = await createTrip();
+      const runId = await createRun('Morning');
+      const items = [{ tripId: trip.id, runId }];
+      const viewer = await employee(['dispatch:view']);
+      await viewer.get(path(`board/suggestions?date=${DAY}`)).expect(403);
+      await viewer.post(path('board/assign')).send({ items }).expect(403);
+      await owner
+        .post(path('board/assign'))
+        .send({ items: [...items, ...items] })
+        .expect(400);
+
+      const other = await api.createCompany('stranger-assign');
+      const stranger = await api.join(other.token);
+      await stranger.post(path('board/assign')).send({ items }).expect(404);
+      const own = path('board/assign', other.companyId);
+      expect((await stranger.post(own).send({ items }).expect(200)).body).toEqual({
+        assigned: 0,
+        refused: [{ tripId: trip.id, problem: 'changed_meanwhile' }],
+      });
+      expect((await board()).unassigned).toHaveLength(1);
     });
   });
 

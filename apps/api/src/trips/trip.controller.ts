@@ -1,4 +1,5 @@
 import {
+  assignManySchema,
   assignTripSchema,
   boardQuerySchema,
   changeRunSchema,
@@ -12,6 +13,8 @@ import {
   tripInputSchema,
   tripQuerySchema,
   tripStepSchema,
+  type AssignedMany,
+  type AssignManyInput,
   type Board,
   type ChangeRunInput,
   type CorrectDetailsInput,
@@ -22,6 +25,7 @@ import {
   type OpenedTrip,
   type OutsideTripInput,
   type PassengerRide,
+  type RunSuggestions,
   type Trip,
   type TripImportInput,
   type TripImportResult,
@@ -44,6 +48,7 @@ import {
 } from '@nestjs/common';
 import { CurrentMember, Requires, type Member } from '../auth/access.js';
 import { forbidden } from '../common/app-error.js';
+import { AssignmentService } from './assignment.service.js';
 import { PassengerService } from './passenger.service.js';
 import { TripImportService } from './trip-import.service.js';
 import { TripService } from './trip.service.js';
@@ -54,6 +59,7 @@ export class TripController {
     private readonly trips: TripService,
     private readonly passengers: PassengerService,
     private readonly imports: TripImportService,
+    private readonly assignments: AssignmentService,
   ) {}
 
   @Get('board')
@@ -63,6 +69,25 @@ export class TripController {
     @Query({ schema: boardQuerySchema }) { date }: { date: string },
   ): Promise<Board> {
     return this.trips.board(member, date);
+  }
+
+  @Get('board/suggestions')
+  @Requires('dispatch:edit')
+  suggestions(
+    @CurrentMember() member: Member,
+    @Query({ schema: boardQuerySchema }) { date }: { date: string },
+  ): Promise<RunSuggestions> {
+    return this.assignments.suggest(member, date);
+  }
+
+  @Post('board/assign')
+  @Requires('dispatch:edit')
+  @HttpCode(HttpStatus.OK)
+  assignMany(
+    @CurrentMember() member: Member,
+    @Body({ schema: assignManySchema }) { items }: AssignManyInput,
+  ): Promise<AssignedMany> {
+    return this.assignments.assign(member, items);
   }
 
   @Get('trips')

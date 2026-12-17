@@ -1,7 +1,10 @@
 import {
+  assignedManySchema,
   openedTripSchema,
+  runSuggestionsSchema,
   tripPageSchema,
   tripSchema,
+  type AssignManyInput,
   type CorrectDetailsInput,
   type NewTripInput,
   type OutsideTripInput,
@@ -108,6 +111,28 @@ export function useAssignTrip() {
   return useMutation({
     mutationFn: ({ tripId, runId }: { tripId: string; runId: string | null }) =>
       api.submit('PUT', path(`trips/${tripId}/run`), { runId }, tripSchema),
+    onSettled: refresh,
+  });
+}
+
+/** Asked once when the page opens, so a suggestion never changes while a person checks it. */
+export function useRunSuggestions(day: string) {
+  const url = useCompany().path('board');
+  return useQuery({
+    queryKey: ['run-suggestions', url, day],
+    queryFn: () => api.get(`${url}/suggestions?date=${day}`, runSuggestionsSchema),
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnReconnect: false,
+  });
+}
+
+export function useAssignMany() {
+  const { path } = useCompany();
+  const refresh = useRefreshTrips();
+  return useMutation({
+    mutationFn: (items: AssignManyInput['items']) =>
+      api.submit('POST', path('board/assign'), { items }, assignedManySchema),
     onSettled: refresh,
   });
 }

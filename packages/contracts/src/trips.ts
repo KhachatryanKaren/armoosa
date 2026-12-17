@@ -312,6 +312,40 @@ export const assignTripSchema = z.object({ runId: idSchema.nullable() });
 
 export const boardQuerySchema = z.object({ date: z.iso.date() });
 
+/** Trips of one day that wait for a run, with the run that fits best. */
+export const runSuggestionsSchema = z.object({
+  items: z.array(
+    z.object({
+      tripId: idSchema,
+      runId: idSchema.nullable(),
+      reason: z.enum(['shared', 'same_passenger', 'near', 'free']).nullable(),
+      /** Why the trip cannot be on any run now, for example a missing authorization. */
+      problem: z.string().nullable(),
+    }),
+  ),
+});
+export type RunSuggestions = z.infer<typeof runSuggestionsSchema>;
+
+export const MAX_ASSIGNED_AT_ONCE = 200;
+
+export const assignManySchema = z.object({
+  items: z
+    .array(z.object({ tripId: idSchema, runId: idSchema }))
+    .min(1)
+    .max(MAX_ASSIGNED_AT_ONCE)
+    .refine((items) => new Set(items.map(({ tripId }) => tripId)).size === items.length, {
+      message: 'invalid',
+    }),
+});
+export type AssignManyInput = z.infer<typeof assignManySchema>;
+
+/** One refused trip does not stop the others. */
+export const assignedManySchema = z.object({
+  assigned: z.int(),
+  refused: z.array(z.object({ tripId: idSchema, problem: z.string() })),
+});
+export type AssignedMany = z.infer<typeof assignedManySchema>;
+
 export const boardRunSchema = z.object({
   id: idSchema,
   name: z.string(),

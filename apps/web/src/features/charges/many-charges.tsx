@@ -90,12 +90,10 @@ export function ManyCharges({ filter, onClose }: ManyChargesProps) {
     }
   };
 
+  const close = () => (isDirty ? setAsksToDiscard(true) : onClose());
+
   return (
-    <Sheet
-      title={t('many.title')}
-      closeLabel={t('close')}
-      onClose={() => (isDirty ? setAsksToDiscard(true) : onClose())}
-    >
+    <Sheet title={t('many.title')} closeLabel={t('close')} onClose={close}>
       <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-5">
         {ready.isError && <Notice tone="danger">{errorText(ready.error)}</Notice>}
         {save.isError && <Notice tone="danger">{errorText(save.error)}</Notice>}
@@ -220,7 +218,7 @@ export function ManyCharges({ filter, onClose }: ManyChargesProps) {
             <p role="status" className="mr-auto font-medium tabular-nums">
               {items.length > 0 && t('sum', { amount: format.money(sum) })}
             </p>
-            <Button onClick={onClose}>{t('close')}</Button>
+            <Button onClick={close}>{t('close')}</Button>
             {(items.length > 0 || ready.isPending) && (
               <Button
                 variant="primary"

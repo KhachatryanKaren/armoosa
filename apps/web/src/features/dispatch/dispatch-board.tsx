@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   GripVertical,
+  ListChecks,
   Plus,
   Siren,
   TriangleAlert,
@@ -29,6 +30,7 @@ import { routeOf, TripStatusBadge } from '@/features/trips/trip-status';
 import { api } from '@/lib/api-client';
 import { addDays, useFormat } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
+import { AssignMany } from './assign-many';
 import { ChangeRun } from './change-run';
 import { ReportProblem } from './report-problem';
 import { RunPosition } from './run-position';
@@ -37,6 +39,8 @@ import { DropPanel, TripDragArea, useTripDrag } from './trip-drag';
 
 /** Until live updates exist, the board asks for news by itself. */
 const REFRESH_MS = 15_000;
+
+const takesMore = ({ status }: BoardRun) => status === 'PLANNED' || status === 'ACTIVE';
 
 export function DispatchBoard() {
   const t = useTranslations('dispatch');
@@ -56,6 +60,7 @@ export function DispatchBoard() {
   const url = path('board');
   const mayView = can('dispatch:view');
 
+  const [assigning, setAssigning] = useState(false);
   const board = useQuery({
     queryKey: [url, day],
     enabled: mayView,
@@ -81,6 +86,8 @@ export function DispatchBoard() {
       isMyWork([], working(dispatcherIds), user.id) ||
       own.some((trip) => trip.dispatcherIds.includes(user.id)),
   );
+  const unassigned = (board.data?.unassigned ?? []).filter((trip) => isMine(trip));
+  const openRuns = (board.data?.runs ?? []).filter(takesMore);
   const troubled = runs.filter(({ problems }) => problems.length > 0);
   const addRun = `/${company.slug}/runs?open=new`;
   const hrefOf = (id: string) => address({ open: id });
@@ -167,7 +174,17 @@ export function DispatchBoard() {
               title={t('unassigned')}
               takesTrips={can('dispatch:edit')}
               empty={t('noUnassigned')}
-              trips={board.data.unassigned.filter((trip) => isMine(trip))}
+              trips={unassigned}
+              action={
+                can('dispatch:edit') &&
+                unassigned.length > 1 &&
+                openRuns.length > 0 && (
+                  <Button onClick={() => setAssigning(true)}>
+                    <ListChecks aria-hidden className="size-4" />
+                    {t('many.open')}
+                  </Button>
+                )
+              }
             >
               {(trip) => (
                 <TripRow key={trip.id} trip={trip} board={board.data} href={hrefOf(trip.id)} />
@@ -211,6 +228,15 @@ export function DispatchBoard() {
           </section>
         </TripDragArea>
       )}
+      {assigning && (
+        <AssignMany
+          key={day}
+          day={day}
+          trips={unassigned}
+          runs={openRuns}
+          onClose={() => setAssigning(false)}
+        />
+      )}
       {opened !== null && (
         <TripSheet
           key={opened}
@@ -229,16 +255,18 @@ interface QueueProps {
   readonly trips: readonly Trip[];
   /** Whether a trip dropped here is taken off its run. */
   readonly takesTrips?: boolean;
+  readonly action?: ReactNode;
   readonly children: (trip: Trip) => ReactNode;
 }
 
-function Queue({ title, empty, trips, takesTrips = false, children }: QueueProps) {
+function Queue({ title, empty, trips, takesTrips = false, action, children }: QueueProps) {
   return (
     <DropPanel runId={null} enabled={takesTrips}>
-      <h2 className="border-line flex items-center justify-between border-b px-4 py-3 font-semibold">
-        {title}
+      <header className="border-line flex min-h-13 flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2 font-semibold">
+        <h2 className="mr-auto">{title}</h2>
+        {action}
         <span className="text-muted tabular-nums">{trips.length}</span>
-      </h2>
+      </header>
       {trips.length === 0 ? (
         <p className="text-muted px-4 py-5">{empty}</p>
       ) : (
@@ -264,7 +292,7 @@ function RunCard({ run, board, hrefOf }: RunCardProps) {
   const [changing, setChanging] = useState(false);
   const [reporting, setReporting] = useState(false);
   const onBoard = run.trips.filter(({ status }) => status === 'ON_BOARD').length;
-  const isOpen = run.status === 'PLANNED' || run.status === 'ACTIVE';
+  const isOpen = takesMore(run);
 
   return (
     <DropPanel runId={run.id} enabled={can('dispatch:edit') && isOpen}>
@@ -374,7 +402,7 @@ function TripRow({ trip, board, href }: TripRowProps) {
     board.onTimeToleranceMinutes,
     new Date(),
   );
-  const openRuns = board.runs.filter(({ status }) => status === 'PLANNED' || status === 'ACTIVE');
+  const openRuns = board.runs.filter(takesMore);
   const canMove = trip.status === 'SCHEDULED' || trip.status === 'ASSIGNED';
   const drag = useTripDrag(trip, mayDispatch && canMove);
   const canStep =

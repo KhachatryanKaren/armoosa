@@ -16,9 +16,7 @@ import { isReferenceViolation, together, type Prisma, type Transaction } from '@
 import {
   addMinutes,
   assignmentBlockers,
-  authorizationProblem,
   bySeverity,
-  AUTHORIZED_STATUSES,
   can,
   canAssignTrip,
   cancelStatus,
@@ -48,6 +46,7 @@ import { refuseBilled } from '../common/billed-trips.js';
 import { decrypt } from '../common/encryption.js';
 import { hasToBeRead, planVersion, tripsLeft } from '../driver/plan-version.js';
 import { toProblem } from '../problems/problem.service.js';
+import { authorizationCheck } from './authorization-check.js';
 import { lastPositions, minutesSince, toPosition } from './last-positions.js';
 import {
   crewOf,
@@ -820,39 +819,8 @@ export class TripService {
     tx: Transaction,
     row: TripRow,
   ): Promise<AuthorizationProblem | null> {
-    const { companyId, authorizationId } = row;
-    if (authorizationId !== null) {
-      // Two dispatchers cannot use up the last authorized trip at the same time.
-      await tx.$queryRaw`
-        SELECT id FROM "authorization" WHERE id = ${authorizationId}::uuid FOR UPDATE`;
-    }
-    const authorization =
-      authorizationId === null
-        ? null
-        : await tx.authorization.findFirstOrThrow({ where: { id: authorizationId, companyId } });
-    return authorizationProblem(
-      {
-        serviceDate: row.serviceDate.toISOString().slice(0, 10),
-        memberId: row.memberId,
-        payerId: row.payerId,
-      },
-      row.payer,
-      authorization && {
-        memberId: authorization.memberId,
-        payerId: authorization.payerId,
-        validFrom: authorization.validFrom.toISOString().slice(0, 10),
-        validTo: authorization.validTo.toISOString().slice(0, 10),
-        tripsAuthorized: authorization.tripsAuthorized,
-        tripsUsed: await tx.trip.count({
-          where: {
-            companyId,
-            authorizationId: authorization.id,
-            id: { not: row.id },
-            status: { in: [...AUTHORIZED_STATUSES] },
-          },
-        }),
-      },
-    );
+    const checkNext = await authorizationCheck(tx, row.companyId, [row], { lock: true });
+    return checkNext(row);
   }
 
   /** Other changes of the same trip wait until this one is finished. */

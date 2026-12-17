@@ -59,6 +59,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - People who plan trips find passengers by name and get only the address, the service and the payer. The full member record stays closed for them
 - Import of a trip list from a broker, with its new passengers. The app shows what a newer list has changed or cancelled. Tried only with a made-up list: no real list of a broker has been seen yet
 - Prices for many finished trips on one page. The miles come from the list of the payer or from the last trip on the same route, and a person checks them before saving
+- Runs for many trips on one page. The app suggests a run for each trip by time, places, lift and ZIP codes, and a person checks and saves them together
 
 ## Waiting for
 
