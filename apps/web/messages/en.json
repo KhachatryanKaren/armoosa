@@ -810,6 +810,7 @@
     "resolution": "What was done",
     "pickupSoonMinutes": "Warning before a pickup",
     "appointmentRiskMinutes": "Warning before an appointment",
+    "speedLimit": "Alert above this speed",
     "kind": "Kind",
     "twoStep": "Two-step login",
     "newRecoveryCodes": "New recovery codes",

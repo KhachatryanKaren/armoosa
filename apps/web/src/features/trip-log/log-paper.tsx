@@ -240,7 +240,8 @@ function LogRow({ trip, day, hasOdometers, showsPayer }: LogRowProps) {
         {!trip.isOutside &&
           (trip.plannedAt === null ? t('willCall') : format.fullTime(trip.plannedAt))}
       </td>
-      {timeCell(trip.arrivedAt, 'arrival')}
+      {/* Nobody arrives for a cancelled trip any more, so there is no line to fill in. */}
+      {wasCancelled && trip.arrivedAt === null ? <td /> : timeCell(trip.arrivedAt, 'arrival')}
       {wasCancelled ? (
         <td colSpan={hasOdometers ? 6 : 4} className="py-2">
           <span className="font-medium">
