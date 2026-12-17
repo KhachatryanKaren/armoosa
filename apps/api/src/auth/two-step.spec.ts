@@ -46,8 +46,17 @@ describe('two-step login', () => {
   /** A code of the app. Each can be used once, so a test asks for the next ones. */
   const codeOf = (secret: string, later = 0) => totpCode(secret, stepAt(Date.now()) + later);
 
+  /** The oldest code that still works is too old when the next step starts before the answer. */
+  async function awayFromNextStep(): Promise<void> {
+    const left = 30_000 - (Date.now() % 30_000);
+    if (left < 1000) {
+      await new Promise((resolve) => setTimeout(resolve, left));
+    }
+  }
+
   async function turnOn(browser = owner): Promise<{ secret: string; codes: string[] }> {
     const secret = await start(browser);
+    await awayFromNextStep();
     const body = await answer(
       browser
         .post(`${AUTH}/two-step/confirm`)
