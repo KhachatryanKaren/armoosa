@@ -441,7 +441,9 @@ export function TripForm({
 function FormSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
-      <h3 className="mb-3 font-semibold">{title}</h3>
+      <h3 className="text-muted border-line mb-4 border-b pb-2 text-xs font-semibold tracking-wider uppercase">
+        {title}
+      </h3>
       <div className="grid gap-4 sm:grid-cols-2">{children}</div>
     </section>
   );

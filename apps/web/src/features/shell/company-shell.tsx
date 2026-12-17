@@ -1,25 +1,22 @@
 'use client';
 
 import type { Permission } from '@armoosa/domain';
-import { Menu } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Button } from '@/components/button';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
-import { RouteMark } from '@/components/route-mark';
 import { Sheet } from '@/components/sheet';
 import { TwoStepGate } from '@/features/account/two-step-gate';
-import { AlertCount } from '@/features/alerts/alert-count';
 import { AlertToast } from '@/features/alerts/alert-toast';
 import { CompanyContext, useSession, type CompanyContextValue } from '@/features/auth/session';
 import { DriverPage } from '@/features/driver/driver-page';
 import { LiveChanges } from '@/features/live/live-changes';
 import { ApiError } from '@/lib/api-client';
 import { useErrorText } from '@/lib/use-error-text';
-import { AccountMenu } from './account-menu';
 import { NavigationMenu } from './navigation-menu';
+import { SideBar } from './side-bar';
+import { TopBar } from './top-bar';
 
 interface CompanyShellProps {
   readonly slug: string;
@@ -29,7 +26,6 @@ interface CompanyShellProps {
 /** Frame of every company page. The API checks access again on each request. */
 export function CompanyShell({ slug, children }: CompanyShellProps) {
   const t = useTranslations('shell');
-  const roles = useTranslations('companies.roles');
   const errorText = useErrorText();
   const router = useRouter();
   const session = useSession();
@@ -85,45 +81,24 @@ export function CompanyShell({ slug, children }: CompanyShellProps) {
         companyName={context.company.name}
         needed={context.company.twoStepRequired && !context.user.twoStep}
       >
-        <div className="min-h-dvh md:grid md:grid-cols-[16rem_1fr] print:block">
-          <div className="border-line flex items-center justify-between gap-3 border-b px-4 py-2 md:hidden print:hidden">
-            <span className="truncate font-semibold">{context.company.name}</span>
-            <Button variant="quiet" className="-mr-2" onClick={() => setMenuOpen(true)}>
-              <Menu aria-hidden className="size-5" />
-              {t('menu')}
-              <AlertCount />
-            </Button>
-          </div>
-          <aside className="border-line bg-surface sticky top-0 hidden h-dvh flex-col border-r md:flex print:hidden">
-            <div className="flex items-center gap-3 px-4 pt-5 pb-4">
-              <span className="bg-accent text-accent-ink grid size-9 shrink-0 place-items-center rounded-lg">
-                <RouteMark className="size-5" />
-              </span>
-              <div className="min-w-0">
-                <p className="truncate font-semibold">{context.company.name}</p>
-                <p className="text-muted truncate text-xs">{roles(context.company.role)}</p>
-              </div>
-            </div>
-            <div className="flex-1 [scrollbar-color:var(--line)_transparent] overflow-y-auto [scrollbar-width:thin] px-3 pb-4">
-              <NavigationMenu />
-            </div>
-            <div className="border-line border-t p-3">
-              <AccountMenu />
-            </div>
-          </aside>
+        <div className="flex min-h-dvh print:block">
+          <SideBar />
           {menuOpen && (
             <Sheet
+              variant="side"
               title={context.company.name}
               closeLabel={t('closeMenu')}
               onClose={() => setMenuOpen(false)}
             >
-              <div className="flex flex-1 flex-col justify-between gap-6 overflow-y-auto p-4">
+              <div className="flex-1 overflow-y-auto p-4">
                 <NavigationMenu onNavigate={() => setMenuOpen(false)} />
-                <AccountMenu onNavigate={() => setMenuOpen(false)} />
               </div>
             </Sheet>
           )}
-          <main className="min-w-0">{children}</main>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <TopBar onMenu={() => setMenuOpen(true)} />
+            <main className="min-w-0 flex-1">{children}</main>
+          </div>
           <AlertToast />
           <LiveChanges />
         </div>

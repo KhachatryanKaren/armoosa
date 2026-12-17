@@ -45,7 +45,7 @@ export function Weekdays({ id, label, value, error, onChange }: WeekdaysProps) {
             <label
               key={day}
               className={classes(
-                'has-focus-visible:outline-accent cursor-pointer rounded-md border px-3 py-1.5 has-focus-visible:outline-2 has-focus-visible:outline-offset-2',
+                'has-focus-visible:outline-accent cursor-pointer rounded-lg border px-3 py-1.5 has-focus-visible:outline-2 has-focus-visible:outline-offset-2',
                 chosen ? 'border-accent bg-accent-soft font-semibold' : 'border-line bg-surface',
               )}
             >

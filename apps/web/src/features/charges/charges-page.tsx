@@ -140,7 +140,7 @@ export function ChargesPage() {
         )}
       </div>
       {toApprove > 0 && state !== 'APPROVAL' && (
-        <div className="bg-warning-soft text-warning flex flex-wrap items-center justify-between gap-3 rounded-md px-3.5 py-2.5">
+        <div className="bg-warning-soft text-warning flex flex-wrap items-center justify-between gap-3 rounded-lg px-3.5 py-2.5">
           <p>{t('toApprove', { count: toApprove })}</p>
           <Button
             onClick={() => {

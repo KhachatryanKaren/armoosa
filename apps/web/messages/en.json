@@ -1,5 +1,6 @@
 {
   "app": {
+    "name": "Armoosa",
     "title": "NEMT Platform",
     "description": "Dispatch and billing for medical transportation",
     "promise": "Every ride to care, planned and on time."
@@ -67,15 +68,22 @@
     "noCompany": {
       "title": "You cannot open this company",
       "text": "The address is wrong, or your access was removed."
-    }
+    },
+    "time": "Time of the company",
+    "alerts": "Alerts",
+    "account": "Your account"
   },
   "navigation": {
     "label": "Main menu",
     "groups": {
-      "work": "Daily work",
+      "operations": "Operations",
+      "scheduling": "Scheduling",
+      "people": "People",
       "fleet": "Fleet",
-      "billing": "Billing",
-      "company": "Company"
+      "billing": "Payers & billing",
+      "reference": "Reference data",
+      "reports": "Reports",
+      "administration": "Administration"
     },
     "items": {
       "dashboard": "Overview",
@@ -84,24 +92,30 @@
       "drivers": "Drivers",
       "vehicles": "Vehicles",
       "costs": "Running costs",
-      "payers": "Payers and rates",
+      "payers": "Payers & rates",
       "authorizations": "Authorizations",
       "team": "Team",
-      "reference": "Service lists",
+      "reference": "Levels of service & reasons",
       "settings": "Settings",
-      "audit": "Change history",
+      "audit": "Access audit",
       "dispatch": "Dispatch board",
       "trips": "Trips",
       "runs": "Runs",
-      "scheduling": "Repeating plans",
+      "scheduling": "Recurring schedules",
       "charges": "Trip charges",
       "invoices": "Invoices",
       "reports": "Reports",
-      "inspections": "Vehicle checks",
+      "inspections": "Inspections",
       "alerts": "Alerts",
-      "claims": "Insurance claims",
+      "claims": "Claims",
       "trip-log": "Trip log"
-    }
+    },
+    "search": "Go to page…",
+    "noPage": "No page has this name.",
+    "collapse": "Make the menu narrow",
+    "expand": "Make the menu wide",
+    "showGroup": "Show {name}",
+    "hideGroup": "Hide {name}"
   },
   "account": {
     "signOut": "Sign out",
@@ -110,7 +124,8 @@
       "light": "Use light theme",
       "dark": "Use dark theme"
     },
-    "open": "Your profile"
+    "open": "Your profile",
+    "profile": "Profile and security"
   },
   "dashboard": {
     "title": "Hello, {name}",

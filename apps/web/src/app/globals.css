@@ -2,37 +2,41 @@
 
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
-/* Only white and grey. Red and amber are kept for what needs attention. */
+/* White cards on a cool grey page, with one blue for what can be pressed. */
 :root {
   color-scheme: light;
-  --canvas: #f4f4f5;
+  --canvas: #f5f7fb;
   --surface: #ffffff;
-  --line: #dfdfe3;
-  --ink: #18181b;
-  --muted: #5f5f69;
-  --accent: #27272a;
-  --accent-hover: #46464d;
+  --line: #dde2ea;
+  --ink: #111827;
+  --muted: #5a6475;
+  --accent: #2f54eb;
+  --accent-hover: #2446cf;
   --accent-ink: #ffffff;
-  --accent-soft: #e8e8eb;
+  --accent-soft: #e8eefd;
+  --good: #0a7a45;
+  --good-soft: #e5f6ec;
   --danger: #b3261e;
-  --danger-soft: #fbe9e7;
-  --warning: #855300;
-  --warning-soft: #fcefd6;
+  --danger-soft: #fdecea;
+  --warning: #9a5b00;
+  --warning-soft: #fff4de;
 }
 
 /* Paper is always light. */
 @media screen {
   [data-theme='dark'] {
     color-scheme: dark;
-    --canvas: #111113;
-    --surface: #1b1b1e;
-    --line: #333338;
-    --ink: #ededf0;
-    --muted: #a3a3ad;
-    --accent: #e6e6ea;
-    --accent-hover: #ffffff;
-    --accent-ink: #18181b;
-    --accent-soft: #2d2d32;
+    --canvas: #0f1218;
+    --surface: #171b24;
+    --line: #2b3242;
+    --ink: #e8ebf2;
+    --muted: #9aa4b6;
+    --accent: #7c98ff;
+    --accent-hover: #9db2ff;
+    --accent-ink: #0b1020;
+    --accent-soft: #1d2848;
+    --good: #5fd39a;
+    --good-soft: #12301f;
     --danger: #ff9b91;
     --danger-soft: #3d1d1a;
     --warning: #f2bd62;
@@ -41,7 +45,7 @@
 }
 
 @theme inline {
-  --font-sans: var(--font-public-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-line: var(--line);
@@ -51,6 +55,8 @@
   --color-accent-hover: var(--accent-hover);
   --color-accent-ink: var(--accent-ink);
   --color-accent-soft: var(--accent-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-warning: var(--warning);
@@ -122,7 +128,7 @@
   }
 
   dialog::backdrop {
-    background: rgb(16 16 18 / 45%);
+    background: rgb(15 23 42 / 45%);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -137,19 +143,18 @@
 
 /* On a phone every table row becomes a card, so nobody scrolls sideways. */
 @layer components {
-  /* Without its own color a link needs a line, or it looks like plain text. */
   .link {
-    @apply text-ink decoration-muted/50 hover:decoration-ink font-medium underline underline-offset-4;
+    @apply text-accent font-semibold underline-offset-4 hover:underline;
   }
 
   .data-table {
     @apply w-full border-collapse text-left;
   }
   .data-table th {
-    @apply text-muted border-line border-b px-4 py-2.5 text-xs font-medium whitespace-nowrap;
+    @apply text-muted border-line border-b px-5 py-3 text-xs font-semibold tracking-wider whitespace-nowrap uppercase;
   }
   .data-table td {
-    @apply border-line border-b px-4 py-3 align-top;
+    @apply border-line border-b px-5 py-3.5 align-top;
   }
   .data-table tfoot td {
     @apply border-t border-b-0;

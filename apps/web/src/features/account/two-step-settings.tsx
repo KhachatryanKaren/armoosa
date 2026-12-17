@@ -283,7 +283,7 @@ function RecoveryCodeList({ codes, onSaved }: RecoveryCodeListProps) {
     <div className="flex max-w-md flex-col gap-4">
       <Notice tone="good">{t('codesReady')}</Notice>
       <p>{t('codesText')}</p>
-      <ul className="border-line grid grid-cols-1 gap-x-6 gap-y-1.5 rounded-md border p-4 font-mono sm:grid-cols-2">
+      <ul className="border-line grid grid-cols-1 gap-x-6 gap-y-1.5 rounded-lg border p-4 font-mono sm:grid-cols-2">
         {codes.map((code) => (
           <li key={code}>{code}</li>
         ))}

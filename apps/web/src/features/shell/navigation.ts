@@ -25,15 +25,27 @@ interface NavigationItem {
   readonly permission?: Permission;
 }
 
+export const GROUP_NAMES = [
+  'operations',
+  'scheduling',
+  'people',
+  'fleet',
+  'billing',
+  'reference',
+  'reports',
+  'administration',
+] as const;
+export type GroupName = (typeof GROUP_NAMES)[number];
+
 interface NavigationGroup {
-  readonly name: 'work' | 'fleet' | 'billing' | 'company';
+  readonly name: GroupName;
   readonly items: readonly NavigationItem[];
 }
 
 /** Only pages that really exist. New phases add their pages here. */
 export const NAVIGATION: readonly NavigationGroup[] = [
   {
-    name: 'work',
+    name: 'operations',
     items: [
       { name: 'dashboard' },
       { name: 'dispatch', permission: 'dispatch:view' },
@@ -41,15 +53,13 @@ export const NAVIGATION: readonly NavigationGroup[] = [
       { name: 'trips', permission: 'trips:view' },
       { name: 'trip-log', permission: 'trips:view' },
       record('runs'),
-      record('scheduling'),
-      record('members'),
-      record('facilities'),
     ],
   },
+  { name: 'scheduling', items: [record('scheduling')] },
+  { name: 'people', items: [record('members'), record('drivers')] },
   {
     name: 'fleet',
     items: [
-      record('drivers'),
       record('vehicles'),
       { name: 'inspections', permission: 'vehicles:view' },
       record('costs'),
@@ -58,21 +68,21 @@ export const NAVIGATION: readonly NavigationGroup[] = [
   {
     name: 'billing',
     items: [
+      record('payers'),
       { name: 'charges', permission: 'invoices:view' },
       { name: 'invoices', permission: 'invoices:view' },
       { name: 'claims', permission: 'claims:view' },
-      record('payers'),
       record('authorizations'),
     ],
   },
+  { name: 'reference', items: [record('facilities'), record('reference')] },
+  { name: 'reports', items: [{ name: 'reports', permission: 'reports:view' }] },
   {
-    name: 'company',
+    name: 'administration',
     items: [
-      { name: 'reports', permission: 'reports:view' },
       { name: 'team', permission: 'team:view' },
-      record('reference'),
-      { name: 'settings', permission: 'settings:view' },
       { name: 'audit', permission: 'audit:view' },
+      { name: 'settings', permission: 'settings:view' },
     ],
   },
 ];

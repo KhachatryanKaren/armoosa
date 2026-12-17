@@ -13,7 +13,7 @@ export function Page({ title, text, actions, children }: PageProps) {
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+          <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
           {text !== undefined && <p className="text-muted mt-1 max-w-2xl">{text}</p>}
         </div>
         {actions}
@@ -27,7 +27,7 @@ export function Panel({ className, children }: { className?: string; children: R
   return (
     <section
       className={classes(
-        'border-line bg-surface rounded-xl border shadow-xs shadow-black/3',
+        'border-line bg-surface rounded-2xl border shadow-xs shadow-black/3',
         className,
       )}
     >

@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { classes } from './classes';
 
 export const controlClass =
-  'border-line bg-surface placeholder:text-muted/70 aria-invalid:border-danger min-h-9 w-full rounded-md border px-3 py-1.5 disabled:opacity-60';
+  'border-line bg-surface placeholder:text-muted/70 aria-invalid:border-danger min-h-10 w-full rounded-lg border px-3 py-1.5 disabled:opacity-60';
 
 interface FieldProps {
   readonly id: string;
@@ -18,7 +18,7 @@ interface FieldProps {
 export function Field({ id, label, required, hint, error, className, children }: FieldProps) {
   return (
     <div className={classes('flex flex-col gap-1.5', className)}>
-      <label htmlFor={id} className="font-medium">
+      <label htmlFor={id} className="font-semibold">
         {label}
         {required && (
           <span aria-hidden className="text-danger">

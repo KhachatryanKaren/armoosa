@@ -85,7 +85,7 @@ export function RecordsPage({ section }: { section: Section }) {
       {tabs.length > 1 && (
         <nav
           aria-label={navigation(section)}
-          className="border-line flex gap-5 overflow-x-auto overflow-y-hidden border-b"
+          className="border-line bg-surface flex max-w-full gap-1 self-start overflow-x-auto rounded-xl border p-1"
         >
           {tabs.map((tab) => (
             <Link
@@ -93,10 +93,10 @@ export function RecordsPage({ section }: { section: Section }) {
               href={tab === tabs[0] ? pathname : `${pathname}?tab=${tab}`}
               aria-current={tab === kind ? 'page' : undefined}
               className={classes(
-                '-mb-px border-b-2 px-0.5 py-2 whitespace-nowrap',
+                'rounded-lg px-3 py-1.5 font-semibold whitespace-nowrap transition-colors',
                 tab === kind
-                  ? 'border-accent font-semibold'
-                  : 'text-muted hover:text-ink border-transparent',
+                  ? 'bg-accent text-accent-ink'
+                  : 'text-muted hover:bg-canvas hover:text-ink',
               )}
             >
               {kinds(`${tab}.title`)}

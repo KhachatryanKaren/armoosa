@@ -69,7 +69,7 @@ export function ReportProblem({ run, onClose }: { run: BoardRun; onClose: () => 
                 <label
                   key={option}
                   className={classes(
-                    'flex min-h-11 items-center gap-2.5 rounded-md border px-3 py-2',
+                    'flex min-h-11 items-center gap-2.5 rounded-lg border px-3 py-2',
                     option === type ? 'border-accent bg-accent-soft font-medium' : 'border-line',
                   )}
                 >

@@ -3,10 +3,10 @@ import type { ReactNode } from 'react';
 import { classes } from './classes';
 
 const TONES = {
-  neutral: 'bg-canvas text-muted',
-  good: 'bg-accent-soft text-accent',
-  warning: 'bg-warning-soft text-warning',
-  danger: 'bg-danger-soft text-danger',
+  neutral: 'bg-canvas text-muted border-line',
+  good: 'bg-good-soft text-good border-good/25',
+  warning: 'bg-warning-soft text-warning border-warning/25',
+  danger: 'bg-danger-soft text-danger border-danger/25',
 };
 export type Tone = keyof typeof TONES;
 
@@ -14,17 +14,10 @@ export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: R
   return (
     <span
       className={classes(
-        'inline-block rounded px-2 py-0.5 text-xs font-medium whitespace-nowrap',
+        'inline-block rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap',
         TONES[tone],
       )}
     >
-      {/* Good and neutral are both grey, so the dot makes the difference. */}
-      {tone === 'good' && (
-        <span
-          aria-hidden
-          className="mr-1.5 inline-block size-1.5 rounded-full bg-current align-middle"
-        />
-      )}
       {children}
     </span>
   );
@@ -36,7 +29,7 @@ export function Notice({ tone = 'neutral', children }: { tone?: Tone; children: 
     <div
       role={tone === 'danger' ? 'alert' : 'status'}
       className={classes(
-        'rounded-md px-3.5 py-2.5',
+        'rounded-lg border px-3.5 py-2.5',
         tone === 'good' && 'flex items-start gap-2.5',
         TONES[tone],
       )}

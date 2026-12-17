@@ -119,7 +119,7 @@ export function ReferencePicker({
         <ul
           id={listId}
           role="listbox"
-          className="border-line bg-surface absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-md border py-1 shadow-lg"
+          className="border-line bg-surface absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border py-1 shadow-lg"
         >
           {items.map((item, index) => (
             <li
