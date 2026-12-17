@@ -122,6 +122,14 @@ export const REPORT_COLUMNS = [
   'reversedBy',
   'reversedAt',
   'reversalReason',
+  'owed',
+  'notDue',
+  'late30',
+  'late60',
+  'late90',
+  'lateMore',
+  'refusedClaims',
+  'toBill',
 ] as const;
 export type ReportColumnName = (typeof REPORT_COLUMNS)[number];
 

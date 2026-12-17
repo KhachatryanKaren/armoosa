@@ -11,6 +11,7 @@ import {
   openedClaimBatchSchema,
   openedTripSchema,
   recordSchema,
+  reportSchema,
   tripSchema,
   type RecordKind,
 } from '@armoosa/contracts';
@@ -539,6 +540,33 @@ describe('claims', () => {
       const [first, second] = (await open(id)).claims;
       return { id, claims: [first?.id ?? '', second?.id ?? ''], trips };
     }
+
+    it('shows open claims in the report of unpaid money', async () => {
+      const unpaid = async () => {
+        const url = path(`reports/unpaid?from=${PERIOD.from}&to=${PERIOD.to}`);
+        const { columns, rows } = reportSchema.parse((await owner.get(url).expect(200)).body);
+        return Object.fromEntries(columns.map(({ name }, index) => [name, rows[0]?.[index]]));
+      };
+      await saveSetup().expect(200);
+      await charged(10);
+      await charged(5);
+      expect(await unpaid()).toMatchObject({ toBill: '130.00', owed: null });
+      const id = await batch('130.00');
+      expect(await unpaid()).toMatchObject({ toBill: '130.00', owed: null });
+      await step(id, '/sent', { isSent: true }).expect(204);
+      expect(await unpaid()).toMatchObject({ toBill: null, notDue: '130.00', owed: '130.00' });
+
+      await api.client.claimBatch.update({
+        where: { id },
+        data: { sentAt: new Date(Date.now() - 45 * 86_400_000) },
+      });
+      const [first, second] = (await open(id)).claims.map((claim) => claim.id);
+      await answer(id, [first ?? ''], { kind: 'REFUSED', note: 'CO-16' }).expect(204);
+      expect(await unpaid()).toMatchObject({ late30: '60.00', refusedClaims: '70.00' });
+      // Paid in part is closed, because an insurance often pays its own price.
+      await answer(id, [second ?? ''], { amount: '40.00' }).expect(204);
+      expect(await unpaid()).toMatchObject({ owed: null, refusedClaims: '70.00' });
+    });
 
     it('adds up what the payer says, and takes back a wrong entry', async () => {
       const { id, claims } = await sent();

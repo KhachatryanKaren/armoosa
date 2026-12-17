@@ -1,5 +1,6 @@
 import {
   adjustableSchema,
+  createdInvoicesSchema,
   createdInvitationSchema,
   recordSchema,
   reportSchema,
@@ -8,7 +9,7 @@ import {
   type Report,
   type ReportCell,
 } from '@armoosa/contracts';
-import type { Permission, ReportName } from '@armoosa/domain';
+import { toLocal, type Permission, type ReportName } from '@armoosa/domain';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { EXACT_RATES, NO_CLAIMS, startTestApi, type Browser, type TestApi } from '../testing.js';
 
@@ -409,6 +410,91 @@ describe('reports', () => {
     expect(page.rows).toHaveLength(100);
     expect(named(page, page.totals).plannedHours).toBe('103.00');
     expect((await read('runs', `${PERIOD}&all=true`)).rows).toHaveLength(103);
+  });
+
+  describe('unpaid money', () => {
+    /** Sends an invoice for everything that the payer has not got yet. */
+    async function invoice(payerId: string, expectedTotal: string, daysLate: number) {
+      const created = await owner
+        .post(path('invoices'))
+        .send({ payerId, from: '2026-01-01', to: '2026-01-31', termDays: 30, note: '' })
+        .expect(201);
+      const [id = ''] = createdInvoicesSchema.parse(created.body).ids;
+      await owner
+        .post(path(`invoices/${id}/issue`))
+        .send({ expectedTotal })
+        .expect(204);
+      const { timezone } = await api.client.companySettings.findUniqueOrThrow({
+        where: { companyId },
+      });
+      const today = Date.parse(toLocal(new Date(), timezone).day);
+      await api.client.invoice.update({
+        where: { id },
+        data: { dueOn: new Date(today - daysLate * 86_400_000) },
+      });
+      return id;
+    }
+
+    it('shows who owes how much, how late it is, and what nobody has billed', async () => {
+      const privatePayer = await add('payers', {
+        name: 'Private clients',
+        type: 'PRIVATE_PAY',
+        requiresAuthorization: false,
+        rateScheduleId: ids.rate,
+        paysNoShow: false,
+        noShowWaitFrom: 'ARRIVAL',
+        noShowLateGraceMinutes: 0,
+        noShowEvidence: 'NONE',
+        noShowWithoutArrival: 'NEVER',
+        ...NO_CLAIMS,
+        status: 'ACTIVE',
+      });
+      await trip('2026-01-10', 10);
+      const late = await invoice(ids.payer, '70.00', 31);
+      await owner
+        .post(path(`invoices/${late}/payments`))
+        .send({ paidOn: '2026-02-01', amount: '20.00', method: 'CHECK', reference: '' })
+        .expect(204);
+      await trip('2026-01-11', 5);
+      await invoice(ids.payer, '60.00', 0);
+      await trip('2026-01-12', 1);
+      await trip('2026-01-13', null);
+      await trip('2026-01-14', 25, { payerId: privatePayer });
+      await invoice(privatePayer, '100.00', 91);
+      await trip('2026-01-15', 3, { payerId: privatePayer });
+
+      const report = await read('unpaid');
+      const none = { notDue: null, late30: null, late60: null, late90: null, lateMore: null };
+      expect(rowsOf(report)).toEqual([
+        {
+          payer: 'Golden Plan',
+          passenger: null,
+          owed: '110.00',
+          ...none,
+          notDue: '60.00',
+          late60: '50.00',
+          toBill: '52.00',
+          withoutPrice: 1,
+        },
+        {
+          payer: 'Private clients',
+          passenger: 'Rose Stone',
+          owed: '100.00',
+          ...none,
+          lateMore: '100.00',
+          toBill: '56.00',
+          withoutPrice: null,
+        },
+      ]);
+      expect(named(report, report.totals)).toMatchObject({ owed: '210.00', toBill: '108.00' });
+      expect(report.withoutPrice).toBe(1);
+    });
+
+    it('is empty for a company that owes nobody an invoice, and closed without the right', async () => {
+      expect((await read('unpaid')).rows).toEqual([]);
+      const reader = await employee(['reports:view', 'trips:view']);
+      await reader.get(path(`reports/unpaid?${PERIOD}`)).expect(403);
+    });
   });
 
   it('checks the period and the rights, and hides money', async () => {

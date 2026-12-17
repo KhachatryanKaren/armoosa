@@ -1873,7 +1873,8 @@
       "revenue": "Revenue",
       "vehicles": "Vehicle list",
       "members": "Member list",
-      "adjustments": "Adjustments"
+      "adjustments": "Adjustments",
+      "unpaid": "Unpaid money"
     },
     "texts": {
       "trips": "Every trip of the period, with its times, crew, miles and price.",
@@ -1883,7 +1884,8 @@
       "revenue": "Checked prices of finished trips, also when they are not invoiced yet.",
       "vehicles": "All vehicles as they are now.",
       "members": "All members as they are now, without medical or private notes.",
-      "adjustments": "Figures corrected by hand, with the calculated value next to them."
+      "adjustments": "Figures corrected by hand, with the calculated value next to them.",
+      "unpaid": "Who has not paid yet, and how many days it is late today. An insurance claim counts as late 30 days after it was sent. A claim that is paid in part is closed here, because insurance often pays its own price."
     },
     "periods": {
       "week": "Last 7 days",
@@ -1997,7 +1999,15 @@
       "adjustedAt": "Adjusted at",
       "reversedBy": "Taken back by",
       "reversedAt": "Taken back at",
-      "reversalReason": "Why taken back"
+      "reversalReason": "Why taken back",
+      "owed": "Owed now",
+      "notDue": "Not due yet",
+      "late30": "Late 1–30",
+      "late60": "Late 31–60",
+      "late90": "Late 61–90",
+      "lateMore": "Late over 90",
+      "refusedClaims": "Refused claims",
+      "toBill": "Not billed yet"
     },
     "figures": {
       "loadedMiles": "Miles with passenger",
@@ -2024,7 +2034,8 @@
       "calculated": "Calculated: {value}",
       "reason": "Reason",
       "save": "Save adjustment"
-    }
+    },
+    "notBillable": "{count, plural, one {# finished trip has no checked price yet, so it cannot be billed.} other {# finished trips have no checked price yet, so they cannot be billed.}}"
   },
   "inspections": {
     "title": "Vehicle checks",

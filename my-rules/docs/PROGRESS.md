@@ -61,6 +61,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - Prices for many finished trips on one page. The miles come from the list of the payer or from the last trip on the same route, and a person checks them before saving
 - Runs for many trips on one page. The app suggests a run for each trip by time, places, lift and ZIP codes, and a person checks and saves them together
 - Trip log for payers: one sheet for each run with the real times, the odometer at each pickup and drop-off, and the signatures of the passenger and the driver. The page marks what is missing. Made after the California rule for Medi-Cal (22 CCR 51476) and manuals of a broker in other states; no broker in California has checked it yet
+- Report of unpaid money by payer and by age, with finished trips that nobody has billed
 
 ## Waiting for
 

@@ -15,6 +15,7 @@ export interface ReportContext {
   readonly tx: Transaction;
   readonly companyId: string;
   readonly currency: string;
+  readonly timezone: string;
   /** Prices are only for people who may see invoices. */
   readonly showsMoney: boolean;
   readonly showsRuns: boolean;

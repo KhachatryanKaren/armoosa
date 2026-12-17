@@ -205,7 +205,7 @@ function OpenReport({ name, allowed }: OpenReportProps) {
       )}
       {data?.withoutPrice != null && data.withoutPrice > 0 && (
         <Notice tone="warning">
-          {t('withoutPrice', { count: data.withoutPrice })}{' '}
+          {t(name === 'unpaid' ? 'notBillable' : 'withoutPrice', { count: data.withoutPrice })}{' '}
           <Link href={`/${company.slug}/charges`} className="link">
             {t('toCharges')}
           </Link>

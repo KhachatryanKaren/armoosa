@@ -9,6 +9,7 @@ import { membersReport, vehiclesReport } from './directories.js';
 import { driversReport, revenueReport, runsReport } from './grouped-reports.js';
 import { MOST_ROWS, type ReportBuilder } from './table.js';
 import { notPerformedReport, tripsReport } from './trip-reports.js';
+import { unpaidReport } from './unpaid-report.js';
 
 const BUILDERS: Readonly<Record<ReportName, ReportBuilder>> = {
   trips: tripsReport,
@@ -16,6 +17,7 @@ const BUILDERS: Readonly<Record<ReportName, ReportBuilder>> = {
   runs: runsReport,
   drivers: driversReport,
   revenue: revenueReport,
+  unpaid: unpaidReport,
   vehicles: vehiclesReport,
   members: membersReport,
   adjustments: adjustmentsReport,
@@ -32,11 +34,14 @@ export class ReportService {
       throw forbidden();
     }
     return member.run(async (tx) => {
-      const { currency } = await tx.companySettings.findUniqueOrThrow({ where: { companyId } });
+      const { currency, timezone } = await tx.companySettings.findUniqueOrThrow({
+        where: { companyId },
+      });
       const report = await BUILDERS[name]({
         tx,
         companyId,
         currency,
+        timezone,
         showsMoney: can(member, 'invoices:view'),
         showsRuns: can(member, 'runs:view'),
         query,

@@ -13,6 +13,7 @@ export const REPORTS = {
   runs: { permission: 'runs:view', hasPeriod: true },
   drivers: { permission: 'drivers:view', hasPeriod: true },
   revenue: { permission: 'invoices:view', hasPeriod: true },
+  unpaid: { permission: 'invoices:view', hasPeriod: false },
   vehicles: { permission: 'vehicles:view', hasPeriod: false },
   members: { permission: 'members:view', hasPeriod: false },
   adjustments: { permission: 'trips:view', hasPeriod: true },
@@ -46,6 +47,22 @@ export type RevenueGroup = (typeof REVENUE_GROUPS)[number];
 /** Days of a period. The first and the last one both count. */
 export const daysOf = (from: string, to: string): number =>
   Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
+
+/** A claim has no day for paying, so it counts as late this many days after it was sent. */
+export const CLAIM_DUE_DAYS = 30;
+
+/** How long money is late. The names are also the columns of the report. */
+export const DEBT_AGES = ['notDue', 'late30', 'late60', 'late90', 'lateMore'] as const;
+export type DebtAge = (typeof DEBT_AGES)[number];
+
+/** On the last day for paying, an invoice is not late yet. */
+export function debtAge(dueOn: string, today: string): DebtAge {
+  const days = daysOf(dueOn, today) - 1;
+  if (days <= 0) return 'notDue';
+  if (days <= 30) return 'late30';
+  if (days <= 60) return 'late60';
+  return days <= 90 ? 'late90' : 'lateMore';
+}
 
 /** Planned length of a run. A run that ends before it starts ends on the next day. */
 export function runHours(startTime: string, endTime: string): number {
