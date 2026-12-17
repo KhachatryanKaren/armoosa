@@ -1,4 +1,5 @@
 import {
+  answerFileSchema,
   cancelReasonSchema,
   claimBatchQuerySchema,
   claimFormQuerySchema,
@@ -8,6 +9,8 @@ import {
   markSentSchema,
   newClaimAnswerSchema,
   newClaimBatchSchema,
+  type AnswerFileInput,
+  type AnswerFileResult,
   type ClaimBatchPage,
   type ClaimBatchQuery,
   type ClaimDownload,
@@ -32,6 +35,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { CurrentMember, Requires, type Member } from '../auth/access.js';
+import { ClaimAnswerFileService } from './claim-answer-file.service.js';
 import { ClaimAnswerService } from './claim-answer.service.js';
 import { ClaimSetupService } from './claim-setup.service.js';
 import { ClaimService } from './claim.service.js';
@@ -41,6 +45,7 @@ export class ClaimController {
   constructor(
     private readonly claims: ClaimService,
     private readonly answers: ClaimAnswerService,
+    private readonly answerFiles: ClaimAnswerFileService,
     private readonly setups: ClaimSetupService,
   ) {}
 
@@ -57,6 +62,16 @@ export class ClaimController {
     @Body({ schema: claimSetupSchema }) input: ClaimSetupInput,
   ): Promise<ClaimSetupInput> {
     return this.setups.save(member, input);
+  }
+
+  @Post('answer-file')
+  @Requires('claims:edit')
+  @HttpCode(HttpStatus.OK)
+  readAnswerFile(
+    @CurrentMember() member: Member,
+    @Body({ schema: answerFileSchema }) input: AnswerFileInput,
+  ): Promise<AnswerFileResult> {
+    return this.answerFiles.read(member, input);
   }
 
   @Get('preview')

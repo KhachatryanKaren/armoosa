@@ -15,6 +15,7 @@ import { Sheet } from '@/components/sheet';
 import { toDecimal, useFormat } from '@/lib/format';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { useZodForm } from '@/lib/use-zod-form';
+import { ClaimReasons } from './claim-reasons';
 import { useClaimStep } from './queries';
 
 interface FormValues {
@@ -230,10 +231,13 @@ export function ClaimAnswers({ batchId, currency, claim, mayChange }: ClaimAnswe
                   .join(' · ')}
               </span>
               <span className="text-muted block">
-                {[answer.payerNumber, answer.reference, answer.note, answer.savedBy]
-                  .filter(Boolean)
-                  .join(' · ')}
+                {[answer.payerNumber, answer.reference, answer.savedBy].filter(Boolean).join(' · ')}
               </span>
+              {answer.note !== null && (
+                <div className="text-muted">
+                  <ClaimReasons note={answer.note} />
+                </div>
+              )}
               {answer.cancelReason !== null && (
                 <span className="text-muted block">
                   {t('wrongBecause', { reason: answer.cancelReason })}

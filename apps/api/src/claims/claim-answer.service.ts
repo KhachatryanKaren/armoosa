@@ -3,12 +3,16 @@ import type { Transaction } from '@armoosa/database';
 import {
   claimStanding,
   fromHundredths,
+  placeOf,
   toHundredths,
   toLocal,
   type ClaimAnswer,
   type ClaimAnswerKind,
+  type ClaimStanding,
+  type NewAnswer,
 } from '@armoosa/domain';
 import { Injectable } from '@nestjs/common';
+import { randomUUIDv7 } from 'node:crypto';
 import { AuditService } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
 import { conflict, invalid, notFound } from '../common/app-error.js';
@@ -47,6 +51,14 @@ export async function lockBatch(
   return { isTest: row.isTest, isSent: !row.isTest && row.sentAt !== null };
 }
 
+export interface ClaimChange {
+  readonly claim: { readonly id: string; readonly number: string };
+  /** In the order in which they count when they have the same day. */
+  readonly answers: readonly NewAnswer[];
+  /** Where the claim stands after these answers. */
+  readonly standing: ClaimStanding;
+}
+
 /** What the payer says about claims, and the correction of a claim that the payer already has. */
 @Injectable()
 export class ClaimAnswerService {
@@ -76,55 +88,68 @@ export class ClaimAnswerService {
           throw notAllowed();
         }
         const answer = {
+          ...rest,
           kind,
+          answeredOn,
           amount: kind === 'PAID' ? fromHundredths(paid) : null,
-          payerNumber: rest.payerNumber,
         };
-        // An answer can be entered later than the next one.
-        const position = claim.answers.findIndex((other) => dayOf(other.answeredOn) > answeredOn);
+        const days = claim.answers.map((other) => ({ answeredOn: dayOf(other.answeredOn) }));
         const answers = claim.answers.map(toAnswer);
-        answers.splice(position === -1 ? answers.length : position, 0, answer);
+        answers.splice(placeOf(days, answeredOn), 0, answer);
         const standing = claimStanding(answers);
         if (toHundredths(standing.paid) > total) {
           throw invalid({ amount: 'more_than_claim' });
         }
-        return { claim, answer, standing };
+        return { claim, answers: [answer], standing };
       });
-      const saved = await tx.claimAnswer.createManyAndReturn({
-        data: added.map(({ claim, answer }) => ({
-          ...rest,
-          ...answer,
-          companyId,
-          claimId: claim.id,
-          answeredOn: new Date(answeredOn),
-          savedByName: member.actorName,
-        })),
-        select: { id: true, claimId: true },
-      });
-      // One statement for all claims, because every trip to the database takes time.
-      await tx.$executeRaw`
-        UPDATE "claim" SET "answer" = next.answer, "paid" = next.paid,
-          "payer_number" = next.payer_number, "updated_at" = now()
-        FROM unnest(
-          ${added.map(({ claim }) => claim.id)}::uuid[],
-          ${added.map(({ standing }) => standing.answer)}::text[],
-          ${added.map(({ standing }) => standing.paid)}::numeric[],
-          ${added.map(({ standing }) => standing.payerNumber)}::text[]
-        ) AS next(id, answer, paid, payer_number)
-        WHERE "claim".id = next.id AND "company_id" = ${companyId}::uuid`;
-
-      const idOf = new Map(saved.map(({ id, claimId }) => [claimId, id]));
-      await this.audit.recordMany(
-        tx,
-        member,
-        added.map(({ claim, answer }) => ({
-          action: 'CREATE',
-          entityType: 'claim_answer',
-          entityId: idOf.get(claim.id) ?? claim.id,
-          after: { number: claim.number, answeredOn, ...rest, ...answer },
-        })),
-      );
+      await this.save(tx, member, added);
     });
+  }
+
+  /** The caller has locked the files of the claims. */
+  async save(tx: Transaction, member: Member, changes: readonly ClaimChange[]): Promise<void> {
+    const { companyId } = member;
+    const answers = changes.flatMap(({ claim, answers }) =>
+      answers.map((answer) => ({ claim, answer })),
+    );
+    // Answers of one day count in the order of their ids.
+    const ids = answers.map(() => randomUUIDv7()).sort();
+    const added = answers.map((one, index) => ({ ...one, id: ids[index] ?? randomUUIDv7() }));
+    await tx.claimAnswer.createMany({
+      data: added.map(({ id, claim, answer }) => ({
+        id,
+        companyId,
+        claimId: claim.id,
+        kind: answer.kind,
+        answeredOn: new Date(answer.answeredOn),
+        amount: answer.amount,
+        payerNumber: answer.payerNumber,
+        reference: answer.reference,
+        note: answer.note,
+        savedByName: member.actorName,
+      })),
+    });
+    // One statement for all claims, because every trip to the database takes time.
+    await tx.$executeRaw`
+      UPDATE "claim" SET "answer" = next.answer, "paid" = next.paid,
+        "payer_number" = next.payer_number, "updated_at" = now()
+      FROM unnest(
+        ${changes.map(({ claim }) => claim.id)}::uuid[],
+        ${changes.map(({ standing }) => standing.answer)}::text[],
+        ${changes.map(({ standing }) => standing.paid)}::numeric[],
+        ${changes.map(({ standing }) => standing.payerNumber)}::text[]
+      ) AS next(id, answer, paid, payer_number)
+      WHERE "claim".id = next.id AND "company_id" = ${companyId}::uuid`;
+    await this.audit.recordMany(
+      tx,
+      member,
+      added.map(({ id, claim, answer }) => ({
+        action: 'CREATE',
+        entityType: 'claim_answer',
+        entityId: id,
+        after: { number: claim.number, ...answer },
+      })),
+    );
   }
 
   /** For a wrong entry. The claim goes back to what the other answers say. */

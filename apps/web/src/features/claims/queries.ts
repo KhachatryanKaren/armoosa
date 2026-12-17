@@ -1,4 +1,5 @@
 import {
+  answerFileResultSchema,
   claimBatchPageSchema,
   claimDownloadSchema,
   claimFormsSchema,
@@ -103,6 +104,30 @@ export function useCreateClaims() {
     mutationFn: (input: NewClaimBatchInput) =>
       api.submit('POST', path('claims/batches'), input, z.object({ id: z.string() })),
     onSettled: useRefresh(),
+  });
+}
+
+interface AnswerFileStep {
+  readonly save: boolean;
+  readonly read: () => Promise<string>;
+}
+
+/** Checks or saves a file of a payer. The answer has its content, because it is sent twice. */
+export function useAnswerFile() {
+  const { path } = useCompany();
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async ({ save, read }: AnswerFileStep) => {
+      const content = await read();
+      const result = await api.submit(
+        'POST',
+        path('claims/answer-file'),
+        { content, save },
+        answerFileResultSchema,
+      );
+      return { content, result };
+    },
+    onSettled: (_data, _error, { save }) => (save ? refresh() : undefined),
   });
 }
 

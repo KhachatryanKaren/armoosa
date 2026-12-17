@@ -50,7 +50,8 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - Insurance claims: the set-up of the company, the rules of each payer, the 837P file, and the text for the paper form CMS-1500. No payer has checked them yet
 - Claims can have the doctor who ordered the transport
 - Answers of payers for each claim, and corrected claims that replace the old one
-- Next: reading the answers from the 835 file of the payer
+- Answers from the 835 file of the payer: a check first, then all payments and refusals are saved together. No file of a real payer has been read yet
+- Next: cancelling a claim at the payer with a file (frequency code 8)
 
 ## Waiting for
 

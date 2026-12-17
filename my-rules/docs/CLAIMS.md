@@ -46,6 +46,19 @@ Only the text is printed, on original red forms that the company buys. We do not
 - When another payer pays the trip now, the new claim is a normal one. The old claim must then be cancelled at the old payer.
 - Every change of a file waits for the lock of its batch (`lockBatch`).
 
+## Answer file of a payer (835)
+
+A person chooses the 835 file (X12 005010X221A1), sees what it would change, and saves it. The file is not kept, because it has health details of patients.
+
+- `read835` in `remittance.ts` reads the file. The first row says which signs divide it. A file without its end is refused. A wrong count of rows is only a warning: two official X12 examples have one.
+- `matchRemittances` in `remittance-match.ts` finds our claims by their number and decides for each answer. `ClaimAnswerFileService` runs it twice: for the check, and again behind the locks when it is saved.
+- The amount decides, not the status: payers also send refused claims as "processed" (1, 2, 3) with 0 paid ([X12 RFI 1423](https://x12.org/resources/requests-for-interpretation/rfi-1423-835-clp02-claim-status-code-4)). Status 22 takes an earlier payment back. Statuses that we could not confirm go to a person.
+- Payments of the claims minus the adjustments of the payer (`PLB`) are the money in the bank ([BCBSIL](https://www.bcbsil.com/docs/provider/il/claims/payment/plb-segment-on-era.pdf)). A positive adjustment makes the payment smaller. Adjustments are shown, not saved.
+- The numbers of claims start with 1 in every company, so a payment with another NPI and tax ID is not saved.
+- The same answer is never saved twice: same claim, kind, amount and number of the payment. An entry by hand with the same amount and without a number counts as the same.
+- When one answer for a claim does not fit, nothing is saved for this claim. The other claims are saved.
+- The note of an answer has the codes of the payer, for example `CO-197 60.00`. `CLP-22` is the status of the claim. The page explains the usual codes in our own words (`claims.reasons`). The official texts belong to X12, so we do not copy them.
+
 ## Plans have different rules
 
 Nothing about one plan is fixed in the code. These are settings of the payer or of the rate schedule. Check them with the plan before the first real file.
@@ -60,6 +73,7 @@ Nothing about one plan is fixed in the code. These are settings of the payer or 
 
 - No payer or clearinghouse has checked a file. The tests compare it with a file written by hand from the guides.
 - The Medi-Cal provider manual could not be opened, so its rules are not checked.
+- No 835 file of a real payer has been read. The official X12 examples 1 to 4 and 6 were read correctly.
 - The paper form was compared with the picture in the manual, not printed on a real red form. No payer has read one.
 - The night modifier looks at the pickup time and is added only to the base code.
 - The file has no ambulance details.

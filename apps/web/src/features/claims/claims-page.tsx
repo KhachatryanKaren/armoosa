@@ -41,13 +41,21 @@ export function ClaimsPage() {
       title={t('title')}
       text={t('text')}
       actions={
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Link
             href={`/${company.slug}/claims/setup`}
             className={buttonClasses('secondary', 'min-h-9 px-3.5')}
           >
             {t('setup')}
           </Link>
+          {can('claims:edit') && (
+            <Link
+              href={`/${company.slug}/claims/answer-file`}
+              className={buttonClasses('secondary', 'min-h-9 px-3.5')}
+            >
+              {t('answerFile.open')}
+            </Link>
+          )}
           {can('claims:edit') && (
             <Button variant="primary" disabled={!isSetUp} onClick={() => setAdding(true)}>
               {t('new')}

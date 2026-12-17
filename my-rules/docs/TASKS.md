@@ -146,7 +146,8 @@ How it works and where the rules come from: [CLAIMS.md](CLAIMS.md).
 - [ ] Print it once on a real red form
 - [x] Doctor who ordered the transport, on the authorization and on the claim. A payer can require it
 - [x] Answers of payers: accepted, refused, paid, with the claim number of the payer. Corrected claims that replace the old one
-- [ ] Read the answers from the file of the payer (835), so nobody types them
+- [x] Read the answers from the file of the payer (835), so nobody types them
+- [ ] Read the first 835 file of a real payer (needs a customer)
 - [ ] Cancel a claim at the payer with a file (frequency code 8)
 - [ ] Claims for ambulances (they need more fields than vans)
 - [ ] Clearinghouse connection (needs a contract)

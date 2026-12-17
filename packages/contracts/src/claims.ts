@@ -6,6 +6,7 @@ import {
   CLAIM_TRIP_PROBLEMS,
   CLAIM_TYPES,
   isNpi,
+  REMITTED_STATES,
   type ClaimFile,
 } from '@armoosa/domain';
 import { z } from 'zod';
@@ -206,6 +207,60 @@ export const newClaimAnswerSchema = z
     },
   );
 export type NewClaimAnswerInput = z.infer<typeof newClaimAnswerSchema>;
+
+/** Enough for the most claims. */
+export const MAX_ANSWER_FILE_BYTES = 3 * 1024 * 1024;
+export const MAX_ANSWER_FILE_CLAIMS = 5000;
+
+/** The file 835 of a payer. It is read again when it is saved, because claims can change. */
+export const answerFileSchema = z.object({
+  content: z.string().min(1).max(MAX_ANSWER_FILE_BYTES),
+  /** `false` only shows what the file would change. */
+  save: z.boolean(),
+});
+export type AnswerFileInput = z.infer<typeof answerFileSchema>;
+
+/** Unlike in the claims, the payer can also take money back. */
+const signedAmount = z.string().regex(/^-?\d+\.\d{2}$/);
+
+export const answerFileResultSchema = z.object({
+  /** Answers. Zero after a check. */
+  saved: z.int(),
+  payments: z.array(
+    z.object({
+      payerName: z.string(),
+      payeeName: z.string(),
+      /** `false` when it is for another company. */
+      isOurs: z.boolean(),
+      reference: z.string().nullable(),
+      method: z.string(),
+      paidOn: day.nullable(),
+      amount: signedAmount,
+      /** A positive amount makes the payment smaller. */
+      adjustments: z.array(
+        z.object({ code: z.string(), reference: z.string().nullable(), amount: signedAmount }),
+      ),
+      isBalanced: z.boolean(),
+      hasAllRows: z.boolean(),
+      lines: z.array(
+        z.object({
+          state: z.enum(REMITTED_STATES),
+          number: z.string(),
+          /** The file of our claim. */
+          batchId: idSchema.nullable(),
+          /** As the payer writes it. */
+          patient: z.string(),
+          kind: z.enum(CLAIM_ANSWERS).nullable(),
+          charged: signedAmount,
+          paid: signedAmount,
+          /** Codes of the payer, for example `CO-197 60.00`. */
+          note: z.string().nullable(),
+        }),
+      ),
+    }),
+  ),
+});
+export type AnswerFileResult = z.infer<typeof answerFileResultSchema>;
 
 export const claimDownloadSchema = z.object({ name: z.string(), content: z.string() });
 export type ClaimDownload = z.infer<typeof claimDownloadSchema>;

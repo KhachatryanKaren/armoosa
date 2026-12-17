@@ -177,7 +177,17 @@ function SavedBatch({ opened }: { opened: OpenedClaimBatch }) {
       {download.isError && <Notice tone="danger">{errorText(download.error)}</Notice>}
       {batch.state === 'TEST' && <Notice>{t('testFile')}</Notice>}
       {batch.state === 'READY' && mayEdit && <Notice>{t('readyText')}</Notice>}
-      {isSent && mayEdit && waiting.length > 0 && <Notice>{t('answer.sentText')}</Notice>}
+      {isSent && mayEdit && waiting.length > 0 && (
+        <Notice>
+          {t.rich('answer.sentText', {
+            link: (text) => (
+              <Link href={`/${company.slug}/claims/answer-file`} className="link">
+                {text}
+              </Link>
+            ),
+          })}
+        </Notice>
+      )}
       <Panel className="p-5">
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-3">
           {facts.map(([label, value]) => (

@@ -4,6 +4,8 @@ export * from './claims.js';
 export * from './claim-file.js';
 export * from './claim-form.js';
 export * from './claim-answers.js';
+export * from './remittance.js';
+export * from './remittance-match.js';
 export * from './dispatchers.js';
 export * from './invoices.js';
 export * from './overview.js';

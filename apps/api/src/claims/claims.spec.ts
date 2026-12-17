@@ -1,4 +1,5 @@
 import {
+  answerFileResultSchema,
   claimBatchPageSchema,
   claimDownloadSchema,
   claimFormsSchema,
@@ -590,6 +591,154 @@ describe('claims', () => {
       await step(next, '/cancel', { reason: 'Again' }).expect(204);
       const again = await batch('74.00');
       expect((await download(again)).rows).toContain('REF*F8*ICN-1');
+    });
+
+    describe('from a file', () => {
+      const answerFile = (claims: readonly string[], payment = '0', npi = SETUP.npi) => {
+        const rows = [
+          'ST*835*0001',
+          `BPR*I*${payment}*C*ACH************20260210`,
+          'TRN*1*EFT-7*1',
+          'N1*PR*GOLDEN PLAN',
+          `N1*PE*SUN RIDES*XX*${npi}`,
+          ...claims,
+        ];
+        return [
+          'ISA*00*          *00*          *ZZ*PLAN           *ZZ*SUN01          *260210*1200*^*00501*000000001*0*P*:',
+          'GS*HP*PLAN*SUN01*20260210*1200*1*X*005010X221A1',
+          ...rows,
+          `SE*${rows.length + 1}*0001`,
+          'GE*1*1',
+          'IEA*1*000000001',
+          '',
+        ].join('~\n');
+      };
+      const send = (content: string, save = false, by = owner) =>
+        by.post(path('claims/answer-file')).send({ content, save });
+      const read = async (content: string, save = false) => {
+        const { saved, payments } = answerFileResultSchema.parse(
+          (await send(content, save).expect(200)).body,
+        );
+        return { saved, states: payments[0]?.lines.map(({ state }) => state), payments };
+      };
+
+      it('shows what changes, then saves it once', async () => {
+        const { id } = await sent();
+        const content = answerFile(
+          [
+            'CLP*C000001*1*70*55.5**MC*ICN-1',
+            'NM1*QC*1*STONE*ROSE',
+            'CAS*CO*45*14.5',
+            'CLP*C000002*1*60*0**MC*ICN-2',
+            'CAS*CO*197*60',
+            'CLP*OLD-9*1*80*80**MC*ICN-3',
+          ],
+          '135.5',
+        );
+        const checked = await read(content);
+        expect(checked).toMatchObject({ saved: 0, states: ['NEW', 'NEW', 'NOT_FOUND'] });
+        expect(checked.payments).toMatchObject([
+          {
+            payerName: 'GOLDEN PLAN',
+            reference: 'EFT-7',
+            amount: '135.50',
+            isBalanced: true,
+            isOurs: true,
+            lines: [
+              { number: 'C000001', batchId: id, patient: 'ROSE STONE', kind: 'PAID' },
+              { number: 'C000002', batchId: id, kind: 'REFUSED', note: 'CO-197 60.00' },
+              { number: 'OLD-9', batchId: null, paid: '80.00' },
+            ],
+          },
+        ]);
+        expect((await open(id)).batch).toMatchObject({ paid: '0.00', waiting: 2 });
+
+        const both = await Promise.all([read(content, true), read(content, true)]);
+        expect(both.map(({ saved }) => saved).sort()).toEqual([0, 2]);
+        expect((await read(content)).states).toEqual(['KNOWN', 'KNOWN', 'NOT_FOUND']);
+        const opened = await open(id);
+        expect(opened.batch).toMatchObject({ paid: '55.50', waiting: 0, refused: 1 });
+        expect(opened.claims).toMatchObject([
+          {
+            answer: 'PAID',
+            payerNumber: 'ICN-1',
+            answers: [
+              {
+                answeredOn: '2026-02-10',
+                amount: '55.50',
+                reference: 'EFT-7',
+                note: 'CO-45 14.50',
+              },
+            ],
+          },
+          { answer: 'REFUSED', payerNumber: 'ICN-2', answers: [{ note: 'CO-197 60.00' }] },
+        ]);
+      });
+
+      it('takes a payment back and pays again on the same day, in this order', async () => {
+        const {
+          id,
+          claims: [first],
+        } = await sent();
+        await answer(id, [first], { amount: '70.00', payerNumber: 'ICN-1' }).expect(204);
+        const content = answerFile(
+          ['CLP*C000001*22*-70*-70**MC*ICN-1', 'CLP*C000001*1*70*60**MC*ICN-5'],
+          '-10',
+        );
+        expect(await read(content, true)).toMatchObject({ saved: 2, states: ['NEW', 'NEW'] });
+        const [claim] = (await open(id)).claims;
+        expect(claim).toMatchObject({ answer: 'PAID', paid: '60.00', payerNumber: 'ICN-5' });
+        expect(claim?.answers.map(({ kind }) => kind)).toEqual(['PAID', 'REFUSED', 'PAID']);
+        // Without the reversal the two payments would be too much.
+        const reversed = claim?.answers[1]?.id ?? '';
+        await step(id, `/answers/${reversed}/cancel`, { reason: 'x' }).expect(409);
+      });
+
+      it('changes nothing for other companies, tests, unsent and cancelled claims', async () => {
+        const { id, claims } = await sent();
+        const rows = ['CLP*C000001*1*70*70**MC*ICN-1', 'CLP*C000003*1*52*52**MC*ICN-3'];
+        await charged(1, { serviceDate: '2026-01-25' });
+        const waiting = await batch('52.00');
+        const other = await read(answerFile(rows, '122', '1111111112'), true);
+        expect(other).toMatchObject({ saved: 0, states: ['OTHER_COMPANY', 'OTHER_COMPANY'] });
+        expect(other.payments[0]).toMatchObject({ isOurs: false, lines: [{ batchId: null }, {}] });
+
+        await step(id, `/claims/${claims[0]}/cancel`, { reason: 'x' }).expect(204);
+        expect(await read(answerFile(rows, '122'), true)).toMatchObject({
+          saved: 0,
+          states: ['CANCELLED', 'NOT_SENT'],
+        });
+        expect((await open(waiting)).batch.paid).toBe('0.00');
+
+        // The numbers of claims are the same in every company.
+        const { token } = await api.createCompany(`claims-file-${companyNumber}`);
+        const stranger = await api.join(token);
+        await stranger
+          .post(path('claims/answer-file'))
+          .send({ content: answerFile(rows), save: true })
+          .expect(404);
+      });
+
+      it('refuses other files, and people without the right', async () => {
+        const good = answerFile(['CLP*C000001*1*70*70']);
+        for (const [content, problem] of [
+          ['Claim;Paid', 'not_an_answer_file'],
+          [good.slice(0, -60), 'damaged_file'],
+          [answerFile(Array.from({ length: 5001 }, () => 'CLP*C000001*1*70*0')), 'too_many_claims'],
+        ] as const) {
+          const refused = await send(content).expect(400);
+          expect(fieldsOf(refused.body)).toEqual({ content: problem });
+        }
+        await send('x'.repeat(5 * 1024 * 1024)).expect(413);
+        await send(good, false, await employee(['claims:view'])).expect(403);
+      });
+
+      it('saves a large file at once', async () => {
+        await saveSetup().expect(200);
+        const rows = Array.from({ length: 5000 }, (_, index) => `CLP*X${index}*1*70*70**MC*ICN`);
+        const { states } = await read(answerFile(rows, '350000'), true);
+        expect(states).toHaveLength(5000);
+      });
     });
 
     it('replaces a claim only with all its trips', async () => {

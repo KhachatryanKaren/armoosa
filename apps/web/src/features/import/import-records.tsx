@@ -16,6 +16,7 @@ import { Button } from '@/components/button';
 import { classes } from '@/components/classes';
 import { Notice } from '@/components/feedback';
 import { Field, Select } from '@/components/field';
+import { FileDrop } from '@/components/file-drop';
 import { Sheet } from '@/components/sheet';
 import { useCompany } from '@/features/auth/session';
 import { fieldsOf } from '@/features/records/forms';
@@ -98,7 +99,6 @@ function ChooseFile({ kind, onClose, onRead }: ChooseFileProps) {
   const errorText = useErrorText();
   const text = useRecordText();
   const format = useFormat();
-  const [isOver, setIsOver] = useState(false);
   const read = useMutation({ mutationFn: readTable, onSuccess: onRead });
   const template = useMutation({
     mutationFn: async () => {
@@ -123,43 +123,14 @@ function ChooseFile({ kind, onClose, onRead }: ChooseFileProps) {
             : errorText(read.error)}
         </Notice>
       )}
-      <label
-        onDragOver={(event) => {
-          event.preventDefault();
-          setIsOver(true);
-        }}
-        onDragLeave={() => setIsOver(false)}
-        onDrop={(event) => {
-          event.preventDefault();
-          setIsOver(false);
-          const file = event.dataTransfer.files[0];
-          if (file !== undefined) {
-            read.mutate(file);
-          }
-        }}
-        className={classes(
-          'focus-within:outline-accent flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed px-6 py-10 text-center focus-within:outline-2 focus-within:outline-offset-2',
-          isOver ? 'border-accent bg-accent-soft' : 'border-line hover:bg-canvas',
-        )}
-      >
-        <FileSpreadsheet aria-hidden className="text-accent size-8" />
-        <span className="font-medium">{read.isPending ? t('reading') : t('choose')}</span>
-        <span className="text-muted text-xs">{t('limits', { rows: MAX_IMPORT_ROWS })}</span>
-        <input
-          type="file"
-          accept=".xlsx,.xlsm,.csv,.txt"
-          className="sr-only"
-          disabled={read.isPending}
-          onChange={({ target }) => {
-            const file = target.files?.[0];
-            // The same file can be chosen again after it was corrected.
-            target.value = '';
-            if (file !== undefined) {
-              read.mutate(file);
-            }
-          }}
-        />
-      </label>
+      <FileDrop
+        icon={FileSpreadsheet}
+        label={read.isPending ? t('reading') : t('choose')}
+        hint={t('limits', { rows: MAX_IMPORT_ROWS })}
+        accept=".xlsx,.xlsm,.csv,.txt"
+        disabled={read.isPending}
+        onFile={read.mutate}
+      />
       <section className="flex flex-col items-start gap-2">
         <h3 className="font-semibold">{t('templateTitle')}</h3>
         <p className="text-muted">
