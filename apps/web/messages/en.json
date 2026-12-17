@@ -2715,6 +2715,7 @@
     },
     "emptyTitle": "No trips for this choice",
     "emptyText": "Only trips that are on a run or already finished are in the log.",
+    "cancelledAt": "{status}, {time}",
     "missing": "Missing",
     "check": "Check",
     "npi": "NPI {number}",

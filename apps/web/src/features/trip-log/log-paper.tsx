@@ -1,5 +1,5 @@
 import type { LogSheet, LogTrip, TripLog } from '@armoosa/contracts';
-import { odometerMiles, type LogGap } from '@armoosa/domain';
+import { isCancelled, odometerMiles, type LogGap } from '@armoosa/domain';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { classes } from '@/components/classes';
@@ -171,6 +171,7 @@ function LogRow({ trip, day, hasOdometers, showsPayer }: LogRowProps) {
   const trips = useTranslations('trips');
   const format = useFormat();
   const isNoShow = trip.status === 'NO_SHOW';
+  const wasCancelled = isCancelled(trip.status);
   const cell = 'py-2 pr-2.5';
   const has = (gap: LogGap) => trip.gaps.includes(gap);
 
@@ -240,7 +241,19 @@ function LogRow({ trip, day, hasOdometers, showsPayer }: LogRowProps) {
           (trip.plannedAt === null ? t('willCall') : format.fullTime(trip.plannedAt))}
       </td>
       {timeCell(trip.arrivedAt, 'arrival')}
-      {isNoShow ? (
+      {wasCancelled ? (
+        <td colSpan={hasOdometers ? 6 : 4} className="py-2">
+          <span className="font-medium">
+            {trip.cancelledAt === null
+              ? trips(`status.${trip.status}`)
+              : t('cancelledAt', {
+                  status: trips(`status.${trip.status}`),
+                  time: time(trip.cancelledAt),
+                })}
+          </span>
+          {trip.cancelNote !== null && `: ${trip.cancelNote}`}
+        </td>
+      ) : isNoShow ? (
         <td colSpan={hasOdometers ? 6 : 4} className="py-2">
           <span className="font-medium">{trips('status.NO_SHOW')}</span>
           {trip.noShowReason !== null && `: ${trip.noShowReason}`}

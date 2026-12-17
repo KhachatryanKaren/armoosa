@@ -1,6 +1,6 @@
 import type { LogSheet, LogTrip, TripLog, TripLogQuery } from '@armoosa/contracts';
 import { together, type Prisma } from '@armoosa/database';
-import { logGaps, type Signer } from '@armoosa/domain';
+import { isCancelled, logGaps, type Signer } from '@armoosa/domain';
 import { Injectable } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
@@ -26,7 +26,12 @@ const LOG_INCLUDE = {
   signatures: { orderBy: { id: 'asc' } },
   // The same status twice is a change of the driver and not an arrival.
   events: {
-    where: { toStatus: 'ARRIVED', fromStatus: { not: 'ARRIVED' } },
+    where: {
+      OR: [
+        { toStatus: 'ARRIVED', fromStatus: { not: 'ARRIVED' } },
+        { toStatus: { in: ['CANCELLED', 'LATE_CANCEL'] } },
+      ],
+    },
     orderBy: { id: 'asc' },
   },
 } as const satisfies Prisma.TripInclude;
@@ -56,9 +61,15 @@ export class TripLogService {
             where: {
               companyId,
               serviceDate: days,
-              status: {
-                in: ['ASSIGNED', 'EN_ROUTE', 'ARRIVED', 'ON_BOARD', 'COMPLETED', 'NO_SHOW'],
-              },
+              OR: [
+                {
+                  status: {
+                    in: ['ASSIGNED', 'EN_ROUTE', 'ARRIVED', 'ON_BOARD', 'COMPLETED', 'NO_SHOW'],
+                  },
+                },
+                // A trip that was cancelled on a run stays on the sheet of its driver.
+                { status: { in: ['CANCELLED', 'LATE_CANCEL'] }, runId: { not: null } },
+              ],
             },
             include: LOG_INCLUDE,
             orderBy: [{ serviceDate: 'asc' }, { pickupAt: 'asc' }, { number: 'asc' }],
@@ -145,15 +156,20 @@ export class TripLogService {
     const trip = toTrip(row);
     const signature = row.signatures.at(-1);
     const unsignedReason = unsignedReasonOf(row);
-    const arrival = row.events.at(-1);
+    const wasCancelled = isCancelled(row.status);
+    const arrival = row.events.findLast(({ toStatus }) => toStatus === 'ARRIVED');
+    const cancel = wasCancelled
+      ? row.events.findLast(({ toStatus }) => isCancelled(toStatus))
+      : undefined;
     const isDone = row.status === 'COMPLETED';
+    const hadPassenger = row.status !== 'NO_SHOW' && !wasCancelled;
     const facts = {
       status: row.status,
       arrivedAt: arrival === undefined ? null : momentOf(arrival).toISOString(),
       // A trip corrected to a no-show keeps its old times, but only in the history.
-      pickedUpAt: row.status === 'NO_SHOW' ? null : isoOf(row.pickedUpAt),
+      pickedUpAt: hadPassenger ? isoOf(row.pickedUpAt) : null,
       droppedOffAt: isDone ? isoOf(row.droppedOffAt) : null,
-      pickupOdometer: row.status === 'NO_SHOW' ? null : row.pickupOdometer,
+      pickupOdometer: hadPassenger ? row.pickupOdometer : null,
       dropoffOdometer: isDone ? row.dropoffOdometer : null,
     };
     return {
@@ -173,6 +189,8 @@ export class TripLogService {
       stops: trip.stops,
       dropoff: { label: row.dropoffLabel, address: row.dropoffAddress },
       noShowReason: row.status === 'NO_SHOW' ? (row.noShowReason?.label ?? null) : null,
+      cancelledAt: cancel === undefined ? null : momentOf(cancel).toISOString(),
+      cancelNote: cancel?.note ?? null,
       signature:
         isDone && signature !== undefined
           ? {

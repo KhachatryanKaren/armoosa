@@ -39,6 +39,8 @@ export const logTripSchema = z.object({
   pickupOdometer: odometer,
   dropoffOdometer: odometer,
   noShowReason: z.string().nullable(),
+  cancelledAt: moment.nullable(),
+  cancelNote: z.string().nullable(),
   signature: z
     .object({ signer: z.enum(SIGNERS), name: z.string(), drawing: z.string() })
     .nullable(),

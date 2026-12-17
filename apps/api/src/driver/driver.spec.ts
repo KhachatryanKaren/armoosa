@@ -457,12 +457,25 @@ describe('driver app', () => {
         { value: 1000, source: 'SHIFT_START', distance: null },
       ]);
 
-      await owner.post(path(`trips/${open}/step`)).send({ from: 'ASSIGNED', to: 'CANCELLED' });
+      // A trip that is cancelled on the run stays in the log, with the note for the payer.
+      await owner
+        .post(path(`trips/${open}/step`))
+        .send({ from: 'ASSIGNED', to: 'CANCELLED', note: 'Appointment moved' })
+        .expect(200);
       await phone.shift('finish', { odometer: 1030, signature: 'M0 0"/>' }).expect(400);
       await phone.shift('finish', { odometer: 1030, signature: DRAWING }).expect(204);
       const [sheet] = (await log()).sheets;
       expect(sheet?.shift).toMatchObject({ endOdometer: 1030, signature: DRAWING });
-      expect(sheet?.trips).toHaveLength(3);
+      expect(sheet?.trips).toHaveLength(4);
+      expect(sheet?.trips[3]).toMatchObject({
+        id: open,
+        cancelNote: 'Appointment moved',
+        arrivedAt: null,
+        gaps: [],
+      });
+      expect(sheet?.trips[3]?.status).toMatch(/CANCEL/);
+      expect(sheet?.trips[3]?.cancelledAt).toEqual(expect.any(String));
+      expect(sheet?.trips[0]).toMatchObject({ cancelledAt: null, cancelNote: null });
       const shift = await api.client.driverShift.findFirstOrThrow({ where: { companyId } });
       expect(shift.signature).not.toContain('M10');
     });
