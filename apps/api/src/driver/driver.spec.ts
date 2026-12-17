@@ -9,13 +9,14 @@ import {
   overviewSchema,
   recordSchema,
   teamSchema,
+  tripLogSchema,
   tripSchema,
   type AppTokens,
   type DriverWork,
   odometerHistorySchema,
   type RecordKind,
 } from '@armoosa/contracts';
-import { toLocal } from '@armoosa/domain';
+import { toLocal, toLocalText } from '@armoosa/domain';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -383,6 +384,136 @@ describe('driver app', () => {
     expect(shift).toMatchObject({ startOdometer: 1000, endOdometer: 1040 });
     const run = await api.client.run.findUniqueOrThrow({ where: { id: ids.run } });
     expect(run.status).toBe('FINISHED');
+  });
+
+  describe('the trip log', () => {
+    const log = async (from = TODAY, to = TODAY) =>
+      tripLogSchema.parse(
+        (await owner.get(path(`trip-log?from=${from}&to=${to}`)).expect(200)).body,
+      );
+    /** From the pickup to the end. The times do not matter here. */
+    async function ride(tripId: string, pickup: object, dropoff: object) {
+      await phone.step(tripId, 'ASSIGNED', 'EN_ROUTE').expect(204);
+      await phone.step(tripId, 'EN_ROUTE', 'ARRIVED').expect(204);
+      await phone.step(tripId, 'ARRIVED', 'ON_BOARD', pickup).expect(204);
+      await phone.step(tripId, 'ON_BOARD', 'COMPLETED', dropoff).expect(204);
+    }
+
+    it('has the odometer, the signatures and the reason why nobody signed', async () => {
+      const [signed, unsigned, empty, open] = [
+        await addTrip(),
+        await addTrip(),
+        await addTrip(),
+        await addTrip(),
+      ];
+      expect((await phone.work()).asksOdometer).toBe(true);
+      await phone.shift('start', { odometer: 1000 }).expect(204);
+      const signature = { signer: 'ESCORT', name: 'Ann Stone', drawing: DRAWING };
+      await ride(signed, { odometer: 1005 }, { odometer: 1017, signature });
+      const unsignedReason = 'Unable to sign: broken hand';
+      await ride(unsigned, { odometer: 1020 }, { odometer: 1019, unsignedReason });
+      await ride(empty, {}, {});
+
+      const { company, sheets } = await log();
+      expect(company.npi).toBeNull();
+      expect(sheets).toMatchObject([
+        {
+          serviceDate: TODAY,
+          driverName: 'Dan Driver',
+          vehicle: { number: 'V-1', plate: 'ABC123' },
+          shift: { startOdometer: 1000, endOdometer: null, signature: null },
+          trips: [
+            {
+              id: signed,
+              payerName: 'Golden Plan',
+              pickupOdometer: 1005,
+              dropoffOdometer: 1017,
+              signature,
+              gaps: [],
+            },
+            { id: unsigned, signature: null, unsignedReason, gaps: ['odometerOrder'] },
+            { id: empty, gaps: ['pickupOdometer', 'dropoffOdometer', 'signature'] },
+            { id: open, status: 'ASSIGNED', arrivedAt: null, gaps: [] },
+          ],
+        },
+      ]);
+      const saved = await api.client.trip.findUniqueOrThrow({ where: { id: unsigned } });
+      expect(saved.unsignedReason).not.toContain('hand');
+      expect((await opened(unsigned)).done.unsignedReason).toBe(unsignedReason);
+
+      const charge = await owner.get(path(`charges/${signed}`)).expect(200);
+      expect(openedChargeSchema.parse(charge.body).suggestion).toMatchObject({
+        loadedMiles: '12.00',
+        milesBy: 'odometer',
+      });
+
+      await owner.post(path(`trips/${open}/step`)).send({ from: 'ASSIGNED', to: 'CANCELLED' });
+      await phone.shift('finish', { odometer: 1030, signature: 'M0 0"/>' }).expect(400);
+      await phone.shift('finish', { odometer: 1030, signature: DRAWING }).expect(204);
+      const [sheet] = (await log()).sheets;
+      expect(sheet?.shift).toMatchObject({ endOdometer: 1030, signature: DRAWING });
+      expect(sheet?.trips).toHaveLength(3);
+      const shift = await api.client.driverShift.findFirstOrThrow({ where: { companyId } });
+      expect(shift.signature).not.toContain('M10');
+    });
+
+    it('takes readings only where they belong, and never asks when the company does not want it', async () => {
+      const tripId = await addTrip();
+      await phone.shift('start').expect(204);
+      await phone.step(tripId, 'ASSIGNED', 'EN_ROUTE', { odometer: 5 }).expect(400);
+      await phone.step(tripId, 'ASSIGNED', 'EN_ROUTE', { unsignedReason: 'x' }).expect(400);
+      await api.client.companySettings.update({
+        where: { companyId },
+        data: { tripOdometer: false },
+      });
+      expect((await phone.work()).asksOdometer).toBe(false);
+      await ride(tripId, {}, { unsignedReason: 'Passenger refused' });
+      expect((await log()).sheets[0]?.trips[0]?.gaps).toEqual([]);
+    });
+
+    it('lets the office fill in a forgotten reading, with a reason', async () => {
+      const tripId = await addTrip();
+      await phone.shift('start').expect(204);
+      await ride(tripId, {}, { odometer: 1200, unsignedReason: 'Passenger refused' });
+      const { input, done, version } = await opened(tripId);
+      const correct = (pickupOdometer: number) =>
+        owner.post(path(`trips/${tripId}/correct-details`)).send({
+          ...input,
+          version,
+          driverId: done.driverId,
+          vehicleId: done.vehicleId,
+          pickedUpAt: toLocalText(new Date(done.pickedUpAt ?? ''), TIMEZONE),
+          droppedOffAt: toLocalText(new Date(done.droppedOffAt ?? ''), TIMEZONE),
+          dropoffOdometer: 1200,
+          pickupOdometer,
+          unsignedReason: 'Signed on paper',
+          reason: 'From the paper of the driver',
+        });
+      await correct(1201).expect(400);
+      await correct(1190).expect(200);
+      const after = await opened(tripId);
+      expect(after.done).toMatchObject({
+        pickupOdometer: 1190,
+        dropoffOdometer: 1200,
+        unsignedReason: 'Signed on paper',
+      });
+      const event = await api.client.auditEvent.findFirstOrThrow({
+        where: { entityId: tripId, action: 'UPDATE', reason: 'From the paper of the driver' },
+      });
+      expect(event.after).toMatchObject({ pickupOdometer: 1190, unsignedReason: '[protected]' });
+      expect(after.events.at(-1)?.note).toContain('– / 1200 → 1190 / 1200');
+      expect((await log()).sheets[0]?.trips[0]).toMatchObject({ isCorrected: true, gaps: [] });
+    });
+
+    it('is for one week at most, and only for the own company', async () => {
+      await addTrip();
+      await owner.get(path('trip-log?from=2027-01-01&to=2027-01-08')).expect(400);
+      expect((await log('2027-01-01', '2027-01-07')).sheets).toEqual([]);
+      await phone.get(`trip-log?from=${TODAY}&to=${TODAY}`).expect(403);
+      const other = await api.createCompany('log-stranger');
+      const stranger = await api.join(other.token);
+      await stranger.get(path(`trip-log?from=${TODAY}&to=${TODAY}`)).expect(404);
+    });
   });
 
   it('keeps the odometer history of each vehicle, also when the vehicle changes', async () => {

@@ -24,6 +24,8 @@ const trip = (id: string, values: Partial<DriverTrip> = {}): DriverTrip => ({
   careAttendants: 0,
   notes: null,
   arrivedAt: null,
+  pickupOdometer: null,
+  dropoffOdometer: null,
   ...values,
 });
 const run = (
@@ -49,6 +51,7 @@ const work = (...runs: DriverRun[]): DriverWork => ({
   today: TODAY,
   timezone: 'America/Los_Angeles',
   noShowWaitMinutes: 5,
+  asksOdometer: true,
   noShowReasons: [],
   runs,
 });

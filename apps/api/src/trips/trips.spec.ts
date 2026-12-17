@@ -711,7 +711,9 @@ describe('trips', () => {
         urgentButton: true,
         status: 'ACTIVE',
       });
-      const trip = tripSchema.parse((await outside({ driverId, vehicleId }).expect(201)).body);
+      const trip = tripSchema.parse(
+        (await outside({ driverId, vehicleId, unsignedReason: 'On paper' }).expect(201)).body,
+      );
       expect(trip).toMatchObject({ status: 'COMPLETED', isOutside: true, runId: null });
 
       const opened = openedTripSchema.parse((await owner.get(path(`trips/${trip.id}`))).body);
@@ -719,6 +721,9 @@ describe('trips', () => {
         driverId,
         vehicleId,
         noShowReasonId: null,
+        pickupOdometer: null,
+        dropoffOdometer: null,
+        unsignedReason: 'On paper',
         noShowReason: null,
         driverName: 'Ann Lee',
         vehicleName: '1 P1',

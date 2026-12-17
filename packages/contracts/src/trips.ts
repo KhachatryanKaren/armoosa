@@ -1,4 +1,4 @@
-import { FINISHED_STATUSES, TRIP_STATUSES } from '@armoosa/domain';
+import { FINISHED_STATUSES, isOdometerTooLow, TRIP_STATUSES } from '@armoosa/domain';
 import { z } from 'zod';
 import { idSchema, optionalTextSchema as optionalText, textSchema as text } from './common.js';
 import { problemSchema } from './problems.js';
@@ -7,6 +7,7 @@ import {
   date,
   optionalDayTime,
   optionalMiles,
+  optionalOdometer,
   optionalReference,
   optionalTime,
   pastDate,
@@ -90,6 +91,15 @@ export const newTripSchema = tripFields
   });
 export type NewTripInput = z.infer<typeof newTripSchema>;
 
+const checkOdometers = (
+  trip: { pickupOdometer: number | null; dropoffOdometer: number | null },
+  context: z.RefinementCtx,
+) => {
+  if (isOdometerTooLow(trip.pickupOdometer, trip.dropoffOdometer)) {
+    context.addIssue({ code: 'custom', path: ['dropoffOdometer'], message: 'odometer_too_low' });
+  }
+};
+
 /** A ride that was done outside the system. It is saved as completed. */
 export const outsideTripSchema = tripFields
   .omit({ willCall: true, windowMinutes: true })
@@ -99,9 +109,14 @@ export const outsideTripSchema = tripFields
     dropoffTime: clockTime,
     driverId: optionalReference,
     vehicleId: optionalReference,
+    pickupOdometer: optionalOdometer,
+    dropoffOdometer: optionalOdometer,
+    /** For example that the passenger has signed on paper. */
+    unsignedReason: optionalText(300),
   })
   .superRefine((trip, context) => {
     checkAppointment(trip, context);
+    checkOdometers(trip, context);
     if (trip.dropoffTime <= trip.pickupTime) {
       context.addIssue({
         code: 'custom',
@@ -208,6 +223,10 @@ export const openedTripSchema = z.object({
     vehicleName: z.string().nullable(),
     pickedUpAt: moment.nullable(),
     droppedOffAt: moment.nullable(),
+    pickupOdometer: z.int().nullable(),
+    dropoffOdometer: z.int().nullable(),
+    /** Why nobody signed. */
+    unsignedReason: z.string().nullable(),
     noShowReasonId: idSchema.nullable(),
     noShowReason: z.string().nullable(),
   }),
@@ -290,13 +309,17 @@ export const correctDetailsSchema = tripFields
     /** Real times, used only for a completed trip. */
     pickedUpAt: optionalDayTime,
     droppedOffAt: optionalDayTime,
+    pickupOdometer: optionalOdometer,
+    dropoffOdometer: optionalOdometer,
+    unsignedReason: optionalText(300),
     /** Who did it, used only when somebody drove there. */
     driverId: optionalReference,
     vehicleId: optionalReference,
     /** Used only for a no-show. */
     noShowReasonId: optionalReference,
     reason: text(300),
-  });
+  })
+  .superRefine(checkOdometers);
 export type CorrectDetailsInput = z.infer<typeof correctDetailsSchema>;
 
 /** Another driver or vehicle for the rest of the day. */

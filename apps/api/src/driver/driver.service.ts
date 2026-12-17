@@ -6,6 +6,7 @@ import type {
   InspectVehicleInput,
   ReadRunInput,
   SavePositionsInput,
+  FinishShiftInput,
   ShiftStepInput,
 } from '@armoosa/contracts';
 import {
@@ -29,6 +30,7 @@ import type { Member } from '../auth/access.js';
 import { conflict, invalid, notFound } from '../common/app-error.js';
 import { encrypt } from '../common/encryption.js';
 import {
+  hideUnsignedReason,
   isoOf,
   momentOf,
   notesOf,
@@ -70,7 +72,7 @@ export class DriverService {
   /** The runs of the driver: an open shift, today and the next days. */
   work({ companyId, run }: Member, driverId: string): Promise<DriverWork> {
     return run(async (tx) => {
-      const { timezone, noShowWaitMinutes } = await this.settings(tx, companyId);
+      const { timezone, noShowWaitMinutes, tripOdometer } = await this.settings(tx, companyId);
       const today = toLocal(new Date(), timezone).day;
       const [noShowReasons, runs] = await together(
         () =>
@@ -100,7 +102,14 @@ export class DriverService {
             orderBy: [{ serviceDate: 'asc' }, { startTime: 'asc' }],
           }),
       );
-      return { today, timezone, noShowWaitMinutes, noShowReasons, runs: runs.map(toDriverRun) };
+      return {
+        today,
+        timezone,
+        noShowWaitMinutes,
+        asksOdometer: tripOdometer,
+        noShowReasons,
+        runs: runs.map(toDriverRun),
+      };
     });
   }
 
@@ -192,10 +201,10 @@ export class DriverService {
     member: Member,
     driverId: string,
     runId: string,
-    input: ShiftStepInput,
+    input: FinishShiftInput,
   ): Promise<void> {
     const { companyId } = member;
-    const { odometer } = input;
+    const { odometer, signature } = input;
     return member.run(async (tx) => {
       const run = await this.lockRun(tx, companyId, driverId, runId);
       const [shift] = run.shifts;
@@ -225,14 +234,18 @@ export class DriverService {
       const endedAt = asked < shift.startedAt ? shift.startedAt : asked;
       await tx.driverShift.update({
         where: { id: shift.id, companyId },
-        data: { endedAt, endOdometer: odometer },
+        data: {
+          endedAt,
+          endOdometer: odometer,
+          signature: signature && encrypt(signature, signaturePlace(companyId)),
+        },
       });
       await tx.run.update({ where: { id: runId, companyId }, data: { status: 'FINISHED' } });
       await this.audit.record(tx, member, {
         action: 'UPDATE',
         entityType: 'driver_shift',
         entityId: shift.id,
-        after: { runId, endOdometer: odometer },
+        after: { runId, endOdometer: odometer, isSigned: signature !== null },
       });
     });
   }
@@ -327,7 +340,7 @@ export class DriverService {
 
   step(member: Member, driverId: string, tripId: string, input: DriverStepInput): Promise<void> {
     const { companyId } = member;
-    const { requestId, from, to, location, signature } = input;
+    const { requestId, from, to, location, signature, unsignedReason, odometer } = input;
     return this.saving(() =>
       member.run(async (tx) => {
         await tx.$queryRaw`SELECT id FROM "trip" WHERE id = ${tripId}::uuid FOR UPDATE`;
@@ -365,8 +378,12 @@ export class DriverService {
           data: {
             status: to,
             ...(to === 'NO_SHOW' && { noShowReasonId: input.noShowReasonId }),
-            ...(to === 'ON_BOARD' && { pickedUpAt: happenedAt }),
-            ...(to === 'COMPLETED' && { droppedOffAt: happenedAt }),
+            ...(to === 'ON_BOARD' && { pickedUpAt: happenedAt, pickupOdometer: odometer }),
+            ...(to === 'COMPLETED' && {
+              droppedOffAt: happenedAt,
+              dropoffOdometer: odometer,
+              unsignedReason: hideUnsignedReason(companyId, unsignedReason),
+            }),
             ...(ends && { driverId, vehicleId: trip.run.vehicleId }),
           },
         });
@@ -487,5 +504,7 @@ function toDriverTrip(row: WorkRow['trips'][number]): DriverTrip {
     careAttendants: row.careAttendants,
     notes: notesOf(row),
     arrivedAt: arrival === undefined ? null : momentOf(arrival).toISOString(),
+    pickupOdometer: row.pickupOdometer,
+    dropoffOdometer: row.dropoffOdometer,
   };
 }

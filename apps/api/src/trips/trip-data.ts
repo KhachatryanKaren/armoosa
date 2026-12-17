@@ -67,6 +67,11 @@ export const isoOf = (date: Date | null) => date?.toISOString() ?? null;
 export const momentOf = (event: { happenedAt: Date | null; createdAt: Date }) =>
   event.happenedAt ?? event.createdAt;
 export const signaturePlace = (companyId: string) => `${companyId}:trip_signature:drawing`;
+const unsignedPlace = (companyId: string) => `${companyId}:trips:unsigned_reason`;
+export const unsignedReasonOf = (row: { companyId: string; unsignedReason: string | null }) =>
+  row.unsignedReason === null ? null : decrypt(row.unsignedReason, unsignedPlace(row.companyId));
+export const hideUnsignedReason = (companyId: string, reason: string | null) =>
+  reason === null ? null : encrypt(reason, unsignedPlace(companyId));
 export const personName = (person: { firstName: string; lastName: string }) =>
   `${person.firstName} ${person.lastName}`;
 
@@ -173,19 +178,29 @@ export function toDoneValues(
   timezone: string,
 ): Pick<
   CorrectDetailsInput,
-  'pickedUpAt' | 'droppedOffAt' | 'driverId' | 'vehicleId' | 'noShowReasonId'
+  | 'pickedUpAt'
+  | 'droppedOffAt'
+  | 'pickupOdometer'
+  | 'dropoffOdometer'
+  | 'unsignedReason'
+  | 'driverId'
+  | 'vehicleId'
+  | 'noShowReasonId'
 > {
   const textOf = (moment: Date | null) => (moment === null ? null : toLocalText(moment, timezone));
   return {
     pickedUpAt: textOf(row.pickedUpAt),
     droppedOffAt: textOf(row.droppedOffAt),
+    pickupOdometer: row.pickupOdometer,
+    dropoffOdometer: row.dropoffOdometer,
+    unsignedReason: unsignedReasonOf(row),
     driverId: row.driverId,
     vehicleId: row.vehicleId,
     noShowReasonId: row.noShowReasonId,
   };
 }
 
-/** The changed times and crew in one short line for the history of the trip. */
+/** The changed times, odometer and crew in one short line for the history of the trip. */
 export function doneChange(before: DoneRow, after: DoneRow, timezone: string): string | null {
   const timeOf = (row: DoneRow, moment: Date | null) => {
     if (moment === null) {
@@ -196,7 +211,9 @@ export function doneChange(before: DoneRow, after: DoneRow, timezone: string): s
   };
   const timesOf = (row: DoneRow) =>
     `${timeOf(row, row.pickedUpAt)} – ${timeOf(row, row.droppedOffAt)}`;
-  const changes = [timesOf, crewOf]
+  const odometerOf = (row: DoneRow) =>
+    `${row.pickupOdometer ?? '–'} / ${row.dropoffOdometer ?? '–'}`;
+  const changes = [timesOf, odometerOf, crewOf]
     .map((textOf) => [textOf(before), textOf(after)])
     .filter(([old, next]) => old !== next)
     .map((pair) => pair.join(' → '));
@@ -242,8 +259,14 @@ export function toTripValues({ stops, ...input }: OpenedTrip['input']): AuditVal
   };
 }
 
+const PROTECTED = new Set(['notes', 'unsignedReason']);
 export const hideNotes = (values: AuditValues): AuditValues =>
-  values.notes == null ? values : { ...values, notes: '[protected]' };
+  Object.fromEntries(
+    Object.entries(values).map(([name, value]) => [
+      name,
+      PROTECTED.has(name) && value !== null ? '[protected]' : value,
+    ]),
+  );
 
 export function toTrip(row: TripRow): Trip {
   const { member } = row;

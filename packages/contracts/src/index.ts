@@ -23,6 +23,7 @@ export * from './trip-import.js';
 export * from './reports.js';
 export * from './driver.js';
 export * from './signatures.js';
+export * from './trip-log.js';
 export * from './inspections.js';
 export * from './two-step.js';
 export * from './account.js';

@@ -1,11 +1,19 @@
 import {
   driverStepSchema,
+  finishShiftSchema,
   inspectVehicleSchema,
   shiftStepSchema,
   type DriverWork,
 } from '@armoosa/contracts';
 import { describe, expect, it } from 'vitest';
-import { refuse, toRequest, withActions, type Action, type StepAction } from './actions';
+import {
+  actionSchema,
+  refuse,
+  toRequest,
+  withActions,
+  type Action,
+  type StepAction,
+} from './actions';
 
 const id = (number: number) => `01980000-0000-7000-8000-${String(number).padStart(12, '0')}`;
 const RUN = id(1);
@@ -16,6 +24,7 @@ const work: DriverWork = {
   today: '2027-01-20',
   timezone: 'America/Los_Angeles',
   noShowWaitMinutes: 5,
+  asksOdometer: true,
   noShowReasons: [],
   runs: [
     {
@@ -48,6 +57,8 @@ const work: DriverWork = {
         careAttendants: 0,
         notes: null,
         arrivedAt: null,
+        pickupOdometer: null,
+        dropoffOdometer: null,
       })),
     },
   ],
@@ -59,6 +70,7 @@ const shift = (number: number, kind: 'start' | 'finish', at = AT): Action => ({
   kind,
   at,
   odometer: 1000,
+  signature: null,
 });
 const step = (number: number, change: Partial<StepAction> = {}): StepAction => ({
   id: id(number),
@@ -73,6 +85,8 @@ const step = (number: number, change: Partial<StepAction> = {}): StepAction => (
   calledAt: null,
   location: null,
   signature: null,
+  unsignedReason: null,
+  odometer: null,
   ...change,
 });
 
@@ -125,6 +139,33 @@ describe('work without internet', () => {
     expect(path).toBe(`driver/runs/${RUN}/inspection`);
     expect(inspectVehicleSchema.parse(body)).toMatchObject({ secondsAgo: 5, defects: ['HORN'] });
     expect(refuse([inspect, step(11)], inspect, 'x').waiting).toEqual([step(11)]);
+  });
+
+  it('sends the odometer and the signatures, and shows the readings at once', () => {
+    const pickup = step(11, { from: 'ARRIVED', to: 'ON_BOARD', odometer: 1005 });
+    expect(driverStepSchema.parse(toRequest(pickup, AT).body).odometer).toBe(1005);
+    const unsignedReason = 'Passenger refused to sign';
+    const end = step(12, { from: 'ON_BOARD', to: 'COMPLETED', odometer: 1017, unsignedReason });
+    expect(driverStepSchema.parse(toRequest(end, AT).body)).toMatchObject({ unsignedReason });
+    const ride = [step(8), step(9, { from: 'EN_ROUTE', to: 'ARRIVED' }), pickup, end];
+    expect(withActions(work, ride).runs[0]?.trips[0]).toMatchObject({
+      status: 'COMPLETED',
+      pickupOdometer: 1005,
+      dropoffOdometer: 1017,
+    });
+
+    const finish = { ...shift(14, 'finish'), signature: 'M1 1L2 2' } as Action;
+    expect(finishShiftSchema.parse(toRequest(finish, AT).body).signature).toBe('M1 1L2 2');
+  });
+
+  it('reads the steps that an older version of the app has saved', () => {
+    const oldStep = Object.fromEntries(
+      Object.entries(step(11)).filter(([name]) => !['unsignedReason', 'odometer'].includes(name)),
+    );
+    expect(actionSchema.parse(oldStep)).toEqual(step(11));
+    const { id: finishId, runId, at } = shift(14, 'finish');
+    const oldFinish = { id: finishId, runId, at, kind: 'finish', odometer: null };
+    expect(actionSchema.parse(oldFinish)).toMatchObject({ signature: null });
   });
 
   it('gives up the later steps of the same trip, and nothing else', () => {

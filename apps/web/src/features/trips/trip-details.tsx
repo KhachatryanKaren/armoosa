@@ -1,20 +1,14 @@
 'use client';
 
 import type { OpenedTrip } from '@armoosa/contracts';
-import {
-  canEditTrip,
-  isCharged,
-  isFinished,
-  nextSteps,
-  SIGNATURE_SIZE,
-  type TripStatus,
-} from '@armoosa/domain';
+import { canEditTrip, isCharged, isFinished, nextSteps, type TripStatus } from '@armoosa/domain';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/button';
 import { Badge, Notice } from '@/components/feedback';
 import { Field, fieldAria, Input } from '@/components/field';
+import { Drawing } from '@/components/drawing';
 import { useCompany } from '@/features/auth/session';
 import { DispatcherForm } from '@/features/dispatchers/dispatcher-form';
 import { useDispatcherNames } from '@/features/dispatchers/queries';
@@ -75,6 +69,7 @@ export function TripDetails({
     (format.dayTime(moment).startsWith(trip.serviceDate)
       ? format.time(moment)
       : format.moment(moment));
+  const reading = (value: number | null) => value && format.number(value);
   // A trip corrected to a no-show keeps its old times, but only in the history.
   const hidesTimes = isFinished(trip.status) && trip.status !== 'COMPLETED';
   const authorization =
@@ -113,6 +108,9 @@ export function TripDetails({
     [text.field('vehicleId'), done.vehicleName],
     [text.field('pickedUpAt'), hidesTimes ? null : realTime(done.pickedUpAt)],
     [text.field('droppedOffAt'), hidesTimes ? null : realTime(done.droppedOffAt)],
+    [text.field('pickupOdometer'), hidesTimes ? null : reading(done.pickupOdometer)],
+    [text.field('dropoffOdometer'), hidesTimes ? null : reading(done.dropoffOdometer)],
+    [text.field('unsignedReason'), hidesTimes ? null : done.unsignedReason],
     [text.field('noShowReasonId'), done.noShowReason],
     [text.field('notes'), input.notes],
   ];
@@ -156,17 +154,7 @@ export function TripDetails({
         )}
         {signatures.map(({ signer, name, drawing, signedAt }) => (
           <figure key={signedAt} className="border-line rounded-lg border p-3">
-            <svg
-              viewBox={`0 0 ${SIGNATURE_SIZE.width} ${SIGNATURE_SIZE.height}`}
-              role="img"
-              aria-label={t('signatureOf', { name })}
-              className="h-28 w-full fill-none stroke-current"
-              strokeWidth={6}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d={drawing} />
-            </svg>
+            <Drawing drawing={drawing} label={t('signatureOf', { name })} className="h-28 w-full" />
             <figcaption className="text-muted text-xs">
               {`${name} (${t(`signers.${signer}`)}), ${format.moment(signedAt)}`}
             </figcaption>

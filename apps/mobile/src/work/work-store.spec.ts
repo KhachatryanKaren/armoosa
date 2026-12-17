@@ -9,6 +9,7 @@ const emptyWork: DriverWork = {
   today: '2027-01-20',
   timezone: 'America/Los_Angeles',
   noShowWaitMinutes: 5,
+  asksOdometer: true,
   noShowReasons: [],
   runs: [],
 };
@@ -18,6 +19,7 @@ const action = (number: number, runId = RUN): Action => ({
   kind: 'start',
   at: 1000,
   odometer: number,
+  signature: null,
 });
 
 describe('work store', () => {

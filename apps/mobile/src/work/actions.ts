@@ -24,6 +24,8 @@ const shiftActionSchema = z.object({
   ...base,
   kind: z.enum(['start', 'finish']),
   odometer: z.int().nullable(),
+  // The defaults read what an older version of the app has saved, so no step is lost.
+  signature: z.string().nullable().default(null),
 });
 
 const inspectActionSchema = z.object({
@@ -49,6 +51,8 @@ const stepActionSchema = z.object({
     .object({ latitude: z.number(), longitude: z.number(), accuracy: z.number() })
     .nullable(),
   signature: signatureSchema.nullable(),
+  unsignedReason: z.string().nullable().default(null),
+  odometer: z.int().nullable().default(null),
 });
 
 /** Something the driver did that the server may not know yet. */
@@ -77,12 +81,14 @@ export function toRequest(action: Action, now: number): { path: string; body: ob
     };
   }
   if (action.kind !== 'step') {
+    const { kind, runId, odometer, signature } = action;
     return {
-      path: `driver/runs/${action.runId}/${action.kind}`,
-      body: { secondsAgo, odometer: action.odometer },
+      path: `driver/runs/${runId}/${kind}`,
+      body: { secondsAgo, odometer, ...(kind === 'finish' && { signature }) },
     };
   }
-  const { id, tripId, from, to, noShowReasonId, note, calledAt, location, signature } = action;
+  const { id, tripId, from, to, noShowReasonId, note, calledAt, location } = action;
+  const { signature, unsignedReason, odometer } = action;
   return {
     path: `driver/trips/${tripId}/step`,
     body: {
@@ -95,6 +101,8 @@ export function toRequest(action: Action, now: number): { path: string; body: ob
       note,
       location,
       signature,
+      unsignedReason,
+      odometer,
     },
   };
 }
@@ -123,10 +131,16 @@ function applyToRun(run: DriverRun, action: Action): DriverRun {
   if (action.kind !== 'step') {
     return { ...run, shift: run.shift && { ...run.shift, endedAt: iso(action.at) } };
   }
-  const { tripId, from, to, at } = action;
+  const { tripId, from, to, at, odometer } = action;
   const step = (trip: DriverTrip): DriverTrip =>
     trip.id === tripId && trip.status === from
-      ? { ...trip, status: to, arrivedAt: to === 'ARRIVED' ? iso(at) : trip.arrivedAt }
+      ? {
+          ...trip,
+          status: to,
+          arrivedAt: to === 'ARRIVED' ? iso(at) : trip.arrivedAt,
+          pickupOdometer: to === 'ON_BOARD' ? odometer : trip.pickupOdometer,
+          dropoffOdometer: to === 'COMPLETED' ? odometer : trip.dropoffOdometer,
+        }
       : trip;
   return { ...run, trips: run.trips.map(step) };
 }

@@ -7,8 +7,8 @@ import {
 } from '@armoosa/domain';
 import { z } from 'zod';
 import { idSchema, optionalTextSchema } from './common.js';
-import { optionalReference, optionalWholeNumber } from './records/fields.js';
-import { signatureSchema } from './signatures.js';
+import { optionalOdometer, optionalReference } from './records/fields.js';
+import { drawingSchema, signatureSchema } from './signatures.js';
 import { tripStatusSchema } from './trips.js';
 
 /** The app keeps these itself, because it has no browser cookies. */
@@ -60,20 +60,35 @@ export const driverStepSchema = z
     calledSecondsAgo: secondsAgo.nullable(),
     location: locationSchema.nullable(),
     signature: signatureSchema.nullable(),
+    /** Why nobody signed. Older versions of the app do not send it, and no odometer. */
+    unsignedReason: optionalTextSchema(300),
+    odometer: optionalOdometer,
   })
-  .superRefine(({ to, noShowReasonId, signature }, context) => {
+  .superRefine(({ to, noShowReasonId, signature, unsignedReason, odometer }, context) => {
     const refuse = (path: string, message: string) =>
       context.addIssue({ code: 'custom', path: [path], message });
     if (to === 'NO_SHOW' && noShowReasonId === null) refuse('noShowReasonId', 'missing');
     if (to !== 'COMPLETED' && signature !== null) refuse('signature', 'invalid_value');
+    if (unsignedReason !== null && (to !== 'COMPLETED' || signature !== null)) {
+      refuse('unsignedReason', 'invalid_value');
+    }
+    if (odometer !== null && to !== 'ON_BOARD' && to !== 'COMPLETED') {
+      refuse('odometer', 'invalid_value');
+    }
   });
 export type DriverStepInput = z.infer<typeof driverStepSchema>;
 
 export const shiftStepSchema = z.object({
   secondsAgo,
-  odometer: optionalWholeNumber(0, 2_000_000),
+  odometer: optionalOdometer,
 });
 export type ShiftStepInput = z.infer<typeof shiftStepSchema>;
+
+export const finishShiftSchema = shiftStepSchema.extend({
+  /** The driver signs the log of the trips. Older versions of the app do not send it. */
+  signature: drawingSchema.nullish().transform((drawing) => drawing ?? null),
+});
+export type FinishShiftInput = z.infer<typeof finishShiftSchema>;
 
 /** The state of the plan that the driver has read: the `version` of the run. */
 export const readRunSchema = z.object({ version: z.string().min(1).max(64) });
@@ -130,6 +145,9 @@ export const driverTripSchema = z.object({
   careAttendants: z.int(),
   notes: z.string().nullable(),
   arrivedAt: moment.nullable(),
+  /** The defaults read a plan that an older version of the app has saved. */
+  pickupOdometer: z.int().nullable().default(null),
+  dropoffOdometer: z.int().nullable().default(null),
 });
 export type DriverTrip = z.infer<typeof driverTripSchema>;
 
@@ -163,6 +181,7 @@ export const driverWorkSchema = z.object({
   today: z.iso.date(),
   timezone: z.string(),
   noShowWaitMinutes: z.int(),
+  asksOdometer: z.boolean().default(false),
   noShowReasons: z.array(z.object({ id: idSchema, label: z.string() })),
   runs: z.array(driverRunSchema),
 });

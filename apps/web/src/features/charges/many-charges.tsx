@@ -13,6 +13,7 @@ import { toDecimal, useFormat } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
 import { toTyped } from './charge-sheet';
 import { useReadyCharges, useSaveCharges } from './queries';
+import { useMilesSource } from './use-miles-source';
 
 type ReadyTrip = ReadyCharges['items'][number];
 /** What the person has changed for one trip. Until then the suggestion counts. */
@@ -58,6 +59,7 @@ export function ManyCharges({ filter, onClose }: ManyChargesProps) {
   const records = useTranslations('records');
   const errorText = useErrorText();
   const format = useFormat();
+  const milesSource = useMilesSource();
   const ready = useReadyCharges(filter);
   const save = useSaveCharges();
   const [typed, setTyped] = useState<Readonly<Record<string, Typed>>>({});
@@ -114,12 +116,7 @@ export function ManyCharges({ filter, onClose }: ManyChargesProps) {
               const { id } = trip;
               const isOff = typed[id]?.isOff === true;
               const name = `${trip.memberName}, ${format.day(trip.serviceDate)}`;
-              const source =
-                typed[id]?.miles !== undefined || suggestion.loadedMiles === null
-                  ? null
-                  : suggestion.milesFrom === null
-                    ? t('milesOfPayer')
-                    : t('milesFrom', { day: format.day(suggestion.milesFrom) });
+              const source = typed[id]?.miles === undefined ? milesSource(suggestion) : undefined;
               return (
                 <li key={id} className="flex gap-3 p-3">
                   <input
@@ -195,7 +192,9 @@ export function ManyCharges({ filter, onClose }: ManyChargesProps) {
                             </span>
                           </label>
                         )}
-                        {source !== null && <span className="text-muted text-xs">{source}</span>}
+                        {source !== undefined && (
+                          <span className="text-muted text-xs">{source}</span>
+                        )}
                       </div>
                     )}
                   </div>

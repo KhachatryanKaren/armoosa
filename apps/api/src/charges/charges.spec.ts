@@ -591,9 +591,9 @@ describe('charges', () => {
       expect(
         Object.fromEntries(answer.items.map(({ trip, suggestion }) => [trip.id, suggestion])),
       ).toEqual({
-        [listed]: { loadedMiles: '7.50', milesFrom: null, waitMinutes: null },
-        [same]: { loadedMiles: '6.21', milesFrom: DAY, waitMinutes: null },
-        [unknown]: { loadedMiles: null, milesFrom: null, waitMinutes: null },
+        [listed]: { loadedMiles: '7.50', milesBy: 'payer', milesFrom: null, waitMinutes: null },
+        [same]: { loadedMiles: '6.21', milesBy: 'route', milesFrom: DAY, waitMinutes: null },
+        [unknown]: { loadedMiles: null, milesBy: null, milesFrom: null, waitMinutes: null },
       });
       expect(answer).toMatchObject({ others: 1, later: 0 });
       expect(answer.items.map(({ trip }) => trip.id)).not.toContain(noPayer);

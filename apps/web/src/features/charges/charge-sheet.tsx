@@ -17,6 +17,7 @@ import { toDecimal, useFormat } from '@/lib/format';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { ApprovalBox } from './approval-box';
 import { useOpenedCharge, useSaveCharge } from './queries';
+import { useMilesSource } from './use-miles-source';
 
 interface ChargeSheetProps {
   readonly tripId: string;
@@ -86,6 +87,7 @@ function ChargeForm({
   const errorText = useErrorText();
   const fieldError = useFieldErrorText();
   const format = useFormat();
+  const milesSource = useMilesSource();
   const { can, company } = useCompany();
   const { trip, charge, rates, newRates, notBilledReason, problem, suggestion, invoice, claim } =
     opened;
@@ -267,11 +269,7 @@ function ChargeForm({
               'loadedMiles',
               loadedMiles,
               setLoadedMiles,
-              charge !== null || suggestion.loadedMiles === null
-                ? undefined
-                : suggestion.milesFrom === null
-                  ? t('milesOfPayer')
-                  : t('milesFrom', { day: format.day(suggestion.milesFrom) }),
+              charge === null ? milesSource(suggestion) : undefined,
             )}
             {number('deadheadMiles', deadheadMiles, setDeadheadMiles)}
             {number(

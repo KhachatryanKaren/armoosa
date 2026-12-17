@@ -18,6 +18,7 @@ export * from './schedules.js';
 export * from './states.js';
 export * from './time.js';
 export * from './trips.js';
+export * from './trip-log.js';
 export * from './run-suggestions.js';
 export * from './driver.js';
 export * from './inspections.js';

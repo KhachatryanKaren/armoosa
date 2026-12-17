@@ -1,11 +1,11 @@
 import type { DriverRun, DriverTrip } from '@armoosa/contracts';
 import { isOpenForDriver, type InspectionPhase } from '@armoosa/domain';
-import { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { formatClock, formatTime } from '../lib/format';
 import { useColors } from '../theme';
 import { texts } from '../texts';
-import { Button, Card, Input, Label } from '../ui';
+import { Button, Card, Label } from '../ui';
+import { useOdometer } from './odometer-field';
 
 interface RunCardProps {
   readonly run: DriverRun;
@@ -15,11 +15,13 @@ interface RunCardProps {
   readonly hasOtherShift: boolean;
   readonly onOpen: (tripId: string) => void;
   readonly onInspect: (phase: InspectionPhase) => void;
-  readonly onShift: (kind: 'start' | 'finish', odometer: number | null) => void;
+  readonly onStart: (odometer: number | null) => void;
+  /** Opens the form at the end of the shift. */
+  readonly onFinish: () => void;
 }
 
 export function RunCard(props: RunCardProps) {
-  const { run, timezone, canStart, hasOtherShift, onOpen, onInspect, onShift } = props;
+  const { run, timezone, canStart, hasOtherShift, onOpen, onInspect, onStart, onFinish } = props;
   const { shift, trips, vehicleName } = run;
   const hasOpenTrips = trips.some(({ status }) => isOpenForDriver(status));
   // After the last trip it is too late for the first check.
@@ -56,7 +58,7 @@ export function RunCard(props: RunCardProps) {
           <Label size="small" tone="muted">
             {Platform.OS === 'web' ? texts.runs.whyLocationWeb : texts.runs.whyLocation}
           </Label>
-          <ShiftStep kind="start" least={0} onShift={onShift} />
+          <StartShift onStart={onStart} />
         </>
       )}
       {isOnShift && !shift.inspected.includes(phase) && (
@@ -72,45 +74,26 @@ export function RunCard(props: RunCardProps) {
         </Label>
       )}
       {isOnShift && !hasOpenTrips && (
-        <ShiftStep kind="finish" least={shift.startOdometer ?? 0} onShift={onShift} />
+        <Button kind="primary" title={texts.runs.finish} onPress={onFinish} />
       )}
     </Card>
   );
 }
 
-interface ShiftStepProps {
-  readonly kind: 'start' | 'finish';
-  /** The odometer cannot go back. */
-  readonly least: number;
-  readonly onShift: RunCardProps['onShift'];
-}
-
-function ShiftStep({ kind, least, onShift }: ShiftStepProps) {
-  const [odometer, setOdometer] = useState('');
-  const [problem, setProblem] = useState<string | null>(null);
-
-  const submit = () => {
-    const text = odometer.trim();
-    if (!/^\d{0,7}$/.test(text) || Number(text) > 2_000_000) {
-      setProblem(texts.runs.odometerWrong);
-    } else if (text !== '' && Number(text) < least) {
-      setProblem(texts.runs.odometerTooLow(least));
-    } else {
-      onShift(kind, text === '' ? null : Number(text));
-    }
-  };
-
+/** The start needs no signature, so it stays on the card. */
+function StartShift({ onStart }: Pick<RunCardProps, 'onStart'>) {
+  const { read, field } = useOdometer({ least: null, last: null });
   return (
     <View style={{ gap: 12 }}>
-      <Input
-        label={texts.runs.odometer}
-        value={odometer}
-        onChangeText={setOdometer}
-        keyboardType="number-pad"
-        maxLength={7}
-        error={problem}
+      {field}
+      <Button
+        kind="primary"
+        title={texts.runs.start}
+        onPress={() => {
+          const odometer = read();
+          if (odometer !== undefined) onStart(odometer);
+        }}
       />
-      <Button kind="primary" title={texts.runs[kind]} onPress={submit} />
     </View>
   );
 }

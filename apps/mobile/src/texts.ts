@@ -71,9 +71,6 @@ export const texts = {
     finish: 'Finish shift',
     finished: 'Shift finished',
     onShift: (time: string) => `On shift since ${time}`,
-    odometer: 'Odometer (if you know it)',
-    odometerTooLow: (start: number) => `It was ${start} at the start.`,
-    odometerWrong: 'Enter a whole number.',
     tripsOpen: 'You can finish the shift when all trips are finished.',
     otherShift: 'Finish your other shift first.',
     noVehicleStart: 'Ask the office to choose a vehicle for this run.',
@@ -81,6 +78,19 @@ export const texts = {
       'While you are on shift and this page is open, it saves where you are. The office sees it. Nothing is saved after you finish the shift.',
     whyLocation:
       'From the start to the end of your shift the app saves where you are, also when the phone is locked. The office sees it. Nothing is saved after you finish the shift.',
+  },
+  odometer: {
+    label: 'Odometer',
+    pickupTitle: 'Odometer at the pickup',
+    empty: 'Enter the odometer, or press again to leave it empty.',
+    wrong: 'Enter a whole number.',
+    tooLow: (start: number) => `It was ${start} at the start of the shift.`,
+    doubt: (last: number) => `It was ${last} before. Check it, and press again if it is right.`,
+  },
+  finish: {
+    statement: 'I confirm that the log of my trips on this shift is complete and correct.',
+    save: 'Sign and finish shift',
+    skip: 'Finish without signature',
   },
   recording: {
     notification: 'You are on shift',
@@ -184,6 +194,18 @@ export const texts = {
       ESCORT: 'Companion',
       FACILITY: 'Facility',
     } satisfies Record<Signer, string>,
+  },
+  unsigned: {
+    title: 'No signature',
+    text: 'First ask a companion or somebody at the facility to sign with their own name.',
+    reason: 'Why does nobody sign?',
+    reasons: {
+      UNABLE: 'Passenger is unable to sign',
+      REFUSED: 'Passenger refused to sign',
+      OTHER: 'Other reason',
+    },
+    details: 'Explain it in a few words',
+    save: 'Save and finish',
   },
   errors: {
     wrong_login: 'The email or password is not correct.',

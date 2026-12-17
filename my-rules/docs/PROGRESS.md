@@ -8,7 +8,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 ## Now
 
 - Trips, runs and the dispatch board work
-- Units, standing orders and run schedules work. The migrations up to `20261218040000_payer_miles` are applied to the development database
+- Units, standing orders and run schedules work. The migrations up to `20261218050000_trip_log` are applied to the development database
 - During the day: change of driver or vehicle, correction of how a finished trip ended, moving trips by dragging, cancelling the trips of a standing order together
 - New sidebar, and today's trip counters on the overview
 - The layout was checked at phone width on every page
@@ -60,6 +60,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - Import of a trip list from a broker, with its new passengers. The app shows what a newer list has changed or cancelled. Tried only with a made-up list: no real list of a broker has been seen yet
 - Prices for many finished trips on one page. The miles come from the list of the payer or from the last trip on the same route, and a person checks them before saving
 - Runs for many trips on one page. The app suggests a run for each trip by time, places, lift and ZIP codes, and a person checks and saves them together
+- Trip log for payers: one sheet for each run with the real times, the odometer at each pickup and drop-off, and the signatures of the passenger and the driver. The page marks what is missing. Made after the California rule for Medi-Cal (22 CCR 51476) and manuals of a broker in other states; no broker in California has checked it yet
 
 ## Waiting for
 

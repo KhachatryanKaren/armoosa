@@ -1,4 +1,4 @@
-import type { DriverTrip, DriverWork, Signature } from '@armoosa/contracts';
+import type { DriverTrip, DriverWork } from '@armoosa/contracts';
 import { driverSteps, isFinished, type DriverStep } from '@armoosa/domain';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Linking, Platform, ScrollView, View } from 'react-native';
@@ -7,7 +7,9 @@ import { findLocation } from '../lib/location';
 import { texts } from '../texts';
 import { Button, Card, Label, Notice } from '../ui';
 import type { StepAction } from '../work/actions';
+import type { KnownReadings } from '../work/odometer';
 import { NoShowForm } from './no-show-form';
+import { PickupForm } from './pickup-form';
 import { SignatureForm } from './signature-form';
 
 type NewStep = Omit<StepAction, 'id' | 'kind' | 'runId' | 'tripId'>;
@@ -16,6 +18,7 @@ interface TripScreenProps {
   readonly trip: DriverTrip;
   readonly isOnShift: boolean;
   readonly work: DriverWork;
+  readonly known: KnownReadings;
   /** What the office changed, shown above the trip and never above the signature. */
   readonly notice: ReactNode;
   /** The next trip of the run that is not finished. */
@@ -41,15 +44,16 @@ export function TripScreen({
   trip,
   isOnShift,
   work,
+  known,
   notice,
   following,
   onOpen,
   onBack,
   onStep,
 }: TripScreenProps) {
-  const { timezone, noShowWaitMinutes, noShowReasons } = work;
+  const { timezone, noShowWaitMinutes, noShowReasons, asksOdometer } = work;
   const [saving, setSaving] = useState<DriverStep | null>(null);
-  const [form, setForm] = useState<'no-show' | 'signature' | null>(null);
+  const [form, setForm] = useState<'no-show' | 'pickup' | 'signature' | null>(null);
   const [calledAt, setCalledAt] = useState<number | null>(null);
   const waited = useMinutesSince(trip.status === 'ARRIVED' ? trip.arrivedAt : null);
   const time = (moment: string) => formatTime(moment, timezone);
@@ -66,6 +70,8 @@ export function TripScreen({
       note: null,
       calledAt: null,
       signature: null,
+      unsignedReason: null,
+      odometer: null,
       ...more,
       location,
     });
@@ -92,13 +98,25 @@ export function TripScreen({
       />
     );
   }
+  if (form === 'pickup') {
+    return (
+      <PickupForm
+        passengerName={trip.passengerName}
+        known={known}
+        busy={saving !== null}
+        onBack={() => setForm(null)}
+        onSave={(odometer) => void save('ON_BOARD', { odometer })}
+      />
+    );
+  }
   if (form === 'signature') {
     return (
       <SignatureForm
         passengerName={trip.passengerName}
+        known={asksOdometer ? known : null}
         busy={saving !== null}
         onBack={() => setForm(null)}
-        onSave={(signature: Signature | null) => void save('COMPLETED', { signature })}
+        onSave={(end) => void save('COMPLETED', end)}
       />
     );
   }
@@ -106,6 +124,8 @@ export function TripScreen({
   const choose = (to: DriverStep) => {
     if (to === 'NO_SHOW') {
       setForm('no-show');
+    } else if (to === 'ON_BOARD' && asksOdometer) {
+      setForm('pickup');
     } else if (to === 'COMPLETED') {
       setForm('signature');
     } else {

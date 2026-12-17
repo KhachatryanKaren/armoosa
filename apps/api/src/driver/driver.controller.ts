@@ -4,12 +4,14 @@ import {
   inspectVehicleSchema,
   readRunSchema,
   savePositionsSchema,
+  finishShiftSchema,
   shiftStepSchema,
   type DriverStepInput,
   type DriverWork,
   type InspectVehicleInput,
   type ReadRunInput,
   type SavePositionsInput,
+  type FinishShiftInput,
   type ShiftStepInput,
 } from '@armoosa/contracts';
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
@@ -56,7 +58,7 @@ export class DriverController {
     @CurrentMember() member: Member,
     @CurrentDriver() driverId: string,
     @Param('id', { schema: idSchema }) runId: string,
-    @Body({ schema: shiftStepSchema }) input: ShiftStepInput,
+    @Body({ schema: finishShiftSchema }) input: FinishShiftInput,
   ): Promise<void> {
     return this.driver.finishShift(member, driverId, runId, input);
   }

@@ -83,9 +83,10 @@ export const chargeLineSchema = z.object({
 
 /** Helps to fill in a new charge. */
 const suggestionSchema = z.object({
-  /** Those of the payer, or of the last charged trip between the same two addresses. */
   loadedMiles: amount.nullable(),
-  /** The day of that trip. `null`: the miles come from the payer. */
+  /** The payer, the odometer, or the last charged trip between the same two addresses. */
+  milesBy: z.enum(['payer', 'odometer', 'route']).nullable(),
+  /** The day of that last trip. */
   milesFrom: z.iso.date().nullable(),
   /** From the saved arrival and pickup. */
   waitMinutes: z.int().nullable(),

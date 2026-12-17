@@ -56,6 +56,9 @@ const TEXT_FIELDS = [
   'vehicleId',
   'pickedUpAt',
   'droppedOffAt',
+  'pickupOdometer',
+  'dropoffOdometer',
+  'unsignedReason',
   'noShowReasonId',
   'reason',
   'version',
@@ -163,6 +166,8 @@ export function TripForm({
       payerMiles: values.payerMiles.trim().replace(',', '.'),
       escorts: numberOf(values.escorts),
       careAttendants: numberOf(values.careAttendants),
+      pickupOdometer: numberOf(values.pickupOdometer),
+      dropoffOdometer: numberOf(values.dropoffOdometer),
     }),
   });
   const { register, control } = form;
@@ -296,6 +301,10 @@ export function TripForm({
                     {input('droppedOffAt', 'datetime-local', {
                       required: corrected.done.droppedOffAt !== null,
                     })}
+                    {input('pickupOdometer', 'number')}
+                    {input('dropoffOdometer', 'number')}
+                    {corrected.signatures.length === 0 &&
+                      input('unsignedReason', 'text', { hint: t('unsignedHint') })}
                   </>
                 )}
                 {picker('driverId', 'drivers')}
@@ -351,6 +360,9 @@ export function TripForm({
           <FormSection title={t('sections.crew')}>
             {picker('driverId', 'drivers')}
             {picker('vehicleId', 'vehicles')}
+            {input('pickupOdometer', 'number')}
+            {input('dropoffOdometer', 'number')}
+            {input('unsignedReason', 'text', { hint: t('unsignedHint') })}
           </FormSection>
         )}
         <FormSection title={t('sections.coverage')}>

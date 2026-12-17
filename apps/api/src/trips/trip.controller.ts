@@ -11,6 +11,7 @@ import {
   outsideTripSchema,
   tripImportSchema,
   tripInputSchema,
+  tripLogQuerySchema,
   tripQuerySchema,
   tripStepSchema,
   type AssignedMany,
@@ -30,6 +31,8 @@ import {
   type TripImportInput,
   type TripImportResult,
   type TripInput,
+  type TripLog,
+  type TripLogQuery,
   type TripPage,
   type TripQuery,
   type TripStep,
@@ -51,6 +54,7 @@ import { forbidden } from '../common/app-error.js';
 import { AssignmentService } from './assignment.service.js';
 import { PassengerService } from './passenger.service.js';
 import { TripImportService } from './trip-import.service.js';
+import { TripLogService } from './trip-log.service.js';
 import { TripService } from './trip.service.js';
 
 @Controller('companies/:companyId')
@@ -60,6 +64,7 @@ export class TripController {
     private readonly passengers: PassengerService,
     private readonly imports: TripImportService,
     private readonly assignments: AssignmentService,
+    private readonly logs: TripLogService,
   ) {}
 
   @Get('board')
@@ -97,6 +102,15 @@ export class TripController {
     @Query({ schema: tripQuerySchema }) query: TripQuery,
   ): Promise<TripPage> {
     return this.trips.list(member, query);
+  }
+
+  @Get('trip-log')
+  @Requires('trips:view')
+  log(
+    @CurrentMember() member: Member,
+    @Query({ schema: tripLogQuerySchema }) query: TripLogQuery,
+  ): Promise<TripLog> {
+    return this.logs.read(member, query);
   }
 
   @Get('trips/:id')

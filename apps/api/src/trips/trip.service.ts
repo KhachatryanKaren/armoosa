@@ -53,6 +53,7 @@ import {
   DONE_INCLUDE,
   doneChange,
   hideNotes,
+  hideUnsignedReason,
   isoOf,
   momentOf,
   personName,
@@ -70,6 +71,7 @@ import {
   toTripInput,
   toTripValues,
   TRIP_INCLUDE,
+  unsignedReasonOf,
   vehicleName,
   type CompanyRules,
   type TripRow,
@@ -173,6 +175,9 @@ export class TripService {
           vehicleName: row.vehicle && vehicleName(row.vehicle),
           pickedUpAt: isoOf(row.pickedUpAt),
           droppedOffAt: isoOf(row.droppedOffAt),
+          pickupOdometer: row.pickupOdometer,
+          dropoffOdometer: row.dropoffOdometer,
+          unsignedReason: unsignedReasonOf(row),
           noShowReasonId: row.noShowReasonId,
           noShowReason: row.noShowReason?.label ?? null,
         },
@@ -220,7 +225,15 @@ export class TripService {
 
   /** Writes down a ride that was done outside the system. */
   createOutside(member: Member, input: OutsideTripInput): Promise<Trip> {
-    const { dropoffTime, driverId, vehicleId, ...plan } = input;
+    const {
+      dropoffTime,
+      driverId,
+      vehicleId,
+      pickupOdometer,
+      dropoffOdometer,
+      unsignedReason,
+      ...plan
+    } = input;
     return this.saving(() =>
       member.run(async (tx) => {
         const rules = await this.rules(tx, member.companyId);
@@ -241,6 +254,9 @@ export class TripService {
             vehicleId,
             pickedUpAt: at(plan.pickupTime),
             droppedOffAt,
+            pickupOdometer,
+            dropoffOdometer,
+            unsignedReason: hideUnsignedReason(member.companyId, unsignedReason),
           },
         );
         // A ride without a needed authorization still happened, so only a wrong one is refused.
@@ -444,6 +460,9 @@ export class TripService {
       driverId,
       vehicleId,
       noShowReasonId,
+      pickupOdometer,
+      dropoffOdometer,
+      unsignedReason,
       ...details
     } = input;
     return this.saving(() =>
@@ -474,6 +493,11 @@ export class TripService {
             ...columns,
             stops: { deleteMany: {}, create: stops },
             ...times,
+            ...(status === 'COMPLETED' && {
+              pickupOdometer,
+              dropoffOdometer,
+              unsignedReason: hideUnsignedReason(companyId, unsignedReason),
+            }),
             // The plan of a trip done outside is its real pickup.
             ...(row.isOutside &&
               times.pickedUpAt && {
@@ -777,6 +801,8 @@ export class TripService {
           driverId: row.driverId,
           vehicleId: row.vehicleId,
           dropoffTime: row.droppedOffAt && toLocal(row.droppedOffAt, rules.timezone).time,
+          pickupOdometer: row.pickupOdometer,
+          dropoffOdometer: row.dropoffOdometer,
         }),
       },
     });

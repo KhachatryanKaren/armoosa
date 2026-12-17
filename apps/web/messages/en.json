@@ -99,7 +99,8 @@
       "reports": "Reports",
       "inspections": "Vehicle checks",
       "alerts": "Alerts",
-      "claims": "Insurance claims"
+      "claims": "Insurance claims",
+      "trip-log": "Trip log"
     }
   },
   "account": {
@@ -133,12 +134,18 @@
       "done": "Done",
       "import": "You can also import a table from Excel.",
       "steps": {
-        "COMPANY": { "title": "Company details", "text": "Your address, time zone and rules." },
+        "COMPANY": {
+          "title": "Company details",
+          "text": "Your address, time zone and rules."
+        },
         "PAYERS": {
           "title": "Prices and payers",
           "text": "First a rate schedule with your prices, then who pays: plans, brokers, facilities or private clients."
         },
-        "MEMBERS": { "title": "Members", "text": "The passengers you transport." },
+        "MEMBERS": {
+          "title": "Members",
+          "text": "The passengers you transport."
+        },
         "DRIVERS": {
           "title": "Drivers",
           "text": "Invite them in Team when they should see their trips on the phone."
@@ -309,7 +316,8 @@
     "claim_medicare": "Medicare does not accept corrected or cancelled claims in a file. Ask your Medicare contractor (MAC).",
     "claim_refused": "The payer has refused a claim, so there is nothing to cancel there. Cancel it only here.",
     "claim_void_done": "The payer has already cancelled the old claim.",
-    "claim_trips_billed": "These trips are already on a new claim, so the file must have been sent."
+    "claim_trips_billed": "These trips are already on a new claim, so the file must have been sent.",
+    "log_too_big": "A log can have at most 1,000 trips. Choose fewer days."
   },
   "fieldErrors": {
     "invalid": "Check this value.",
@@ -371,7 +379,9 @@
     "invalid_ein": "A tax ID (EIN) has 9 digits.",
     "invalid_taxonomy": "A taxonomy code has 10 letters and digits.",
     "invalid_diagnosis": "Use an ICD-10 code, for example Z02.9.",
-    "more_than_claim": "This is more than the rest of the claim."
+    "more_than_claim": "This is more than the rest of the claim.",
+    "odometer_too_low": "This is less than the odometer at the pickup.",
+    "log_too_long": "Choose at most 7 days."
   },
   "recordSections": {
     "referrer": "Doctor who ordered the transport",
@@ -824,7 +834,11 @@
     "claimTimes": "Send the pickup and drop-off times as a note",
     "claimNeedsReferrer": "Needs the doctor who ordered the transport",
     "claimPlaceLetters": "Add the letters of origin and destination, for example RJ",
-    "claimNightModifier": "Add UJ to a pickup between 7 p.m. and 7 a.m."
+    "claimNightModifier": "Add UJ to a pickup between 7 p.m. and 7 a.m.",
+    "pickupOdometer": "Odometer at pickup",
+    "dropoffOdometer": "Odometer at drop-off",
+    "unsignedReason": "Why there is no signature",
+    "tripOdometer": "Odometer at each stop"
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
@@ -982,7 +996,10 @@
     "company": "Company",
     "name": "Company name",
     "timezone": "Timezone",
-    "timezones": { "near": "Most used", "others": "All others" },
+    "timezones": {
+      "near": "Most used",
+      "others": "All others"
+    },
     "currency": "Currency",
     "distanceUnit": "Distance",
     "miles": "Miles",
@@ -1000,7 +1017,8 @@
       "allowFinishedTripCorrection": "Allow corrections of finished trips, with a reason",
       "pickupSoonMinutes": "Warning before a pickup (minutes)",
       "appointmentRiskMinutes": "Warning before an appointment (minutes)",
-      "runDaysAhead": "Create runs ahead (days)"
+      "runDaysAhead": "Create runs ahead (days)",
+      "tripOdometer": "Drivers enter the odometer at each pickup and drop-off (Medi-Cal in California needs it)"
     },
     "ruleHint": {
       "pickupWindowMinutes": "How long the pickup can last after its planned time.",
@@ -1283,6 +1301,7 @@
       "TIMED": "At a fixed time"
     },
     "windowHint": "Leave empty to use the company setting.",
+    "unsignedHint": "For example: signed on paper.",
     "milesHint": "When the payer counts the miles itself. The price starts with them.",
     "labelHint": "Use a neutral name such as Home or Clinic.",
     "notesHint": "Saved encrypted.",
@@ -1731,7 +1750,8 @@
       "approve": "Approve",
       "refuse": "Refuse"
     },
-    "claimed": "The price cannot change, because the trip is on an insurance claim:"
+    "claimed": "The price cannot change, because the trip is on an insurance claim:",
+    "milesOfOdometer": "From the odometer of the driver."
   },
   "invoices": {
     "title": "Invoices",
@@ -2636,5 +2656,69 @@
       "stopQuestion": "Why should the old claims count again?",
       "stopSentQuestion": "What did the payer say? The old claims stay at the payer, and you can try again."
     }
+  },
+  "tripLog": {
+    "title": "Trip log",
+    "text": "The proof of your trips for payers: real times, odometer and signatures. Print it or save it as a PDF. Trips that are not done yet have empty lines to fill in by hand.",
+    "print": "Print or save as PDF",
+    "from": "From",
+    "to": "To",
+    "stop": "Stop",
+    "payer": "Payer",
+    "allPayers": "All payers",
+    "noPayer": "Without a payer",
+    "driver": "Driver",
+    "allDrivers": "All drivers",
+    "trips": "{count, plural, one {# trip} other {# trips}}",
+    "mixed": "These trips belong to several payers. Choose one payer before you send the log, so that nobody sees the passengers of another payer.",
+    "gapsTitle": "{count, plural, one {Something is missing in # finished trip} other {Something is missing in # finished trips}}",
+    "moreGaps": "{count, plural, one {And # more trip.} other {And # more trips.}}",
+    "tripOf": "Trip {number, number, ::group-off}, {name}",
+    "gaps": {
+      "driver": "driver",
+      "vehicle": "vehicle",
+      "arrival": "arrival time",
+      "pickupTime": "pickup time",
+      "dropoffTime": "drop-off time",
+      "pickupOdometer": "odometer at pickup",
+      "dropoffOdometer": "odometer at drop-off",
+      "odometerOrder": "the odometer is lower at the drop-off",
+      "signature": "signature"
+    },
+    "emptyTitle": "No trips for this choice",
+    "emptyText": "Only trips that are on a run or already finished are in the log.",
+    "missing": "Missing",
+    "check": "Check",
+    "npi": "NPI {number}",
+    "date": "Date",
+    "run": "Run",
+    "noRun": "No run",
+    "vehicle": "Vehicle",
+    "vin": "VIN (last 6)",
+    "startOdometer": "Odometer at the start",
+    "endOdometer": "Odometer at the end",
+    "trip": "Trip",
+    "number": "No. {number, number, ::group-off}",
+    "passenger": "Passenger",
+    "places": "Places",
+    "planned": "Planned",
+    "arrived": "Arrived",
+    "pickedUp": "Picked up",
+    "droppedOff": "Dropped off",
+    "odometer": "Odometer",
+    "miles": "Miles",
+    "signature": "Signature",
+    "willCall": "On call",
+    "memberId": "ID {number}",
+    "escorts": "{count, plural, one {# companion} other {# companions}}",
+    "careAttendants": "{count, plural, one {# care attendant} other {# care attendants}}",
+    "outside": "Entered by the office",
+    "corrected": "Corrected later",
+    "unsigned": "No signature here: {reason}",
+    "sheet": "Sheet {number} of {total}",
+    "statement": "I drove these trips. The times, odometer readings and signatures on this sheet are true.",
+    "driverSignature": "Signature of the driver {name}",
+    "attendantSignature": "Name and signature of the attendant",
+    "officeSignature": "Checked by the office: name, signature, date"
   }
 }

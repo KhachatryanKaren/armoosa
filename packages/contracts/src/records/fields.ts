@@ -1,4 +1,4 @@
-import { WEEKDAYS } from '@armoosa/domain';
+import { MOST_ODOMETER, WEEKDAYS } from '@armoosa/domain';
 import { z } from 'zod';
 
 const nothingToNull = <T>(value: T | null | undefined): T | null => value ?? null;
@@ -6,6 +6,8 @@ const nothingToNull = <T>(value: T | null | undefined): T | null => value ?? nul
 export const wholeNumber = (min: number, max: number) => z.int().min(min).max(max);
 export const optionalWholeNumber = (min: number, max: number) =>
   wholeNumber(min, max).nullish().transform(nothingToNull);
+
+export const optionalOdometer = optionalWholeNumber(0, MOST_ODOMETER);
 
 /** Exact amounts travel as text, because JavaScript numbers round them. */
 const decimalText = (digits: number, decimals: number) =>

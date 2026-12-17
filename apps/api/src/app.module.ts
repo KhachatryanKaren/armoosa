@@ -62,6 +62,7 @@ import { OdometerController } from './vehicles/odometer.controller.js';
 import { TripController } from './trips/trip.controller.js';
 import { PassengerService } from './trips/passenger.service.js';
 import { AssignmentService } from './trips/assignment.service.js';
+import { TripLogService } from './trips/trip-log.service.js';
 import { TripImportService } from './trips/trip-import.service.js';
 import { TripService } from './trips/trip.service.js';
 
@@ -120,6 +121,7 @@ import { TripService } from './trips/trip.service.js';
     ImportService,
     PassengerService,
     AssignmentService,
+    TripLogService,
     TripImportService,
     TripService,
     RunUpdateService,

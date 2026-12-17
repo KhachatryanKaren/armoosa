@@ -20,6 +20,7 @@ import {
   isCharged,
   isFinished,
   noShowProblem,
+  odometerMiles,
   waitedMinutes,
   type ApprovalStatus,
   type ChargeLine,
@@ -664,13 +665,21 @@ export class ChargeService {
     lastRide: (route: Route) => LastRide | undefined,
   ): OpenedCharge['suggestion'] {
     if (row.status !== 'COMPLETED') {
-      return { loadedMiles: null, milesFrom: null, waitMinutes: null };
+      return { loadedMiles: null, milesBy: null, milesFrom: null, waitMinutes: null };
     }
-    const ownMiles = row.payerMiles?.toFixed(2) ?? null;
-    const last = ownMiles === null && row.stops.length === 0 ? lastRide(row) : undefined;
+    const driven = odometerMiles(row.pickupOdometer, row.dropoffOdometer);
+    const last = row.stops.length === 0 ? lastRide(row) : undefined;
+    const miles =
+      row.payerMiles !== null
+        ? ({ loadedMiles: row.payerMiles.toFixed(2), milesBy: 'payer' } as const)
+        : driven !== null && driven > 0
+          ? ({ loadedMiles: driven.toFixed(2), milesBy: 'odometer' } as const)
+          : last !== undefined
+            ? ({ loadedMiles: last.miles, milesBy: 'route' } as const)
+            : { loadedMiles: null, milesBy: null };
     return {
-      loadedMiles: ownMiles ?? last?.miles ?? null,
-      milesFrom: last?.day ?? null,
+      ...miles,
+      milesFrom: miles.milesBy === 'route' ? (last?.day ?? null) : null,
       waitMinutes: waited,
     };
   }

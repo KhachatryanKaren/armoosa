@@ -190,6 +190,8 @@ model CompanySettings {
   /// Runs of the run schedules are created this many days ahead every night. Zero: only by hand.
   runDaysAhead                Int          @default(14) @map("run_days_ahead")
   allowFinishedTripCorrection Boolean      @default(true) @map("allow_finished_trip_correction")
+  /// The driver app asks for the odometer at each pickup and drop-off.
+  tripOdometer                Boolean      @default(true) @map("trip_odometer")
   /// Everybody except drivers must use two-step login.
   twoStepRequired             Boolean      @default(false) @map("two_step_required")
   /// Printed on invoices, like the next four.
@@ -975,6 +977,10 @@ model Trip {
   vehicleId         String?    @map("vehicle_id") @db.Uuid
   pickedUpAt        DateTime?  @map("picked_up_at") @db.Timestamptz(3)
   droppedOffAt      DateTime?  @map("dropped_off_at") @db.Timestamptz(3)
+  pickupOdometer    Int?       @map("pickup_odometer")
+  dropoffOdometer   Int?       @map("dropoff_odometer")
+  /// Why nobody signed, encrypted.
+  unsignedReason    String?    @map("unsigned_reason")
   /// Done outside the system and written down afterwards.
   isOutside         Boolean    @default(false) @map("is_outside")
   outboundTripId    String?    @map("outbound_trip_id") @db.Uuid
@@ -1578,6 +1584,8 @@ model DriverShift {
   endedAt       DateTime? @map("ended_at") @db.Timestamptz(3)
   startOdometer Int?      @map("start_odometer")
   endOdometer   Int?      @map("end_odometer")
+  /// The driver signs the trip log: lines as an SVG path, encrypted.
+  signature     String?
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 

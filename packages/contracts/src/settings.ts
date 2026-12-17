@@ -34,6 +34,8 @@ export const companySettingsSchema = z.object({
   /** Runs are created this many days ahead every night. Zero: only by hand. */
   runDaysAhead: z.int().min(0).max(MAX_DAYS_AHEAD),
   allowFinishedTripCorrection: z.boolean(),
+  /** The driver app asks for the odometer at each pickup and drop-off. */
+  tripOdometer: z.boolean(),
   /** Everybody except drivers must use two-step login. */
   twoStepRequired: z.boolean(),
   /** Printed on invoices. */

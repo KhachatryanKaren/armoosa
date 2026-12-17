@@ -90,6 +90,14 @@
     page: claim-form;
     break-inside: avoid;
   }
+  /* One sheet of the trip log for each run. Its table is wide. */
+  @page trip-log {
+    size: letter landscape;
+    margin: 9mm;
+  }
+  .log-sheet {
+    page: trip-log;
+  }
   /* Letters with exactly 10 characters to an inch. */
   .claim-text {
     font:

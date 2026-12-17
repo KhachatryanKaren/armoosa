@@ -169,6 +169,7 @@ function SettingsForm({ url, saved }: { url: string; saved: CompanySettings }) {
             label={t('rule.allowFinishedTripCorrection')}
             {...register('allowFinishedTripCorrection')}
           />
+          <Checkbox label={t('rule.tripOdometer')} {...register('tripOdometer')} />
         </Panel>
         <Panel className="p-5">
           <h2 className="font-semibold">{t('security')}</h2>

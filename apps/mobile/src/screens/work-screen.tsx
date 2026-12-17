@@ -9,10 +9,12 @@ import { useColors } from '../theme';
 import { errorText, texts } from '../texts';
 import { Button, Label, Notice } from '../ui';
 import type { StepAction } from '../work/actions';
+import { knownReadings } from '../work/odometer';
 import type { TrackingStatus } from '../work/tracking';
 import { openShiftOf, useRecording } from '../work/use-recording';
 import { useWork, type WatchOffice } from '../work/use-work';
 import type { WorkSnapshot, WorkStore } from '../work/work-store';
+import { FinishForm } from './finish-form';
 import { InspectionForm } from './inspection-form';
 import { PlanNotice } from './plan-notice';
 import { RunCard } from './run-card';
@@ -34,6 +36,7 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
     readonly runId: string;
     readonly phase: InspectionPhase;
   } | null>(null);
+  const [finishingId, setFinishingId] = useState<string | null>(null);
   const { work } = snapshot;
   const planNotice = work !== null && (
     <PlanNotice
@@ -42,7 +45,7 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
       onRead={() => store.confirmPlan()}
     />
   );
-  const isInside = openedId !== null || inspecting !== null;
+  const isInside = openedId !== null || inspecting !== null || finishingId !== null;
 
   // The back button of Android goes to the list and does not close the app.
   useEffect(() => {
@@ -52,6 +55,7 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
       setOpenedId(null);
       setInspecting(null);
+      setFinishingId(null);
       return true;
     });
     return () => listener.remove();
@@ -68,6 +72,7 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
         trip={trip}
         isOnShift={run.shift !== null && run.shift.endedAt === null}
         work={work}
+        known={knownReadings(run)}
         notice={planNotice}
         following={run.trips.find(({ status }) => driverSteps(status).length > 0) ?? null}
         onOpen={setOpenedId}
@@ -96,6 +101,21 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
             at: Date.now(),
           });
           setInspecting(null);
+        }}
+      />
+    );
+  }
+
+  const finishing = work?.runs.find(({ id }) => id === finishingId);
+  if (finishing !== undefined) {
+    return (
+      <FinishForm
+        known={knownReadings(finishing)}
+        onBack={() => setFinishingId(null)}
+        onSave={(odometer, signature) => {
+          const { id: runId } = finishing;
+          store.add({ id: randomId(), kind: 'finish', runId, at: Date.now(), odometer, signature });
+          setFinishingId(null);
         }}
       />
     );
@@ -149,9 +169,17 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
                     hasOtherShift={openShift !== undefined && openShift.id !== run.id}
                     onOpen={setOpenedId}
                     onInspect={(phase) => setInspecting({ runId: run.id, phase })}
-                    onShift={(kind, odometer) => {
-                      store.add({ id: randomId(), kind, runId: run.id, at: Date.now(), odometer });
-                    }}
+                    onStart={(odometer) =>
+                      store.add({
+                        id: randomId(),
+                        kind: 'start',
+                        runId: run.id,
+                        at: Date.now(),
+                        odometer,
+                        signature: null,
+                      })
+                    }
+                    onFinish={() => setFinishingId(run.id)}
                   />
                 ))}
             </View>

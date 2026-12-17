@@ -113,6 +113,7 @@ The items marked done were tested with an in-memory database. They start working
 - [x] The same driver screens on the website: a driver who signs in there sees them instead of the office
 - [x] App start, login, driver connected to a user (required on the Team page, where a new driver can be added too)
 - [x] Shift, trip steps, signature
+- [x] Odometer at each pickup and drop-off, the reason when nobody signs, and the signature of the driver at the end of the shift. A company can turn the odometer off
 - [ ] Try the app on a real Android phone and a real iPhone, most of all GPS with a locked screen. This needs a development build, because Expo Go gives no location in the background
 - [x] A connection that breaks exactly while the login is renewed does not sign the driver out, in the app and on the website. The same works for the office
 - [x] GPS recording from the start to the end of the shift, at most 16 hours. Works without internet. The board shows the last position as numbers and warns after 10 minutes without one
@@ -129,6 +130,7 @@ The items marked done were tested with an in-memory database. They start working
 - [x] Payers, rate schedules, authorizations
 - [x] Trip charges: miles by hand, the rest from the rate of the payer. The prices are saved with the trip, and a correction asks for a new check
 - [x] Miles of the payer on the trip, by hand or from the imported list. One page prices up to 100 finished trips together, with these miles or the miles of the last trip on the same route
+- [x] Trip log to print or save as a PDF, by day, payer and driver. Missing details are marked, and trips that are not done yet have empty lines for handwriting
 - [x] No-shows are charged by the rules of the payer
 - [x] Approval of a no-show without a recorded arrival by a second person, when the payer allows it
 - [x] Proof of a no-show: location and call attempt from the driver app
