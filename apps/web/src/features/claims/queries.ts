@@ -9,6 +9,7 @@ import {
   type ClaimPreviewQuery,
   type ClaimSetupInput,
   type NewClaimBatchInput,
+  type VoidClaimsInput,
 } from '@armoosa/contracts';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -128,6 +129,16 @@ export function useAnswerFile() {
       return { content, result };
     },
     onSettled: (_data, _error, { save }) => (save ? refresh() : undefined),
+  });
+}
+
+/** Creates a file that asks the payer to cancel claims of this one. */
+export function useVoidClaims(id: string) {
+  const { path } = useCompany();
+  return useMutation({
+    mutationFn: (input: VoidClaimsInput) =>
+      api.submit('POST', path(`claims/batches/${id}/void`), input, z.object({ id: z.string() })),
+    onSettled: useRefresh(),
   });
 }
 

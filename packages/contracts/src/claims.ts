@@ -11,6 +11,7 @@ import {
 } from '@armoosa/domain';
 import { z } from 'zod';
 import { idSchema, optionalTextSchema as optionalText } from './common.js';
+import { cancelReasonSchema } from './invoices.js';
 import {
   date,
   inOrder,
@@ -111,6 +112,8 @@ export const claimBatchSchema = z.object({
   id: idSchema,
   number: z.int(),
   state: z.enum(CLAIM_BATCH_STATES),
+  /** It cancels claims of another file at the payer and bills nothing. */
+  isVoid: z.boolean(),
   payerId: idSchema,
   payerName: z.string(),
   from: day,
@@ -136,12 +139,16 @@ export const claimBatchPageSchema = z.object({
 });
 export type ClaimBatchPage = z.infer<typeof claimBatchPageSchema>;
 
-/** A claim in another file that replaces this one, or that this one replaces. */
-const otherClaim = z.object({ number: z.string(), batchId: idSchema }).nullable();
+/** A claim in another file that replaces or cancels this one, or the other way around. */
+const otherClaim = z
+  .object({ number: z.string(), batchId: idSchema, isVoid: z.boolean() })
+  .nullable();
 
 export const openedClaimBatchSchema = z.object({
   batch: claimBatchSchema,
   currency: z.string(),
+  /** Whether the payer takes corrected and cancelled claims in a file. */
+  takesChanges: z.boolean(),
   claims: z.array(
     z.object({
       id: idSchema,
@@ -153,7 +160,7 @@ export const openedClaimBatchSchema = z.object({
       codes: z.array(z.string()),
       total: amount,
       cancelReason: z.string().nullable(),
-      /** Cancelled, but the payer keeps it until a new claim replaces it. */
+      /** Cancelled, but the payer keeps it until another claim replaces or cancels it. */
       isCorrected: z.boolean(),
       corrects: otherClaim,
       correctedBy: otherClaim,
@@ -207,6 +214,12 @@ export const newClaimAnswerSchema = z
     },
   );
 export type NewClaimAnswerInput = z.infer<typeof newClaimAnswerSchema>;
+
+/** Asks the payer to cancel claims that it already has. */
+export const voidClaimsSchema = cancelReasonSchema.extend({
+  claimIds: z.array(idSchema).min(1).max(5000),
+});
+export type VoidClaimsInput = z.infer<typeof voidClaimsSchema>;
 
 /** Enough for the most claims. */
 export const MAX_ANSWER_FILE_BYTES = 3 * 1024 * 1024;
@@ -337,6 +350,7 @@ export const claimFileSchema: z.ZodType<ClaimFile> = z.object({
       number: z.string(),
       // Older files do not have it.
       replaces: z.string().nullable().default(null),
+      isVoid: z.boolean().default(false),
       patient: z.object({
         id: z.string(),
         firstName: z.string(),

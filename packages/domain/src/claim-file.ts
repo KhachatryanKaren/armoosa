@@ -38,7 +38,11 @@ export interface ClaimFile {
     readonly providerNumber: string | null;
     readonly sendsAddresses: boolean;
   };
-  readonly claims: readonly (ClaimContent & { readonly number: string })[];
+  readonly claims: readonly (ClaimContent & {
+    readonly number: string;
+    /** Cancels the claim in `replaces`. Everything else must be the same as in that claim. */
+    readonly isVoid: boolean;
+  })[];
 }
 
 const VERSION = '005010X222A1';
@@ -53,6 +57,13 @@ const FILING_CODES: Readonly<Record<ClaimType, string>> = {
 };
 
 const ID_TYPES: Readonly<Record<ClaimIdType, string>> = { MUTUAL: 'ZZ', TAX_ID: '30', DUNS: '01' };
+
+/** What a claim does with the one before it. Box 22 of the paper form has the same codes. */
+export const claimFrequency = ({
+  replaces,
+  isVoid,
+}: Pick<ClaimFile['claims'][number], 'replaces' | 'isVoid'>): '1' | '7' | '8' =>
+  isVoid ? '8' : replaces === null ? '1' : '7';
 
 const digits = (text: string) => text.replace(/\D/g, '');
 /** Numbers have no zeros at the end: `50.00` is `50`. */
@@ -168,7 +179,7 @@ export function write837P(file: ClaimFile): string {
       number(claim.total),
       '',
       '',
-      `${payer.placeOfService}:B:${claim.replaces === null ? '1' : '7'}`,
+      `${payer.placeOfService}:B:${claimFrequency(claim)}`,
       'Y',
       'A',
       'Y',

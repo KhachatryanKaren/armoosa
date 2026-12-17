@@ -9,6 +9,7 @@ import {
   markSentSchema,
   newClaimAnswerSchema,
   newClaimBatchSchema,
+  voidClaimsSchema,
   type AnswerFileInput,
   type AnswerFileResult,
   type ClaimBatchPage,
@@ -22,6 +23,7 @@ import {
   type NewClaimAnswerInput,
   type NewClaimBatchInput,
   type OpenedClaimBatch,
+  type VoidClaimsInput,
 } from '@armoosa/contracts';
 import {
   Body,
@@ -39,6 +41,7 @@ import { ClaimAnswerFileService } from './claim-answer-file.service.js';
 import { ClaimAnswerService } from './claim-answer.service.js';
 import { ClaimSetupService } from './claim-setup.service.js';
 import { ClaimService } from './claim.service.js';
+import { ClaimVoidService } from './claim-void.service.js';
 
 @Controller('companies/:companyId/claims')
 export class ClaimController {
@@ -47,6 +50,7 @@ export class ClaimController {
     private readonly answers: ClaimAnswerService,
     private readonly answerFiles: ClaimAnswerFileService,
     private readonly setups: ClaimSetupService,
+    private readonly voids: ClaimVoidService,
   ) {}
 
   @Get('setup')
@@ -149,6 +153,17 @@ export class ClaimController {
     @Body({ schema: cancelReasonSchema }) { reason }: { reason: string },
   ): Promise<void> {
     return this.claims.cancel(member, id, null, reason);
+  }
+
+  /** Creates a file that asks the payer to cancel claims. */
+  @Post('batches/:id/void')
+  @Requires('claims:edit')
+  voidClaims(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: voidClaimsSchema }) input: VoidClaimsInput,
+  ): Promise<{ id: string }> {
+    return this.voids.create(member, id, input);
   }
 
   @Post('batches/:id/claims/:claimId/cancel')

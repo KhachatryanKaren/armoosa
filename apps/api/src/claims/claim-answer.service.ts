@@ -4,11 +4,13 @@ import {
   claimStanding,
   fromHundredths,
   placeOf,
+  takesClaimChanges,
   toHundredths,
   toLocal,
   type ClaimAnswer,
   type ClaimAnswerKind,
   type ClaimStanding,
+  type ClaimType,
   type NewAnswer,
 } from '@armoosa/domain';
 import { Injectable } from '@nestjs/common';
@@ -17,7 +19,7 @@ import { AuditService } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
 import { conflict, invalid, notFound } from '../common/app-error.js';
 
-const notAllowed = () =>
+export const notAllowed = () =>
   conflict('claim_step_not_allowed', 'Somebody may have just changed these claims');
 
 const dayOf = (date: Date) => date.toISOString().slice(0, 10);
@@ -37,18 +39,28 @@ export async function lockBatch(
   tx: Transaction,
   companyId: string,
   id: string,
-): Promise<{ isTest: boolean; isSent: boolean }> {
+): Promise<{ isTest: boolean; isSent: boolean; isVoid: boolean; claimType: ClaimType }> {
   await tx.$queryRaw`
     SELECT id FROM "claim_batch"
     WHERE id = ${id}::uuid AND "company_id" = ${companyId}::uuid FOR UPDATE`;
   const row = await tx.claimBatch.findFirst({
     where: { id, companyId },
-    select: { isTest: true, sentAt: true },
+    select: {
+      isTest: true,
+      isVoid: true,
+      sentAt: true,
+      payer: { select: { claimType: true } },
+    },
   });
   if (row === null) {
     throw notFound();
   }
-  return { isTest: row.isTest, isSent: !row.isTest && row.sentAt !== null };
+  return {
+    isTest: row.isTest,
+    isVoid: row.isVoid,
+    isSent: !row.isTest && row.sentAt !== null,
+    claimType: row.payer.claimType as ClaimType,
+  };
 }
 
 export interface ClaimChange {
@@ -69,7 +81,11 @@ export class ClaimAnswerService {
     const { companyId } = member;
     const { claimIds, kind, answeredOn, amount, ...rest } = input;
     return member.run(async (tx) => {
-      await this.lockSent(tx, companyId, batchId);
+      const { isVoid } = await this.lockSent(tx, companyId, batchId);
+      if (isVoid && kind === 'PAID') {
+        // Nobody pays for a cancellation.
+        throw notAllowed();
+      }
       const { timezone } = await tx.companySettings.findUniqueOrThrow({ where: { companyId } });
       if (answeredOn > toLocal(new Date(), timezone).day) {
         throw invalid({ answeredOn: 'future_date' });
@@ -196,10 +212,13 @@ export class ClaimAnswerService {
   correct(member: Member, batchId: string, claimId: string, reason: string): Promise<void> {
     const { companyId } = member;
     return member.run(async (tx) => {
-      await this.lockSent(tx, companyId, batchId);
+      const { isVoid, claimType } = await this.lockSent(tx, companyId, batchId);
       const [claim] = await this.load(tx, companyId, batchId, [claimId]);
-      if (claim === undefined) {
+      if (isVoid || claim === undefined) {
         throw notAllowed();
+      }
+      if (!takesClaimChanges(claimType)) {
+        throw conflict('claim_medicare', 'Medicare refuses every claim that is not an original');
       }
       if (claim.payerNumber === null) {
         throw conflict('claim_no_payer_number', 'A correction needs the number of the payer');
@@ -223,11 +242,12 @@ export class ClaimAnswerService {
     });
   }
 
-  private async lockSent(tx: Transaction, companyId: string, batchId: string): Promise<void> {
-    const { isSent } = await lockBatch(tx, companyId, batchId);
-    if (!isSent) {
+  private async lockSent(tx: Transaction, companyId: string, batchId: string) {
+    const batch = await lockBatch(tx, companyId, batchId);
+    if (!batch.isSent) {
       throw conflict('claim_not_sent', 'Only a sent file can have answers');
     }
+    return batch;
   }
 
   /** Claims that are not cancelled, with the answers that count, oldest first. */

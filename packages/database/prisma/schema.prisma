@@ -1290,6 +1290,8 @@ model ClaimBatch {
   payerId     String    @map("payer_id") @db.Uuid
   number      Int
   isTest      Boolean   @map("is_test")
+  /// Asks the payer to cancel claims of another file. It does not bill anything.
+  isVoid      Boolean   @default(false) @map("is_void")
   periodFrom  DateTime  @map("period_from") @db.Date
   periodTo    DateTime  @map("period_to") @db.Date
   currency    String    @db.Char(3)
@@ -1322,9 +1324,9 @@ model Claim {
   total        Decimal  @db.Decimal(14, 2)
   /// Why it was wrong. Its trips can be billed again.
   cancelReason String?  @map("cancel_reason")
-  /// Cancelled here, but the payer keeps it until a new claim replaces it.
+  /// Cancelled here, but the payer keeps it until another claim replaces or cancels it.
   isCorrected  Boolean  @default(false) @map("is_corrected")
-  /// The claim that this one replaces at the payer.
+  /// The claim that this one replaces or cancels at the payer.
   correctsId   String?  @map("corrects_id") @db.Uuid
   /// What the answers say together. `null` while there is none.
   answer       String?

@@ -32,12 +32,20 @@ export type SavedClaim = OpenedClaimBatch['claims'][number];
 interface ClaimAnswerSheetProps {
   readonly batchId: string;
   readonly currency: string;
+  /** The claims ask the payer to cancel others, so nobody pays for them. */
+  readonly isVoid: boolean;
   /** One claim, or all claims that wait for the same answer. */
   readonly claims: readonly SavedClaim[];
   readonly onClose: () => void;
 }
 
-export function ClaimAnswerSheet({ batchId, currency, claims, onClose }: ClaimAnswerSheetProps) {
+export function ClaimAnswerSheet({
+  batchId,
+  currency,
+  isVoid,
+  claims,
+  onClose,
+}: ClaimAnswerSheetProps) {
   const t = useTranslations('claims.answer');
   const errorText = useErrorText();
   const fieldError = useFieldErrorText();
@@ -53,7 +61,7 @@ export function ClaimAnswerSheet({ batchId, currency, claims, onClose }: ClaimAn
   >({
     schema: newClaimAnswerSchema,
     defaultValues: {
-      kind: 'PAID',
+      kind: isVoid ? 'ACCEPTED' : 'PAID',
       answeredOn: format.today,
       amount: left,
       payerNumber: single?.payerNumber ?? '',
@@ -72,6 +80,10 @@ export function ClaimAnswerSheet({ batchId, currency, claims, onClose }: ClaimAn
   type Name = 'kind' | 'answeredOn' | 'amount' | 'payerNumber' | 'reference' | 'note';
   const problem = (name: Name) => fieldError(formState.errors[name]?.message);
   const isDone = single !== undefined && Number(left) === 0;
+  const kinds = CLAIM_ANSWERS.filter((name) => !isVoid || name !== 'PAID');
+  const kindText = (name: ClaimAnswerKind) =>
+    t(isVoid && name !== 'PAID' ? `voidKinds.${name}` : `kinds.${name}`);
+  const kindHint = t(isVoid && kind !== 'PAID' ? `voidHints.${kind}` : `kindHints.${kind}`);
 
   return (
     <Sheet
@@ -100,28 +112,22 @@ export function ClaimAnswerSheet({ batchId, currency, claims, onClose }: ClaimAn
           {single !== undefined && (
             <p>
               {single.memberName}, {format.day(single.serviceDate)}
-              <span className="text-muted block">
-                {t('paidOf', {
-                  paid: format.money(single.paid, currency),
-                  total: format.money(single.total, currency),
-                })}
-              </span>
+              {!isVoid && (
+                <span className="text-muted block">
+                  {t('paidOf', {
+                    paid: format.money(single.paid, currency),
+                    total: format.money(single.total, currency),
+                  })}
+                </span>
+              )}
             </p>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              id="kind"
-              label={t('kind')}
-              hint={t(`kindHints.${kind}`)}
-              error={problem('kind')}
-            >
-              <Select
-                {...fieldAria('kind', problem('kind'), t(`kindHints.${kind}`))}
-                {...register('kind')}
-              >
-                {CLAIM_ANSWERS.map((name) => (
+            <Field id="kind" label={t('kind')} hint={kindHint} error={problem('kind')}>
+              <Select {...fieldAria('kind', problem('kind'), kindHint)} {...register('kind')}>
+                {kinds.map((name) => (
                   <option key={name} value={name} disabled={name === 'PAID' && isDone}>
-                    {t(`kinds.${name}`)}
+                    {kindText(name)}
                   </option>
                 ))}
               </Select>

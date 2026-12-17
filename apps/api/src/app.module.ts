@@ -26,6 +26,7 @@ import { ClaimController } from './claims/claim.controller.js';
 import { ClaimService } from './claims/claim.service.js';
 import { ClaimAnswerFileService } from './claims/claim-answer-file.service.js';
 import { ClaimAnswerService } from './claims/claim-answer.service.js';
+import { ClaimVoidService } from './claims/claim-void.service.js';
 import { ClaimSetupService } from './claims/claim-setup.service.js';
 import { loggerOptions } from './config/logger.js';
 import { DatabaseModule } from './database/database.module.js';
@@ -123,6 +124,7 @@ import { TripService } from './trips/trip.service.js';
     InvoiceService,
     ClaimAnswerService,
     ClaimAnswerFileService,
+    ClaimVoidService,
     ClaimSetupService,
     ClaimService,
     ReportService,

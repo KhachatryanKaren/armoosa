@@ -1,4 +1,4 @@
-import type { ClaimFile } from './claim-file.js';
+import { claimFrequency, type ClaimFile } from './claim-file.js';
 import { addAmounts, cleanText, parseAddress, type ClaimTrip, type ClaimType } from './claims.js';
 
 /**
@@ -258,8 +258,7 @@ export function fillClaimForms(file: ClaimFile, mailingAddress: string | null): 
         sheet.exact('21', 40 + Math.floor(position / 4), column, 7, code);
       });
       if (claim.replaces !== null) {
-        // 7 stands for a claim that replaces another one.
-        sheet.text('22', 40, 50, 11, '7');
+        sheet.text('22', 40, 50, 11, claimFrequency(claim));
         sheet.exact('22', 40, 61, 18, cleanText(claim.replaces));
       }
       sheet.exact('23', 42, 50, 29, cleanText(claim.authorization ?? '').replace(/[\s-]/g, ''));

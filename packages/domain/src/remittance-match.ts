@@ -49,6 +49,10 @@ export interface SavedClaimState {
   readonly number: string;
   readonly total: string;
   readonly state: 'OPEN' | 'NOT_SENT' | 'CANCELLED';
+  /** It asks the payer to cancel another claim. */
+  readonly isVoid: boolean;
+  /** The number of our claim that asks the payer to cancel this one. */
+  readonly voidedBy: string | null;
   /** The ones that count, oldest first. */
   readonly answers: readonly DatedAnswer[];
 }
@@ -163,6 +167,16 @@ class ClaimBook {
     return claimStanding(this.all);
   }
 
+  /** The payer has done what a cancellation asks for. */
+  confirm(answer: NewAnswer): RemittedState {
+    if (this.standing().answer === 'ACCEPTED') {
+      return 'KNOWN';
+    }
+    this.all.splice(placeOf(this.all, answer.answeredOn), 0, answer);
+    this.added.push(answer);
+    return 'NEW';
+  }
+
   add(answer: NewAnswer, isReversal: boolean, reversed: bigint): RemittedState {
     const known = this.unseen.findIndex((other) => isSame(other, answer, isReversal));
     if (known !== -1) {
@@ -197,11 +211,11 @@ export function matchRemittances(
   const books = new Map(claims.map((claim) => [claim.number, new ClaimBook(claim)]));
 
   const stateOf = (
+    book: ClaimBook | undefined,
     claim: RemittedClaim,
     kind: ClaimAnswerKind | null,
     payment: Remittance,
   ): RemittedState => {
-    const book = books.get(claim.number);
     if (book === undefined) {
       return 'NOT_FOUND';
     }
@@ -217,31 +231,39 @@ export function matchRemittances(
       return 'OTHER_PRICE';
     }
     const paidOn = payment.paidOn ?? today;
-    return book.add(
-      {
-        kind,
-        amount: kind === 'PAID' ? claim.paid : null,
-        payerNumber: claim.payerNumber,
-        reference: payment.reference,
-        // A bank transfer can be a few days ahead, but the payer has answered already.
-        answeredOn: paidOn > today ? today : paidOn,
-        note: noteOf(claim, kind),
-      },
-      isReversal,
-      -toCents(claim.paid),
-    );
+    const answer = {
+      kind,
+      amount: kind === 'PAID' ? claim.paid : null,
+      payerNumber: claim.payerNumber,
+      reference: payment.reference,
+      // A bank transfer can be a few days ahead, but the payer has answered already.
+      answeredOn: paidOn > today ? today : paidOn,
+      note: noteOf(claim, kind),
+    };
+    return book.saved.isVoid
+      ? book.confirm(answer)
+      : book.add(answer, isReversal, -toCents(claim.paid));
+  };
+
+  const read = (claim: RemittedClaim) => {
+    const named = books.get(claim.number);
+    const isReversal = claim.status === REVERSAL;
+    // The payer names the old claim, but it is the cancellation that waits for this answer.
+    const book =
+      (isReversal && named !== undefined && books.get(named.saved.voidedBy ?? '')) || named;
+    const kind = book?.saved.isVoid === true ? (isReversal ? 'ACCEPTED' : null) : kindOf(claim);
+    return { book, kind, note: noteOf(claim, kind) };
   };
 
   const first = payments.map((payment) => {
     const isOurs = isOwn(payment, setup);
     const lines = payment.claims.map((claim) => {
-      const kind = kindOf(claim);
-      const state = isOurs ? stateOf(claim, kind, payment) : 'OTHER_COMPANY';
-      const book = books.get(claim.number);
+      const { book, kind, note } = read(claim);
+      const state = isOurs ? stateOf(book, claim, kind, payment) : 'OTHER_COMPANY';
       if (book !== undefined && STOPPING.includes(state)) {
         book.problem ??= state;
       }
-      return { claim, kind, state, note: noteOf(claim, kind) };
+      return { book, line: { claim, kind, state, note } };
     });
     return { payment, isOurs, lines };
   });
@@ -249,12 +271,12 @@ export function matchRemittances(
   return {
     payments: first.map((matched) => ({
       ...matched,
-      lines: matched.lines.map((line) => ({
+      lines: matched.lines.map(({ book, line }) => ({
         ...line,
         // Half of the answers would leave a claim with a wrong amount. The first problem is the cause.
         state:
           line.state === 'NEW' || STOPPING.includes(line.state)
-            ? (books.get(line.claim.number)?.problem ?? line.state)
+            ? (book?.problem ?? line.state)
             : line.state,
       })),
     })),

@@ -43,7 +43,15 @@ const paidBefore = (amount: string, change: Partial<DatedAnswer> = {}): DatedAns
 const saved = (
   answers: DatedAnswer[] = [],
   change: Partial<SavedClaimState> = {},
-): SavedClaimState => ({ number: 'C000001', total: '70.00', state: 'OPEN', answers, ...change });
+): SavedClaimState => ({
+  number: 'C000001',
+  total: '70.00',
+  state: 'OPEN',
+  isVoid: false,
+  voidedBy: null,
+  answers,
+  ...change,
+});
 
 const match = (payments: Remittance[], claims = [saved()]) => {
   const { payments: matched, changes } = matchRemittances(payments, claims, SETUP, TODAY);
@@ -179,6 +187,28 @@ describe('matchRemittances', () => {
     expect(to({ payeeNpi: '1111111112' })).toBe('OTHER_COMPANY');
     expect(to({ payeeNpi: '1111111112', payeeTaxId: '123456789' })).toBe('NEW');
     expect(to({ payeeNpi: null })).toBe('NEW');
+  });
+
+  it('confirms a cancellation when the payer takes the old claim back', () => {
+    const old = saved([paidBefore('60.00')], { state: 'CANCELLED', voidedBy: 'C000002' });
+    const cancellation = saved([], { number: 'C000002', isVoid: true });
+    const file = [payment([reversal('-60.00')])];
+    const { matched, states, changed } = match(file, [old, cancellation]);
+    expect({ states, changed }).toEqual({ states: ['NEW'], changed: ['C000002'] });
+    expect(matched[0]?.lines).toMatchObject([{ kind: 'ACCEPTED', note: 'CLP-22' }]);
+
+    const accepted = paidBefore('0', { kind: 'ACCEPTED', amount: null, reference: null });
+    const done = saved([accepted], { number: 'C000002', isVoid: true });
+    expect(match(file, [old, done]).states).toEqual(['KNOWN']);
+    const unsent = { ...cancellation, state: 'NOT_SENT' as const };
+    expect(match(file, [old, unsent]).states).toEqual(['NOT_SENT']);
+
+    // Some payers may answer with the number of the cancellation.
+    const named = (claim: RemittedClaim) =>
+      match([payment([{ ...claim, number: 'C000002' }])], [old, cancellation]).states;
+    expect(named(reversal('-60.00'))).toEqual(['NEW']);
+    expect(named(line({ paid: '0.00' }))).toEqual(['UNKNOWN_STATUS']);
+    expect(named(reversal('-60.00', { charged: '-71.00' }))).toEqual(['OTHER_PRICE']);
   });
 
   it('never saves a day in the future, and puts a late file at its day', () => {

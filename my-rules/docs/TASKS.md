@@ -148,7 +148,7 @@ How it works and where the rules come from: [CLAIMS.md](CLAIMS.md).
 - [x] Answers of payers: accepted, refused, paid, with the claim number of the payer. Corrected claims that replace the old one
 - [x] Read the answers from the file of the payer (835), so nobody types them
 - [ ] Read the first 835 file of a real payer (needs a customer)
-- [ ] Cancel a claim at the payer with a file (frequency code 8)
+- [x] Cancel a claim at the payer with a file (frequency code 8). Medicare does not take corrected or cancelled claims
 - [ ] Claims for ambulances (they need more fields than vans)
 - [ ] Clearinghouse connection (needs a contract)
 

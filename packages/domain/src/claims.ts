@@ -12,6 +12,12 @@ export const CLAIM_TYPES = [
 ] as const;
 export type ClaimType = (typeof CLAIM_TYPES)[number];
 
+/**
+ * Whether a file can correct or cancel a claim. Medicare refuses every claim that is not an
+ * original. It must be asked to open a claim again.
+ */
+export const takesClaimChanges = (type: ClaimType): boolean => type !== 'CLAIM_MEDICARE';
+
 /** How a sender or receiver of claim files is identified. */
 export const CLAIM_ID_TYPES = ['MUTUAL', 'TAX_ID', 'DUNS'] as const;
 export type ClaimIdType = (typeof CLAIM_ID_TYPES)[number];
@@ -311,6 +317,8 @@ export const CLAIM_TRIP_PROBLEMS = [
   'no_show_code',
   // Found later, when all trips of a corrected claim are compared.
   'correction',
+  // The old claim is cancelled, but the payer does not know it yet.
+  'cancellation',
 ] as const;
 export type ClaimTripProblem = (typeof CLAIM_TRIP_PROBLEMS)[number];
 

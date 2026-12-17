@@ -4,10 +4,11 @@ import type { OpenedClaimBatch } from '@armoosa/contracts';
 import { ArrowLeft, Download, Printer } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button, buttonClasses } from '@/components/button';
 import { classes } from '@/components/classes';
-import { EmptyState, Notice, Skeleton } from '@/components/feedback';
+import { Badge, EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { Panel } from '@/components/layout';
 import { ReasonForm } from '@/components/reason-form';
 import { useCompany } from '@/features/auth/session';
@@ -15,7 +16,7 @@ import { useFormat } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
 import { ClaimAnswers, ClaimAnswerSheet, type SavedClaim } from './claim-answer-sheet';
 import { ClaimAnswerBadge, ClaimStateBadge } from './claim-state';
-import { useClaimDownload, useClaimStep, useOpenedClaimBatch } from './queries';
+import { useClaimDownload, useClaimStep, useOpenedClaimBatch, useVoidClaims } from './queries';
 
 export function ClaimBatchPage({ id }: { id: string }) {
   const t = useTranslations('claims');
@@ -43,19 +44,30 @@ export function ClaimBatchPage({ id }: { id: string }) {
   );
 }
 
+/** Corrected, and not cancelled at the payer. */
+const isReplaced = ({ isCorrected, correctedBy }: SavedClaim) =>
+  isCorrected && correctedBy?.isVoid !== true;
+
+/** What the person must give a reason for. Without a claim it is for all of them. */
+interface Asked {
+  /** `cancel` happens only here, `void` also at the payer. */
+  readonly step: 'cancel' | 'correct' | 'void';
+  readonly claim?: SavedClaim;
+}
+
 function SavedBatch({ opened }: { opened: OpenedClaimBatch }) {
   const t = useTranslations('claims');
   const errorText = useErrorText();
   const format = useFormat();
   const { can, company } = useCompany();
   const mayEdit = can('claims:edit');
-  const { batch, claims, currency } = opened;
+  const router = useRouter();
+  const { batch, claims, currency, takesChanges } = opened;
+  const { isVoid } = batch;
   const step = useClaimStep(batch.id);
+  const voidClaims = useVoidClaims(batch.id);
   const download = useClaimDownload(batch.id);
-  /** What the person must give a reason for. Without a claim it is for all of them. */
-  const [asked, setAsked] = useState<{ step: 'cancel' | 'correct'; claim?: SavedClaim } | null>(
-    null,
-  );
+  const [asked, setAsked] = useState<Asked | null>(null);
   const [answering, setAnswering] = useState<readonly SavedClaim[] | null>(null);
 
   const isOpen = batch.state === 'READY' || batch.state === 'SENT';
@@ -66,20 +78,71 @@ function SavedBatch({ opened }: { opened: OpenedClaimBatch }) {
   const hasAnswers = isSent || claims.some(({ answers }) => answers.length > 0);
   const waiting = claims.filter(
     ({ cancelReason, answer }) =>
-      cancelReason === null && (answer === null || answer === 'ACCEPTED'),
+      cancelReason === null && (answer === null || (answer === 'ACCEPTED' && !isVoid)),
   );
+  /** The payer has the claim, so only another file can cancel it. */
+  const mustBeVoid = (claim: SavedClaim) =>
+    isSent &&
+    !isVoid &&
+    takesChanges &&
+    claim.payerNumber !== null &&
+    claim.answer !== 'REFUSED' &&
+    (claim.cancelReason === null || (claim.isCorrected && claim.correctedBy === null));
+  const atPayer = claims.filter((claim) => claim.cancelReason === null && mustBeVoid(claim));
+  const mayCancel = (claim: SavedClaim) =>
+    Number(claim.paid) === 0 && !(isVoid && claim.answer === 'ACCEPTED');
+  const mayCancelAll =
+    isOpen &&
+    atPayer.length === 0 &&
+    claims.every((claim) => claim.cancelReason !== null || mayCancel(claim));
   const ask = (next: typeof asked) => {
     step.reset();
+    voidClaims.reset();
     setAsked(next);
     window.scrollTo({ top: 0 });
+  };
+  const save = (reason: string) => {
+    if (asked?.step === 'void') {
+      const chosen = asked.claim === undefined ? atPayer : [asked.claim];
+      voidClaims.mutate(
+        { claimIds: chosen.map(({ id }) => id), reason },
+        // The new file must go to the payer, so the person sees it at once.
+        { onSuccess: ({ id }) => router.push(`/${company.slug}/claims/${id}`) },
+      );
+    } else if (asked !== null) {
+      const rest =
+        asked.claim === undefined ? '/cancel' : `/claims/${asked.claim.id}/${asked.step}`;
+      step.mutate({ rest, body: { reason } }, { onSuccess: () => setAsked(null) });
+    }
+  };
+  const question = ({ step: name, claim }: Asked) => {
+    const number = claim?.number ?? '';
+    if (name === 'correct') {
+      return t('answer.correctQuestion', { number });
+    }
+    if (isVoid) {
+      return t(isSent ? 'void.stopSentQuestion' : 'void.stopQuestion');
+    }
+    return claim === undefined ? t('cancelAllQuestion') : t('cancelQuestion', { number });
+  };
+  const actionOf = ({ step: name, claim }: Asked) => {
+    if (name === 'correct') {
+      return t('answer.correct');
+    }
+    if (name === 'void') {
+      return t('void.create');
+    }
+    return t(isVoid ? 'void.stop' : claim === undefined ? 'cancelAll' : 'cancelOne');
   };
   const facts: [string, string][] = [
     [t('payer'), batch.payerName],
     [t('period'), t('fromTo', { from: format.day(batch.from), to: format.day(batch.to) })],
     [t('claims'), format.number(batch.claims)],
     [t('trips'), format.number(batch.trips)],
-    [t('total'), format.money(batch.total, currency)],
-    ...(isSent ? [[t('paid'), format.money(batch.paid, currency)] as [string, string]] : []),
+    [t(isVoid ? 'void.total' : 'total'), format.money(batch.total, currency)],
+    ...(isSent && !isVoid
+      ? [[t('paid'), format.money(batch.paid, currency)] as [string, string]]
+      : []),
   ];
 
   return (
@@ -88,11 +151,19 @@ function SavedBatch({ opened }: { opened: OpenedClaimBatch }) {
         <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight">
           {t('fileNumber', { number: String(batch.number) })}
           <ClaimStateBadge state={batch.state} />
+          {isVoid && <Badge>{t('void.file')}</Badge>}
         </h1>
         {mayEdit && batch.state !== 'CANCELLED' && (
           <div className="flex flex-wrap gap-2">
-            {isOpen && Number(batch.paid) === 0 && (
-              <Button onClick={() => ask({ step: 'cancel' })}>{t('cancelAll')}</Button>
+            {mayCancelAll && (
+              <Button onClick={() => ask({ step: 'cancel' })}>
+                {t(isVoid ? 'void.stop' : 'cancelAll')}
+              </Button>
+            )}
+            {atPayer.length > 1 && (
+              <Button onClick={() => ask({ step: 'void' })}>
+                {t('void.createAll', { count: atPayer.length })}
+              </Button>
             )}
             {isOpen && !isAnswered && (
               <Button
@@ -132,52 +203,35 @@ function SavedBatch({ opened }: { opened: OpenedClaimBatch }) {
         <Panel className="flex flex-col gap-3 p-4">
           <ReasonForm
             key={`${asked.step} ${asked.claim?.id ?? ''}`}
-            label={
-              asked.claim === undefined
-                ? t('cancelAllQuestion')
-                : t(asked.step === 'cancel' ? 'cancelQuestion' : 'answer.correctQuestion', {
-                    number: asked.claim.number,
-                  })
-            }
-            action={t(
-              asked.step === 'correct'
-                ? 'answer.correct'
-                : asked.claim === undefined
-                  ? 'cancelAll'
-                  : 'cancelOne',
-            )}
+            label={question(asked)}
+            action={actionOf(asked)}
             placeholder={t('reason')}
             closeLabel={t('close')}
-            busy={step.isPending}
+            busy={step.isPending || voidClaims.isPending}
             onClose={() => setAsked(null)}
-            onSave={(reason) =>
-              step.mutate(
-                {
-                  rest:
-                    asked.claim === undefined
-                      ? '/cancel'
-                      : `/claims/${asked.claim.id}/${asked.step}`,
-                  body: { reason },
-                },
-                { onSuccess: () => setAsked(null) },
-              )
-            }
+            onSave={save}
           />
+          {asked.step === 'void' && <p className="text-muted">{t('void.createText')}</p>}
           {asked.step === 'correct' && (
             <p className="text-muted">
               {t('answer.correctText', { number: asked.claim?.payerNumber ?? '' })}
             </p>
           )}
-          {asked.step === 'cancel' && isSent && (
+          {asked.step === 'cancel' && isSent && !isVoid && (
             <p className="text-warning">{t('cancelSentHint')}</p>
           )}
         </Panel>
       )}
       {step.isError && <Notice tone="danger">{errorText(step.error)}</Notice>}
+      {voidClaims.isError && <Notice tone="danger">{errorText(voidClaims.error)}</Notice>}
       {download.isError && <Notice tone="danger">{errorText(download.error)}</Notice>}
       {batch.state === 'TEST' && <Notice>{t('testFile')}</Notice>}
-      {batch.state === 'READY' && mayEdit && <Notice>{t('readyText')}</Notice>}
-      {isSent && mayEdit && waiting.length > 0 && (
+      {batch.state === 'READY' && mayEdit && (
+        <Notice>{t(isVoid ? 'void.readyText' : 'readyText')}</Notice>
+      )}
+      {isSent && isVoid && mayEdit && waiting.length > 0 && <Notice>{t('void.sentText')}</Notice>}
+      {isSent && !isVoid && !takesChanges && mayEdit && <Notice>{t('void.medicare')}</Notice>}
+      {isSent && !isVoid && mayEdit && waiting.length > 0 && (
         <Notice>
           {t.rich('answer.sentText', {
             link: (text) => (
@@ -233,7 +287,7 @@ function SavedBatch({ opened }: { opened: OpenedClaimBatch }) {
                     </span>
                     {claim.corrects !== null && (
                       <p className="text-muted text-xs">
-                        {t('answer.corrects')}{' '}
+                        {t(isVoid ? 'void.cancels' : 'answer.corrects')}{' '}
                         <Link
                           className="link"
                           href={`/${company.slug}/claims/${claim.corrects.batchId}`}
@@ -244,18 +298,20 @@ function SavedBatch({ opened }: { opened: OpenedClaimBatch }) {
                     )}
                     {claim.cancelReason !== null && (
                       <p className="text-muted text-xs whitespace-normal">
-                        {t(claim.isCorrected ? 'answer.correctedBecause' : 'cancelledBecause', {
+                        {t(isReplaced(claim) ? 'answer.correctedBecause' : 'cancelledBecause', {
                           reason: claim.cancelReason,
                         })}
                       </p>
                     )}
-                    {claim.isCorrected && (
+                    {(claim.isCorrected || claim.correctedBy !== null) && (
                       <p className="text-xs whitespace-normal">
                         {claim.correctedBy === null ? (
                           <span className="text-warning">{t('answer.correctionWaits')}</span>
                         ) : (
                           <>
-                            {t('answer.correctedBy')}{' '}
+                            {t(
+                              claim.correctedBy.isVoid ? 'void.cancelledBy' : 'answer.correctedBy',
+                            )}{' '}
                             <Link
                               className="link"
                               href={`/${company.slug}/claims/${claim.correctedBy.batchId}`}
@@ -287,7 +343,7 @@ function SavedBatch({ opened }: { opened: OpenedClaimBatch }) {
                   {hasAnswers && (
                     <td data-label={t('answer.column')}>
                       <div className="flex flex-col items-start gap-1">
-                        <ClaimAnswerBadge answer={claim.answer} />
+                        <ClaimAnswerBadge answer={claim.answer} isVoid={isVoid} />
                         {Number(claim.paid) > 0 && (
                           <span className="tabular-nums">{format.money(claim.paid, currency)}</span>
                         )}
@@ -315,7 +371,7 @@ function SavedBatch({ opened }: { opened: OpenedClaimBatch }) {
                           {t('answer.column')}
                         </Button>
                       )}
-                      {!isCancelled && isSent && claim.payerNumber !== null && (
+                      {!isCancelled && isSent && !isVoid && takesChanges && claim.payerNumber && (
                         <Button
                           variant="quiet"
                           aria-label={t('answer.correctOf', { number: claim.number })}
@@ -324,13 +380,17 @@ function SavedBatch({ opened }: { opened: OpenedClaimBatch }) {
                           {t('answer.correct')}
                         </Button>
                       )}
-                      {!isCancelled && Number(claim.paid) === 0 && (
+                      {(mustBeVoid(claim) || (!isCancelled && mayCancel(claim))) && (
                         <Button
                           variant="quiet"
-                          aria-label={t('cancelOneOf', { number: claim.number })}
-                          onClick={() => ask({ step: 'cancel', claim })}
+                          aria-label={t(isVoid ? 'void.stopOf' : 'cancelOneOf', {
+                            number: claim.number,
+                          })}
+                          onClick={() =>
+                            ask({ step: mustBeVoid(claim) ? 'void' : 'cancel', claim })
+                          }
                         >
-                          {t('cancelOne')}
+                          {t(isVoid ? 'void.stop' : 'cancelOne')}
                         </Button>
                       )}
                     </td>
@@ -345,6 +405,7 @@ function SavedBatch({ opened }: { opened: OpenedClaimBatch }) {
         <ClaimAnswerSheet
           batchId={batch.id}
           currency={currency}
+          isVoid={isVoid}
           claims={answering}
           onClose={() => setAnswering(null)}
         />

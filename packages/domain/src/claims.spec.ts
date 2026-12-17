@@ -386,7 +386,7 @@ describe('837P file', () => {
       providerNumber: null,
       sendsAddresses: true,
     },
-    claims: [{ ...contentOf(), number: 'C000031' }],
+    claims: [{ ...contentOf(), number: 'C000031', isVoid: false }],
   };
   const rowsOf = (change: Partial<ClaimFile> = {}) => write837P({ ...file, ...change }).split('~');
 
@@ -450,7 +450,7 @@ describe('837P file', () => {
       ],
       true,
     );
-    const rows = rowsOf({ claims: [{ ...joined!.content, number: 'C1' }] });
+    const rows = rowsOf({ claims: [{ ...joined!.content, number: 'C1', isVoid: false }] });
     expect(rows.filter((row) => row.startsWith('CLM'))).toEqual(['CLM*C1*220***41:B:1*Y*A*Y*Y']);
     const second = rows.indexOf('LX*4');
     expect(rows.slice(second, second + 11)).toEqual([
@@ -469,13 +469,13 @@ describe('837P file', () => {
   });
 
   it('replaces another claim at the payer', () => {
-    const rows = rowsOf({ claims: [{ ...contentOf(), replaces: 'ICN-1', number: 'C2' }] });
-    const claim = rows.findIndex((row) => row.startsWith('CLM'));
-    expect(rows.slice(claim, claim + 3)).toEqual([
-      'CLM*C2*110***41:B:7*Y*A*Y*Y',
-      'REF*G1*PA-77',
-      'REF*F8*ICN-1',
-    ]);
+    const claimOf = (isVoid: boolean) => {
+      const claims = [{ ...contentOf(), replaces: 'ICN-1', number: 'C2', isVoid }];
+      return rowsOf({ claims }).filter((row) => /^(CLM|REF\*(G1|F8))/.test(row));
+    };
+    expect(claimOf(false)).toEqual(['CLM*C2*110***41:B:7*Y*A*Y*Y', 'REF*G1*PA-77', 'REF*F8*ICN-1']);
+    // A cancellation has the same content, only with another code.
+    expect(claimOf(true)).toEqual(['CLM*C2*110***41:B:8*Y*A*Y*Y', 'REF*G1*PA-77', 'REF*F8*ICN-1']);
   });
 
   it('follows the wishes of the payer', () => {

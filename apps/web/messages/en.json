@@ -267,7 +267,11 @@
     "claim_has_answers": "The payer has already answered, so this file was sent. Take back the answers first.",
     "claim_paid": "This claim is paid. Correct it, or take back the payment first.",
     "claim_no_payer_number": "Enter the claim number of the payer first. A correction needs it.",
-    "claim_answer_needed": "Without this refusal the payments would be more than the claim. Take back a payment first."
+    "claim_answer_needed": "Without this refusal the payments would be more than the claim. Take back a payment first.",
+    "claim_medicare": "Medicare does not accept corrected or cancelled claims in a file. Ask your Medicare contractor (MAC).",
+    "claim_refused": "The payer has refused a claim, so there is nothing to cancel there. Cancel it only here.",
+    "claim_void_done": "The payer has already cancelled the old claim.",
+    "claim_trips_billed": "These trips are already on a new claim, so the file must have been sent."
   },
   "fieldErrors": {
     "invalid": "Check this value.",
@@ -2178,7 +2182,8 @@
       "wait_code": "No correct code for waiting",
       "escort_code": "No correct code for escorts",
       "no_show_code": "No correct code for a no-show or late cancel",
-      "correction": "All trips of the corrected claim must be ready, with the same day, authorization and doctor"
+      "correction": "All trips of the corrected claim must be ready, with the same day, authorization and doctor",
+      "cancellation": "The old claim is being cancelled. Mark its cancellation file as sent first"
     },
     "create": "Create file",
     "createTest": "Create test file",
@@ -2195,7 +2200,7 @@
     "sentText": "Sent {time}.",
     "createdBy": "Created {time} by {name}.",
     "testFile": "This is a test file. The payer does not pay it, and its trips can still be billed.",
-    "cancelSentHint": "Cancelling here does not cancel a claim at the payer. Do this only when the payer refused it or you have withdrawn it there.",
+    "cancelSentHint": "Cancelling here does not cancel a claim at the payer. Do this only when the payer refused the claim or never got it. If the payer has it, first enter its answer with the claim number of the payer.",
     "number": "Claim",
     "member": "Member",
     "day": "Date",
@@ -2326,7 +2331,15 @@
       "corrects": "Replaces",
       "correctedBecause": "Corrected: {reason}",
       "correctedBy": "Replaced by",
-      "correctionWaits": "Correct the trips, then create new claims for the same period."
+      "correctionWaits": "Correct the trips, then create new claims for the same period. If this payer should not pay for them at all, cancel the claim instead.",
+      "voidKinds": {
+        "ACCEPTED": "Cancelled by the payer",
+        "REFUSED": "Not cancelled"
+      },
+      "voidHints": {
+        "ACCEPTED": "The old claim does not count any more.",
+        "REFUSED": "The payer keeps the old claim."
+      }
     },
     "claimStatuses": {
       "4": "The payer does not know this patient",
@@ -2438,6 +2451,22 @@
         "OTHER_TAKE_BACK": "The payer takes back another amount than the one that is paid in the app. Check the earlier payments.",
         "UNKNOWN_STATUS": "The app does not know this kind of answer. Ask the payer and enter it by hand."
       }
+    },
+    "void": {
+      "file": "Cancels claims",
+      "total": "Amount of these claims",
+      "create": "Create cancellation file",
+      "createAll": "Cancel {count, plural, one {# claim} other {# claims}} at the payer",
+      "createText": "The payer already has this claim. The app creates a file that asks the payer to cancel it. A payment goes back to the payer. Its trips can be billed again when you have sent this file. Ask the payer first if it accepts a cancellation (frequency code 8) in a file.",
+      "cancels": "Cancels",
+      "cancelledBy": "Cancelled with",
+      "readyText": "This file asks the payer to cancel claims. Download it and upload it to the payer or to your clearinghouse, or print the paper forms. Then mark it as sent. Until then their trips cannot be billed again.",
+      "sentText": "Wait until the payer confirms before you bill the same trips to it again. Enter the answer here, or read its 835 file.",
+      "medicare": "Medicare does not accept corrected or cancelled claims in a file. Ask your Medicare contractor (MAC) to open a claim again. When Medicare has taken the money back, enter the answer “Refused”. Then you can cancel the claim here.",
+      "stop": "Do not cancel",
+      "stopOf": "Do not cancel with claim {number}",
+      "stopQuestion": "Why should the old claims count again?",
+      "stopSentQuestion": "What did the payer say? The old claims stay at the payer, and you can try again."
     }
   }
 }

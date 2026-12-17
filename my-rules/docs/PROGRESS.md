@@ -51,7 +51,8 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - Claims can have the doctor who ordered the transport
 - Answers of payers for each claim, and corrected claims that replace the old one
 - Answers from the 835 file of the payer: a check first, then all payments and refusals are saved together. No file of a real payer has been read yet
-- Next: cancelling a claim at the payer with a file (frequency code 8)
+- Claims can be cancelled at the payer with a file. Its trips can be billed again when the file is sent
+- Next: claims for ambulances
 
 ## Waiting for
 

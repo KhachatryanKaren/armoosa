@@ -32,7 +32,7 @@ Only the text is printed, on original red forms that the company buys. We do not
 - A test file bills nothing. A new company starts with test files.
 - The doctor who ordered the transport is saved on the authorization. The claim has the doctor only with a last name and a correct NPI. The payer decides whether a trip without a doctor is ready.
 - The doctor is always sent as the referring provider (`DN`). The ordering provider (`DK`) is not supported yet. Ask the payer which one it wants.
-- Cancelling a claim here does not cancel it at the payer.
+- Cancelling a claim that the payer does not have, or has refused, happens only here. For all others there is a cancellation file.
 - A claim never changes a price. Rounding of miles and blocks of waiting time belong to the rate schedule, so the price of the trip, the invoice and the claim are always the same.
 - A code that was empty when the price was saved is taken from the rate schedule of today.
 
@@ -44,7 +44,17 @@ Only the text is printed, on original red forms that the company buys. We do not
 - A claim that the payer already has cannot simply be sent again: it would be a duplicate. "Correct claim" frees its trips and marks them with `TripCharge.correctsClaimId`. Their next claim replaces the old one: frequency code 7 and `REF*F8` in the file, box 22 on paper. It needs the claim number of the payer.
 - The new claim must have all trips of the old one that can still be billed. Until then the trips are not ready (`correction`).
 - When another payer pays the trip now, the new claim is a normal one. The old claim must then be cancelled at the old payer.
+- Medicare takes only original claims. Its [837P companion guide](https://www.cms.gov/Regulations-and-Guidance/Guidance/Transmittals/2018Downloads/R2050OTN.pdf) says that every other value of `CLM05-3` is rejected, and box 22 stays empty on paper. So the app does not correct or cancel a Medicare claim (`takesClaimChanges`).
 - Every change of a file waits for the lock of its batch (`lockBatch`).
+
+## Cancelling a claim at the payer
+
+- `ClaimVoidService` creates a file (`ClaimBatch.isVoid`) with one new claim for each old one: the same content from the saved file, frequency code 8 and the claim number of the payer in `REF*F8`, on paper in box 22. [VA](https://department.va.gov/vha/community-care/claims-corrections-and-voids/) wants the content to be identical. The way to the receiver is the one of today.
+- The old claim counts as cancelled at once. Its trips stay on it until the file is marked as sent. A new claim before that would be refused as a duplicate.
+- Then the trips are free, and their next claim is a normal one, because nothing is left to replace.
+- When the file is taken back before it was sent, the old claim counts again with its payments. When the payer does not cancel the claim, the claim of the cancellation is taken back. The old claim is then like one that waits for a correction, and can be cancelled or replaced again.
+- The answer "accepted" means that the payer has cancelled the old claim. In an 835 file it is the reversal (status 22) of the old claim.
+- A refused claim cannot be cancelled at the payer. State programs say so ([Tennessee](https://www.tennessee.gov/content/dam/tn/tenncare/documents/voidsandreplacements.pdf), read only as a search result).
 
 ## Answer file of a payer (835)
 
@@ -73,6 +83,7 @@ Nothing about one plan is fixed in the code. These are settings of the payer or 
 
 - No payer or clearinghouse has checked a file. The tests compare it with a file written by hand from the guides.
 - The Medi-Cal provider manual could not be opened, so its rules are not checked.
+- No payer has cancelled a claim with our file. The guide of Partnership HealthPlan from 2014 lists only the code for original claims, so ask each plan first.
 - No 835 file of a real payer has been read. The official X12 examples 1 to 4 and 6 were read correctly.
 - The paper form was compared with the picture in the manual, not printed on a real red form. No payer has read one.
 - The night modifier looks at the pickup time and is added only to the base code.

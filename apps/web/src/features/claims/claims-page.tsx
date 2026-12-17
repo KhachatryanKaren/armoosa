@@ -133,6 +133,7 @@ export function ClaimsPage() {
                     >
                       {t('fileNumber', { number: String(batch.number) })}
                     </Link>
+                    {batch.isVoid && <p className="text-muted text-xs">{t('void.file')}</p>}
                   </td>
                   <td data-label={t('payer')}>{batch.payerName}</td>
                   <td data-label={t('period')}>
@@ -161,10 +162,10 @@ export function ClaimsPage() {
                     )}
                   </td>
                   <td data-label={t('total')} className="tabular-nums md:text-right">
-                    {format.money(batch.total)}
+                    {format.money(batch.isVoid ? `-${batch.total}` : batch.total)}
                   </td>
                   <td data-label={t('paid')} className="tabular-nums md:text-right">
-                    {batch.state === 'SENT' ? format.money(batch.paid) : '–'}
+                    {batch.state === 'SENT' && !batch.isVoid ? format.money(batch.paid) : '–'}
                   </td>
                 </tr>
               ))}

@@ -16,6 +16,7 @@ import { Injectable } from '@nestjs/common';
 import type { Member } from '../auth/access.js';
 import { invalid } from '../common/app-error.js';
 import { ClaimAnswerService } from './claim-answer.service.js';
+import { CANCELLATION } from './claim-store.js';
 
 function read(content: string): Remittance[] {
   let payments: Remittance[];
@@ -53,7 +54,12 @@ export class ClaimAnswerFileService {
           SELECT id FROM "claim_batch"
           WHERE "company_id" = ${companyId}::uuid AND id IN (
             SELECT "batch_id" FROM "claim"
-            WHERE "company_id" = ${companyId}::uuid AND "number" = ANY(${numbers}::text[])
+            WHERE "company_id" = ${companyId}::uuid AND (
+              "number" = ANY(${numbers}::text[]) OR "corrects_id" IN (
+                SELECT id FROM "claim"
+                WHERE "company_id" = ${companyId}::uuid AND "number" = ANY(${numbers}::text[])
+              )
+            )
           )
           ORDER BY id FOR UPDATE`;
       }
@@ -111,33 +117,45 @@ export class ClaimAnswerFileService {
 
   private async load(tx: Transaction, companyId: string, numbers: string[]) {
     const rows = await tx.claim.findMany({
-      where: { companyId, number: { in: numbers } },
+      where: {
+        companyId,
+        OR: [
+          { number: { in: numbers } },
+          // The payer answers a cancellation with the number of the old claim.
+          { ...CANCELLATION, corrects: { number: { in: numbers } } },
+        ],
+      },
       include: {
-        batch: { select: { isTest: true, sentAt: true } },
+        batch: { select: { isTest: true, isVoid: true, sentAt: true } },
+        corrections: { where: CANCELLATION, select: { number: true } },
         answers: {
           where: { cancelReason: null },
           orderBy: [{ answeredOn: 'asc' }, { id: 'asc' }],
         },
       },
     });
-    return rows.map(({ id, number, batchId, total, cancelReason, batch, answers }) => ({
-      id,
-      number,
-      batchId,
-      total: total.toFixed(2),
-      state:
-        batch.isTest || batch.sentAt === null
-          ? ('NOT_SENT' as const)
-          : cancelReason === null
-            ? ('OPEN' as const)
-            : ('CANCELLED' as const),
-      answers: answers.map(({ kind, amount, payerNumber, reference, answeredOn }) => ({
-        kind: kind as ClaimAnswerKind,
-        amount: amount?.toFixed(2) ?? null,
-        payerNumber,
-        reference,
-        answeredOn: answeredOn.toISOString().slice(0, 10),
-      })),
-    }));
+    return rows.map(
+      ({ id, number, batchId, total, cancelReason, batch, answers, corrections }) => ({
+        id,
+        number,
+        batchId,
+        total: total.toFixed(2),
+        state:
+          batch.isTest || batch.sentAt === null
+            ? ('NOT_SENT' as const)
+            : cancelReason === null
+              ? ('OPEN' as const)
+              : ('CANCELLED' as const),
+        isVoid: batch.isVoid,
+        voidedBy: corrections[0]?.number ?? null,
+        answers: answers.map(({ kind, amount, payerNumber, reference, answeredOn }) => ({
+          kind: kind as ClaimAnswerKind,
+          amount: amount?.toFixed(2) ?? null,
+          payerNumber,
+          reference,
+          answeredOn: answeredOn.toISOString().slice(0, 10),
+        })),
+      }),
+    );
   }
 }

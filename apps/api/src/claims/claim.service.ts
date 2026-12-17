@@ -1,5 +1,4 @@
 import {
-  claimFileSchema,
   ratesSchema,
   type ClaimBatch,
   type ClaimBatchPage,
@@ -21,8 +20,8 @@ import {
   joinClaims,
   missingForClaims,
   prepareClaim,
+  takesClaimChanges,
   toLocal,
-  toLocalText,
   write837P,
   type ChargeLineType,
   type ClaimAnswerKind,
@@ -37,10 +36,19 @@ import { Injectable } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
 import { conflict, invalid, notFound } from '../common/app-error.js';
-import { decrypt, encrypt } from '../common/encryption.js';
+import { decrypt } from '../common/encryption.js';
 import { personName } from '../trips/trip-data.js';
 import { lockBatch } from './claim-answer.service.js';
 import { ClaimSetupService } from './claim-setup.service.js';
+import {
+  ACTIVE_CORRECTION,
+  BATCH_QUERY,
+  CANCELLATION,
+  findBatch,
+  saveBatch,
+  type BatchRow,
+} from './claim-store.js';
+import { ClaimVoidService } from './claim-void.service.js';
 
 const PAGE_SIZE = 50;
 /** Claims that are printed at once. A browser is slow with hundreds of sheets. */
@@ -51,7 +59,6 @@ const MOST_TRIPS = 2000;
 const SHOWN_NOT_READY = 100;
 
 const dayOf = (date: Date) => date.toISOString().slice(0, 10);
-const contentPlace = (companyId: string) => `${companyId}:claim_batch:content`;
 const diagnosisPlace = (companyId: string) => `${companyId}:authorizations:diagnosisCodes`;
 
 const TRIP_INCLUDE = {
@@ -63,21 +70,25 @@ const TRIP_INCLUDE = {
     include: {
       lines: { orderBy: { position: 'asc' } },
       rateSchedule: true,
-      correctsClaim: { include: { batch: { select: { payerId: true } } } },
+      correctsClaim: {
+        include: {
+          batch: { select: { payerId: true } },
+          corrections: { where: CANCELLATION, select: { batch: { select: { sentAt: true } } } },
+        },
+      },
     },
   },
 } as const satisfies Prisma.TripInclude;
 type TripRow = Prisma.TripGetPayload<{ include: typeof TRIP_INCLUDE }>;
 type PayerRow = Prisma.PayerGetPayload<Record<string, never>>;
 
-/** The content is large and secret, so a list never reads it. */
-const BATCH_QUERY = {
-  omit: { content: true },
-  include: { payer: true },
-} as const satisfies Prisma.ClaimBatchDefaultArgs;
-type BatchRow = Prisma.ClaimBatchGetPayload<typeof BATCH_QUERY>;
-
-const OTHER_CLAIM = { number: true, batchId: true } as const;
+const OTHER_CLAIM = {
+  number: true,
+  batchId: true,
+  batch: { select: { isVoid: true } },
+} as const satisfies Prisma.ClaimSelect;
+const toOther = (claim: Prisma.ClaimGetPayload<{ select: typeof OTHER_CLAIM }> | null) =>
+  claim && { number: claim.number, batchId: claim.batchId, isVoid: claim.batch.isVoid };
 
 interface Counted {
   readonly claims: number;
@@ -94,6 +105,7 @@ function toBatch(row: BatchRow, counted: Counted): ClaimBatch {
     id: row.id,
     number: row.number,
     state: row.isTest ? 'TEST' : state,
+    isVoid: row.isVoid,
     payerId: row.payerId,
     payerName: row.payer.name,
     from: dayOf(row.periodFrom),
@@ -114,6 +126,21 @@ const toRules = (payer: PayerRow): ClaimRules => ({
   claimTimes: payer.claimTimes,
   claimNeedsReferrer: payer.claimNeedsReferrer,
   claimDefaultDiagnosis: payer.claimDefaultDiagnosis,
+});
+
+/** Copied, so later changes of the set-up do not touch a saved file. */
+function toSender(setup: ClaimSetupInput): object {
+  const { street, unit, city, state, zip, ...sender } = setup;
+  return { ...sender, address: { street, unit, city, state, zip } };
+}
+
+const toFilePayer = (payer: PayerRow): object => ({
+  name: payer.name,
+  identifier: payer.payerIdentifier,
+  claimType: payer.claimType,
+  placeOfService: payer.claimPlaceOfService,
+  providerNumber: payer.claimProviderNumber,
+  sendsAddresses: payer.claimAddresses,
 });
 
 interface Candidates {
@@ -137,6 +164,7 @@ export class ClaimService {
   constructor(
     private readonly audit: AuditService,
     private readonly setups: ClaimSetupService,
+    private readonly voids: ClaimVoidService,
   ) {}
 
   list(member: Member, { state, page }: ClaimBatchQuery): Promise<ClaimBatchPage> {
@@ -154,7 +182,10 @@ export class ClaimService {
         TEST: { isTest: true },
         READY: { isTest: false, sentAt: null, claims: open },
         SENT: sentWith({}),
-        WAITING: sentWith({ OR: [{ answer: null }, { answer: 'ACCEPTED' }] }),
+        // An accepted cancellation is done.
+        WAITING: sentWith({
+          OR: [{ answer: null }, { answer: 'ACCEPTED', batch: { isVoid: false } }],
+        }),
         REFUSED: sentWith({ answer: 'REFUSED' }),
         CANCELLED: { isTest: false, claims: { none: { cancelReason: null } } },
       }[state],
@@ -171,11 +202,7 @@ export class ClaimService {
             take: PAGE_SIZE,
           }),
       );
-      const counts = await this.count(
-        tx,
-        companyId,
-        rows.map(({ id }) => id),
-      );
+      const counts = await this.count(tx, companyId, rows);
       return { items: rows.map((row) => toBatch(row, counts(row.id))), total, pageSize: PAGE_SIZE };
     });
   }
@@ -227,56 +254,26 @@ export class ClaimService {
         throw conflict('claim_changed', 'A price or the set-up has just changed');
       }
 
-      const { lastBatchNumber, lastClaimNumber } = await tx.claimSetup.update({
-        where: { companyId },
-        data: {
-          lastBatchNumber: { increment: 1 },
-          lastClaimNumber: { increment: claims.length },
-        },
-      });
-      const firstNumber = lastClaimNumber - claims.length + 1;
-      const numbered = claims.map(({ memberId, content }, index) => ({
-        memberId,
-        content: { ...content, number: `C${String(firstNumber + index).padStart(6, '0')}` },
-      }));
-      const file = this.file(setup, payer, {
-        number: lastBatchNumber,
-        createdAt: toLocalText(new Date(), timezone),
+      const { id, number, claimIds } = await saveBatch(tx, member, {
+        payerId,
         isTest,
-        claims: numbered.map(({ content }) => content),
-      });
-      const { id } = await tx.claimBatch.create({
-        data: {
-          companyId,
-          payerId,
-          number: lastBatchNumber,
-          isTest,
-          periodFrom: new Date(from),
-          periodTo: new Date(to),
-          currency,
-          content: encrypt(JSON.stringify(file), contentPlace(companyId)),
-          savedByName: member.actorName,
-        },
-      });
-      const saved = await tx.claim.createManyAndReturn({
-        data: numbered.map(({ memberId, content }) => ({
-          companyId,
-          batchId: id,
-          memberId,
-          number: content.number,
-          serviceDate: new Date(content.trips[0]?.serviceDate ?? from),
-          tripCount: content.trips.length,
-          total: content.total,
-          correctsId: corrected.get(content.trips[0]?.tripId ?? '') ?? null,
+        isVoid: false,
+        periodFrom: new Date(from),
+        periodTo: new Date(to),
+        currency,
+        timezone,
+        sender: toSender(setup),
+        payer: toFilePayer(payer),
+        claims: claims.map((claim) => ({
+          ...claim,
+          correctsId: corrected.get(claim.content.trips[0]?.tripId ?? '') ?? null,
         })),
-        select: { id: true, number: true },
       });
       if (!isTest) {
-        const idOf = new Map(saved.map((claim) => [claim.number, claim.id]));
-        const links = numbered.flatMap(({ content }) =>
+        const links = claims.flatMap(({ content }, index) =>
           content.trips.map(({ tripId }) => ({
             charge: charges.get(tripId),
-            claim: idOf.get(content.number),
+            claim: claimIds[index],
           })),
         );
         // One statement for all trips, because every trip to the database takes time.
@@ -292,7 +289,7 @@ export class ClaimService {
         action: 'CREATE',
         entityType: 'claim_batch',
         entityId: id,
-        after: { number: lastBatchNumber, payerId, from, to, isTest, total, count: claims.length },
+        after: { number, payerId, from, to, isTest, total, count: claims.length },
       });
       return { id };
     });
@@ -301,15 +298,16 @@ export class ClaimService {
   open(member: Member, id: string): Promise<OpenedClaimBatch> {
     const { companyId } = member;
     return member.run(async (tx) => {
-      const { row, file } = await this.find(tx, companyId, id);
-      const counts = await this.count(tx, companyId, [id]);
+      const { row, file } = await findBatch(tx, companyId, id);
+      const counts = await this.count(tx, companyId, [row]);
       const claims = await tx.claim.findMany({
         where: { companyId, batchId: id },
         include: {
           answers: { orderBy: [{ answeredOn: 'asc' }, { id: 'asc' }] },
           corrects: { select: OTHER_CLAIM },
           corrections: {
-            where: { cancelReason: null, batch: { isTest: false } },
+            where: ACTIVE_CORRECTION,
+            orderBy: { id: 'desc' },
             select: OTHER_CLAIM,
           },
         },
@@ -324,6 +322,7 @@ export class ClaimService {
       return {
         batch: toBatch(row, counts(id)),
         currency: row.currency,
+        takesChanges: takesClaimChanges(row.payer.claimType as ClaimType),
         claims: claims.map((claim) => {
           const content = contentOf.get(claim.number);
           const trips = content?.trips ?? [];
@@ -340,8 +339,8 @@ export class ClaimService {
             total: claim.total.toFixed(2),
             cancelReason: claim.cancelReason,
             isCorrected: claim.isCorrected,
-            corrects: claim.corrects,
-            correctedBy: claim.corrections[0] ?? null,
+            corrects: toOther(claim.corrects),
+            correctedBy: toOther(claim.corrections[0] ?? null),
             answer: claim.answer as ClaimAnswerKind | null,
             paid: claim.paid.toFixed(2),
             payerNumber: claim.payerNumber,
@@ -374,7 +373,7 @@ export class ClaimService {
       const name = `837P-${String(row.number).padStart(6, '0')}.txt`;
       return {
         // Payers want to see in the name that a file is a test.
-        name: row.isTest ? `TEST-${name}` : name,
+        name: row.isTest ? `TEST-${name}` : row.isVoid ? `CANCEL-${name}` : name,
         content: write837P(file),
       };
     });
@@ -418,7 +417,7 @@ export class ClaimService {
   markSent(member: Member, id: string, isSent: boolean): Promise<void> {
     const { companyId } = member;
     return member.run(async (tx) => {
-      await lockBatch(tx, companyId, id);
+      const { isVoid } = await lockBatch(tx, companyId, id);
       const answered = { companyId, batchId: id, answers: { some: { cancelReason: null } } };
       if (!isSent && (await tx.claim.count({ where: answered })) > 0) {
         throw conflict('claim_has_answers', 'The payer has answered, so the file was sent');
@@ -436,6 +435,9 @@ export class ClaimService {
       if (count === 0) {
         throw await this.refusal(tx, companyId, id);
       }
+      if (isVoid) {
+        await this.voids.markSent(tx, companyId, id, isSent);
+      }
       await this.audit.record(tx, member, {
         action: 'UPDATE',
         entityType: 'claim_batch',
@@ -450,7 +452,7 @@ export class ClaimService {
   cancel(member: Member, id: string, claimId: string | null, reason: string): Promise<void> {
     const { companyId } = member;
     return member.run(async (tx) => {
-      await lockBatch(tx, companyId, id);
+      const { isVoid, isSent } = await lockBatch(tx, companyId, id);
       const wanted = {
         companyId,
         batchId: id,
@@ -460,16 +462,27 @@ export class ClaimService {
       if ((await tx.claim.count({ where: { ...wanted, paid: { gt: 0 } } })) > 0) {
         throw conflict('claim_paid', 'A paid claim can only be corrected');
       }
+      const accepted = { ...wanted, answer: 'ACCEPTED' };
+      if (isVoid && (await tx.claim.count({ where: accepted })) > 0) {
+        throw conflict('claim_void_done', 'The payer has cancelled the claim');
+      }
       const cancelled = await tx.claim.updateManyAndReturn({
         where: {
           ...wanted,
           batch: { isTest: false },
         },
         data: { cancelReason: reason },
-        select: { id: true, number: true },
+        select: { id: true, number: true, correctsId: true },
       });
       if (cancelled.length === 0) {
         throw await this.refusal(tx, companyId, id);
+      }
+      if (isVoid && !isSent) {
+        await this.voids.takeBack(
+          tx,
+          companyId,
+          cancelled.flatMap(({ correctsId }) => correctsId ?? []),
+        );
       }
       await tx.tripCharge.updateMany({
         where: { companyId, claimId: { in: cancelled.map((claim) => claim.id) } },
@@ -497,29 +510,13 @@ export class ClaimService {
       : conflict('claim_step_not_allowed', 'Somebody may have just changed these claims');
   }
 
-  private async find(
-    tx: Transaction,
-    companyId: string,
-    id: string,
-  ): Promise<{ row: BatchRow; file: ClaimFile }> {
-    const row = await tx.claimBatch.findFirst({
-      where: { id, companyId },
-      include: BATCH_QUERY.include,
-    });
-    if (row === null) {
-      throw notFound();
-    }
-    const content = JSON.parse(decrypt(row.content, contentPlace(companyId))) as unknown;
-    return { row, file: claimFileSchema.parse(content) };
-  }
-
   /** Without the cancelled claims. */
   private async findOpen(
     tx: Transaction,
     companyId: string,
     id: string,
   ): Promise<{ row: BatchRow; file: ClaimFile }> {
-    const { row, file } = await this.find(tx, companyId, id);
+    const { row, file } = await findBatch(tx, companyId, id);
     const open = await tx.claim.findMany({
       where: { companyId, batchId: id, cancelReason: null },
       select: { number: true },
@@ -536,14 +533,15 @@ export class ClaimService {
   private async count(
     tx: Transaction,
     companyId: string,
-    batchIds: string[],
+    batches: readonly Pick<BatchRow, 'id' | 'isVoid'>[],
   ): Promise<(id: string) => Counted> {
     const groups = await tx.claim.groupBy({
       by: ['batchId', 'answer'],
-      where: { companyId, batchId: { in: batchIds }, cancelReason: null },
+      where: { companyId, batchId: { in: batches.map(({ id }) => id) }, cancelReason: null },
       _count: true,
       _sum: { tripCount: true, total: true, paid: true },
     });
+    const voids = new Set(batches.flatMap(({ id, isVoid }) => (isVoid ? [id] : [])));
     return (id) => {
       const own = groups.filter(({ batchId }) => batchId === id);
       const countOf = (...answers: (string | null)[]) =>
@@ -553,7 +551,8 @@ export class ClaimService {
         trips: own.reduce((sum, { _sum }) => sum + (_sum.tripCount ?? 0), 0),
         total: addAmounts(own.map(({ _sum }) => _sum.total?.toFixed(2) ?? '0')),
         paid: addAmounts(own.map(({ _sum }) => _sum.paid?.toFixed(2) ?? '0')),
-        waiting: countOf(null, 'ACCEPTED'),
+        // An accepted cancellation is done.
+        waiting: countOf(null, ...(voids.has(id) ? [] : ['ACCEPTED'])),
         refused: countOf('REFUSED'),
       };
     };
@@ -606,7 +605,14 @@ export class ClaimService {
     for (const trip of rows) {
       const old = trip.charge?.correctsClaim;
       // A trip that another payer pays now has nothing to replace there.
-      const replaced = old?.batch.payerId === payerId ? old : null;
+      const former = old?.batch.payerId === payerId ? old : null;
+      const cancellation = former?.corrections[0]?.batch;
+      if (cancellation?.sentAt === null) {
+        problemsOf.set(trip.id, ['cancellation']);
+        continue;
+      }
+      // After a cancellation the payer has no claim any more that a new one could replace.
+      const replaced = cancellation === undefined ? former : null;
       if (replaced) {
         corrected.set(trip.id, replaced.id);
       }
@@ -726,28 +732,5 @@ export class ClaimService {
         LATE_CANCEL: schedule?.noShowCode ?? null,
       },
     };
-  }
-
-  /** Copies the set-up and the payer, so later changes of them do not touch a saved file. */
-  private file(
-    setup: ClaimSetupInput,
-    payer: PayerRow,
-    rest: Pick<ClaimFile, 'number' | 'createdAt' | 'isTest' | 'claims'>,
-  ): ClaimFile {
-    const { street, unit, city, state, zip, ...sender } = setup;
-    // `missingForClaims` has just checked that nothing is empty. The schema makes sure of it, and
-    // takes out what does not belong to the file.
-    return claimFileSchema.parse({
-      ...rest,
-      sender: { ...sender, address: { street, unit, city, state, zip } },
-      payer: {
-        name: payer.name,
-        identifier: payer.payerIdentifier,
-        claimType: payer.claimType,
-        placeOfService: payer.claimPlaceOfService,
-        providerNumber: payer.claimProviderNumber,
-        sendsAddresses: payer.claimAddresses,
-      },
-    });
   }
 }
