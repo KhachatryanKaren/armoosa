@@ -2,6 +2,16 @@
 export const formatTime = (moment: string, timeZone: string): string =>
   new Date(moment).toLocaleTimeString('en-US', { timeZone, hour: 'numeric', minute: '2-digit' });
 
+/** With the day, for things that can be older. */
+export const formatMoment = (moment: string, timeZone: string): string =>
+  new Date(moment).toLocaleString('en-US', {
+    timeZone,
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+
 /** A planned clock time like `14:30`, without a day. */
 export const formatClock = (time: string): string => formatTime(`2000-01-01T${time}:00Z`, 'UTC');
 

@@ -62,6 +62,18 @@ export const texts = {
     newNotes: 'Notes have changed',
     newPhone: 'New phone number',
   },
+  messages: {
+    title: 'Messages with the office',
+    open: 'Messages',
+    unread: (count: number) =>
+      count === 1 ? 'New message from the office' : `${count} new messages from the office`,
+    read: 'Read',
+    none: 'No messages yet.',
+    write: 'Message to the office',
+    send: 'Send',
+    seen: 'read',
+    offline: 'No connection. Your text stays here. Try again, or call the office.',
+  },
   runs: {
     today: 'Today',
     none: 'No runs for you in the next days.',

@@ -8,6 +8,7 @@ export * from './dispatchers.js';
 export * from './error-reports.js';
 export * from './health.js';
 export * from './invoices.js';
+export * from './messages.js';
 export * from './odometer.js';
 export * from './overview.js';
 export * from './permissions.js';

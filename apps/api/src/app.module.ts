@@ -58,6 +58,8 @@ import { ScheduleService } from './schedules/schedule.service.js';
 import { SettingsController } from './settings/settings.controller.js';
 import { TeamController } from './team/team.controller.js';
 import { TeamService } from './team/team.service.js';
+import { DriverMessageController, MessageController } from './messages/message.controller.js';
+import { MessageService } from './messages/message.service.js';
 import { OdometerController } from './vehicles/odometer.controller.js';
 import { TripController } from './trips/trip.controller.js';
 import { PassengerService } from './trips/passenger.service.js';
@@ -98,6 +100,8 @@ import { TripService } from './trips/trip.service.js';
     InspectionController,
     OdometerController,
     AlertController,
+    MessageController,
+    DriverMessageController,
     ChangeController,
     ...recordControllers,
     ...importControllers,
@@ -139,6 +143,7 @@ import { TripService } from './trips/trip.service.js';
     AdjustmentService,
     DriverService,
     AlertService,
+    MessageService,
   ],
 })
 export class AppModule {}

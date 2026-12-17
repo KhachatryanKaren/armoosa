@@ -7,7 +7,7 @@ import { BROWSER_API_PATH } from '@/lib/api-url';
 import { watchFeed } from './shared-feed';
 
 /** Pages that show the work of now. An open form is not among them, so nobody loses their input. */
-const LIVE = ['board', 'trips', 'alerts', 'overview'];
+const LIVE = ['board', 'trips', 'alerts', 'messages', 'overview'];
 
 /** Shows the changes of other people at once. Without it the board and the alerts still ask regularly. */
 export function LiveChanges() {

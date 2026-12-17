@@ -15,6 +15,7 @@ import {
   IdCard,
   LayoutDashboard,
   ListChecks,
+  MessageSquare,
   NotebookPen,
   ReceiptText,
   Repeat,
@@ -34,12 +35,14 @@ import { useState } from 'react';
 import { classes } from '@/components/classes';
 import { AlertCount } from '@/features/alerts/alert-count';
 import { useCompany } from '@/features/auth/session';
+import { MessageCount } from '@/features/messages/message-count';
 import { NAVIGATION, type GroupName, type PageName } from './navigation';
 
 const ICONS: Readonly<Record<PageName, LucideIcon>> = {
   dashboard: LayoutDashboard,
   dispatch: SquareKanban,
   alerts: BellRing,
+  messages: MessageSquare,
   charges: ReceiptText,
   invoices: FileText,
   claims: FileHeart,
@@ -188,6 +191,7 @@ export function NavigationMenu({ narrow = false, search = '', onNavigate }: Navi
                         />
                         {!narrow && <span className="truncate">{label}</span>}
                         {!narrow && item === 'alerts' && <AlertCount />}
+                        {!narrow && item === 'messages' && <MessageCount />}
                       </Link>
                     </li>
                   );

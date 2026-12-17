@@ -9,6 +9,7 @@ import {
   ChevronRight,
   GripVertical,
   ListChecks,
+  MessageSquare,
   Plus,
   Siren,
   TriangleAlert,
@@ -361,6 +362,15 @@ function RunCard({ run, board, hrefOf }: RunCardProps) {
               <Siren aria-hidden className="size-4" />
               {problems('open')}
             </Button>
+            {run.driverId !== null && (
+              <Link
+                href={`/${company.slug}/messages?driver=${run.driverId}`}
+                className={buttonClasses('secondary', 'min-h-9 px-3.5')}
+              >
+                <MessageSquare aria-hidden className="size-4" />
+                {t('message')}
+              </Link>
+            )}
           </div>
         )}
       </header>

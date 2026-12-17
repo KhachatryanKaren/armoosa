@@ -25,6 +25,7 @@ const work: DriverWork = {
   timezone: 'America/Los_Angeles',
   noShowWaitMinutes: 5,
   asksOdometer: true,
+  unreadMessages: 0,
   noShowReasons: [],
   runs: [
     {

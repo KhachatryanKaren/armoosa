@@ -165,6 +165,7 @@ model Company {
   driverShifts       DriverShift[]
   runReadings        RunReading[]
   driverPositions    DriverPosition[]
+  driverMessages     DriverMessage[]
   handledAlerts      HandledAlert[]
   tripSignatures     TripSignature[]
 
@@ -542,6 +543,7 @@ model Driver {
   membership  Membership?
   invitations Invitation[]
   readings    RunReading[]
+  messages    DriverMessage[]
   shifts      DriverShift[]
 
   @@unique([companyId, id])
@@ -1668,6 +1670,32 @@ model DriverPosition {
   @@id([companyId, id])
   @@index([companyId, shiftId, recordedAt])
   @@map("driver_position")
+}
+
+/// A message between the office and one driver. Only its reading is added later.
+model DriverMessage {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  companyId  String    @map("company_id") @db.Uuid
+  driverId   String    @map("driver_id") @db.Uuid
+  /// Otherwise it is from the office.
+  byDriver   Boolean   @map("by_driver")
+  authorId   String    @map("author_id") @db.Uuid
+  authorName String    @map("author_name")
+  /// Encrypted, because people write about passengers here.
+  text       String
+  /// Chosen by the sender, so a message that is sent twice is saved once.
+  requestId  String    @map("request_id") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// By the other side.
+  readAt     DateTime? @map("read_at") @db.Timestamptz(3)
+  readByName String?   @map("read_by_name")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  driver  Driver  @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, driverId, requestId])
+  @@index([companyId, driverId, id])
+  @@map("driver_message")
 }
 
 /// Who confirmed the end of a trip. Append-only.

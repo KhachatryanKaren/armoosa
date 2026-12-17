@@ -16,6 +16,7 @@ import { useWork, type WatchOffice } from '../work/use-work';
 import type { WorkSnapshot, WorkStore } from '../work/work-store';
 import { FinishForm } from './finish-form';
 import { InspectionForm } from './inspection-form';
+import { MessageNotice, MessagesScreen } from './messages-screen';
 import { PlanNotice } from './plan-notice';
 import { RunCard } from './run-card';
 import { TripScreen } from './trip-screen';
@@ -38,14 +39,19 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
   } | null>(null);
   const [finishingId, setFinishingId] = useState<string | null>(null);
   const { work } = snapshot;
-  const planNotice = work !== null && (
-    <PlanNotice
-      changes={snapshot.changes}
-      timezone={work.timezone}
-      onRead={() => store.confirmPlan()}
-    />
+  const [readsMessages, setReadsMessages] = useState(false);
+  const notices = work !== null && (
+    <>
+      <PlanNotice
+        changes={snapshot.changes}
+        timezone={work.timezone}
+        onRead={() => store.confirmPlan()}
+      />
+      <MessageNotice unread={work.unreadMessages} onOpen={() => setReadsMessages(true)} />
+    </>
   );
-  const isInside = openedId !== null || inspecting !== null || finishingId !== null;
+  const isInside =
+    openedId !== null || inspecting !== null || finishingId !== null || readsMessages;
 
   // The back button of Android goes to the list and does not close the app.
   useEffect(() => {
@@ -56,10 +62,24 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
       setOpenedId(null);
       setInspecting(null);
       setFinishingId(null);
+      setReadsMessages(false);
       return true;
     });
     return () => listener.remove();
   }, [isInside]);
+
+  // Above an opened trip, which is still there afterwards.
+  if (work !== null && readsMessages) {
+    return (
+      <MessagesScreen
+        account={account}
+        timezone={work.timezone}
+        version={work}
+        onRead={() => void store.sync()}
+        onBack={() => setReadsMessages(false)}
+      />
+    );
+  }
 
   const opened = work?.runs
     .flatMap((run) => run.trips.map((trip): [DriverRun, DriverTrip] => [run, trip]))
@@ -73,7 +93,7 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
         isOnShift={run.shift !== null && run.shift.endedAt === null}
         work={work}
         known={knownReadings(run)}
-        notice={planNotice}
+        notice={notices}
         following={run.trips.find(({ status }) => driverSteps(status).length > 0) ?? null}
         onOpen={setOpenedId}
         onBack={() => setOpenedId(null)}
@@ -126,9 +146,12 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
 
   return (
     <View style={{ flex: 1 }}>
-      {planNotice}
+      {notices}
       <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 40 }}>
         <Header account={account} snapshot={snapshot} store={store} onSignOut={onSignOut} />
+        {work !== null && (
+          <Button title={texts.messages.open} onPress={() => setReadsMessages(true)} />
+        )}
         {recording !== null && <RecordingNotice status={recording} />}
         {snapshot.problem !== null && <Notice tone="danger">{errorText(snapshot.problem)}</Notice>}
         {snapshot.refusals.map(({ action, code }) => (

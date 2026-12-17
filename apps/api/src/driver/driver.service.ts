@@ -38,6 +38,7 @@ import {
   signaturePlace,
   vehicleName,
 } from '../trips/trip-data.js';
+import { unreadByDriver } from '../messages/message.service.js';
 import { planVersion } from './plan-version.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -74,7 +75,8 @@ export class DriverService {
     return run(async (tx) => {
       const { timezone, noShowWaitMinutes, tripOdometer } = await this.settings(tx, companyId);
       const today = toLocal(new Date(), timezone).day;
-      const [noShowReasons, runs] = await together(
+      const [unreadMessages, noShowReasons, runs] = await together(
+        () => unreadByDriver(tx, companyId, driverId),
         () =>
           tx.noShowReason.findMany({
             where: { companyId, status: 'ACTIVE' },
@@ -109,6 +111,7 @@ export class DriverService {
         asksOdometer: tripOdometer,
         noShowReasons,
         runs: runs.map(toDriverRun),
+        unreadMessages,
       };
     });
   }
