@@ -15,6 +15,7 @@ import {
   type Prisma,
   type Transaction,
 } from '@armoosa/database';
+import { toLocal } from '@armoosa/domain';
 import { Injectable } from '@nestjs/common';
 import { AuditService, changedValues } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
@@ -42,6 +43,11 @@ function searchFilter(kind: RecordKind, search: string | undefined): object {
 const memberFilter = (kind: RecordKind, memberId: string | undefined) =>
   memberId !== undefined && 'memberId' in recordDefinition(kind).input.shape ? { memberId } : {};
 
+async function todayOf(tx: Transaction, companyId: string): Promise<Date> {
+  const { timezone } = await tx.companySettings.findUniqueOrThrow({ where: { companyId } });
+  return new Date(toLocal(new Date(), timezone).day);
+}
+
 @Injectable()
 export class RecordService {
   constructor(private readonly audit: AuditService) {}
@@ -49,26 +55,32 @@ export class RecordService {
   list(
     member: Member,
     kind: RecordKind,
-    { search, status, memberId, page }: RecordQuery,
+    { search, status, memberId, period, page }: RecordQuery,
   ): Promise<RecordPage> {
     const { companyId } = member;
     const storage = STORAGE[kind];
     const hasStatus = 'status' in recordDefinition(kind).input.shape;
-    const where = {
-      companyId,
-      ...searchFilter(kind, search),
-      ...(status !== undefined && hasStatus && { status }),
-      ...memberFilter(kind, memberId),
-    };
+    const { day } = storage;
 
     return member.run(async (tx) => {
+      const isUpcoming = day !== undefined && period === 'UPCOMING';
+      const where = {
+        companyId,
+        ...searchFilter(kind, search),
+        ...(status !== undefined && hasStatus && { status }),
+        ...memberFilter(kind, memberId),
+        ...(isUpcoming && { [day]: { gte: await todayOf(tx, companyId) } }),
+      };
+      const orderBy = isUpcoming
+        ? [{ [day]: 'asc' }, ...storage.orderBy.slice(1)]
+        : storage.orderBy;
       const [total, rows] = await together(
         () => tableOf(tx, kind).count({ where }),
         () =>
           tableOf(tx, kind).findMany({
             where,
             // The id makes the order complete, so no row is skipped between pages.
-            orderBy: [...storage.orderBy, { id: 'asc' }],
+            orderBy: [...orderBy, { id: 'asc' }],
             skip: (page - 1) * PAGE_SIZE,
             take: PAGE_SIZE,
           }),

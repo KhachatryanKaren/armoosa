@@ -12,8 +12,8 @@ export function useAlertText() {
   const { company } = useCompany();
 
   /** Why nobody is there yet. */
-  const reasonOf = ({ trip, run }: Alert) => {
-    if (trip === null || trip.status === 'WILL_CALL') return null;
+  const reasonOf = ({ kind, trip, run }: Alert) => {
+    if (trip === null || trip.status === 'WILL_CALL' || kind === 'WAY_BACK') return null;
     if (trip.status === 'EN_ROUTE') return t('reason.onTheWay');
     if (trip.status === 'ARRIVED') return t('reason.atPickup');
     if (run === null) return t('reason.noRun');

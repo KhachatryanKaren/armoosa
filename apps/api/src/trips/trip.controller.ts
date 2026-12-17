@@ -4,6 +4,7 @@ import {
   changeRunSchema,
   correctDetailsSchema,
   correctTripSchema,
+  coverageQuerySchema,
   idSchema,
   newTripSchema,
   outsideTripSchema,
@@ -14,9 +15,12 @@ import {
   type ChangeRunInput,
   type CorrectDetailsInput,
   type CorrectTripInput,
+  type Coverage,
+  type CoverageQuery,
   type NewTripInput,
   type OpenedTrip,
   type OutsideTripInput,
+  type PassengerRide,
   type Trip,
   type TripInput,
   type TripPage,
@@ -37,11 +41,15 @@ import {
 } from '@nestjs/common';
 import { CurrentMember, Requires, type Member } from '../auth/access.js';
 import { forbidden } from '../common/app-error.js';
+import { PassengerService } from './passenger.service.js';
 import { TripService } from './trip.service.js';
 
 @Controller('companies/:companyId')
 export class TripController {
-  constructor(private readonly trips: TripService) {}
+  constructor(
+    private readonly trips: TripService,
+    private readonly passengers: PassengerService,
+  ) {}
 
   @Get('board')
   @Requires('dispatch:view')
@@ -68,6 +76,26 @@ export class TripController {
     @Param('id', { schema: idSchema }) id: string,
   ): Promise<OpenedTrip> {
     return this.trips.open(member, id);
+  }
+
+  /** The people who plan trips need the address of a passenger, not the whole record. */
+  @Get('passengers/:id/ride')
+  @Requires('trips:edit', 'schedules:edit')
+  ride(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+  ): Promise<PassengerRide> {
+    return this.passengers.ride(member, id);
+  }
+
+  @Get('passengers/:id/coverage')
+  @Requires('trips:edit', 'schedules:edit')
+  coverage(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+    @Query({ schema: coverageQuerySchema }) query: CoverageQuery,
+  ): Promise<Coverage> {
+    return this.passengers.coverage(member, id, query);
   }
 
   @Post('trips')

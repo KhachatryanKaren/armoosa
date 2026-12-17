@@ -1,5 +1,6 @@
 import {
   idSchema,
+  permissionsToChoose,
   RECORD_KINDS,
   recordDefinition,
   recordQuerySchema,
@@ -33,6 +34,7 @@ import { RecordService } from './record.service.js';
 function createRecordController(kind: RecordKind): Type {
   const { area, input: schema } = recordDefinition(kind);
   const permission = (action: PermissionAction) => `${area}:${action}` as Permission;
+  const mayChoose = permissionsToChoose(kind) as [Permission, ...Permission[]];
 
   @Controller(`companies/:companyId/records/${kind}`)
   class RecordController {
@@ -48,7 +50,7 @@ function createRecordController(kind: RecordKind): Type {
     }
 
     @Get('options')
-    @Requires(permission('view'))
+    @Requires(...mayChoose)
     options(
       @CurrentMember() member: Member,
       @Query({ schema: recordQuerySchema }) query: RecordQuery,

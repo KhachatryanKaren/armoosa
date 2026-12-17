@@ -1,5 +1,5 @@
 import type { DriverRun, DriverTrip } from '@armoosa/contracts';
-import type { InspectionPhase } from '@armoosa/domain';
+import { driverSteps, type InspectionPhase } from '@armoosa/domain';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Linking, Platform, ScrollView, View } from 'react-native';
 import type { Account } from '../lib/account';
@@ -69,6 +69,8 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
         isOnShift={run.shift !== null && run.shift.endedAt === null}
         work={work}
         notice={planNotice}
+        following={run.trips.find(({ status }) => driverSteps(status).length > 0) ?? null}
+        onOpen={setOpenedId}
         onBack={() => setOpenedId(null)}
         onStep={(step: Omit<StepAction, 'id' | 'kind' | 'runId' | 'tripId'>) =>
           store.add({ ...step, id: randomId(), kind: 'step', runId: run.id, tripId: trip.id })

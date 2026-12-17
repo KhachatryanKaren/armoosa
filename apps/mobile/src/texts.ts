@@ -137,6 +137,8 @@ export const texts = {
     navigate: 'Open in maps',
     waited: (minutes: number) => `You have waited ${minutes} min`,
     startShift: 'Start your shift first.',
+    next: (name: string, time: string) => `Next: ${name}, ${time}`,
+    toList: 'Back to my trips',
     finishedToday: 'This trip is finished.',
   },
   steps: {

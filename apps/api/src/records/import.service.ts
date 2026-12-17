@@ -57,6 +57,9 @@ const plain = (value: unknown): string =>
     .replace(/[\s,]+/g, ' ')
     .trim();
 
+/** For finding a record by its name: `Wheel chair`, `wheel-chair` and `Wheelchair` are the same. */
+const nameKey = (value: unknown): string => plain(value).replace(/[\s_-]+/g, '');
+
 /** `null` when the record has no value for this key. */
 function keyOf(columns: Columns, record: Fields): string | null {
   const values = columns.map((column) => plain(record[column]));
@@ -132,10 +135,7 @@ export class ImportService {
           ways.map((columns) => {
             const ids = new Map<string, string[]>();
             for (const record of records) {
-              const name = columns
-                .map((column) => plain(record[column]))
-                .filter(Boolean)
-                .join(' ');
+              const name = columns.map((column) => nameKey(record[column])).join('');
               if (name !== '') {
                 ids.set(name, [...(ids.get(name) ?? []), record.id]);
               }
@@ -149,7 +149,7 @@ export class ImportService {
       const record: Record<string, unknown> = { ...row };
       const problems: Record<string, string> = {};
       for (const [field, ways] of known) {
-        const name = plain(row[field]);
+        const name = nameKey(row[field]);
         if (name === '') {
           continue;
         }

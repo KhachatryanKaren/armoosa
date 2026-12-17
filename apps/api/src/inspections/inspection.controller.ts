@@ -20,8 +20,11 @@ const INCLUDE = {
   shift: { include: { driver: true, run: true } },
 } as const satisfies Prisma.VehicleInspectionInclude;
 
+/** Defects that nobody has repaired yet. */
+export const OPEN_DEFECTS = { defects: { isEmpty: false }, resolvedAt: null } as const;
+
 const FILTERS: Record<InspectionQuery['show'], Prisma.VehicleInspectionWhereInput> = {
-  OPEN: { defects: { isEmpty: false }, resolvedAt: null },
+  OPEN: OPEN_DEFECTS,
   DEFECTS: { defects: { isEmpty: false } },
   ALL: {},
 };

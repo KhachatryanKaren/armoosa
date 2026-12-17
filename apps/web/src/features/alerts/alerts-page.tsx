@@ -10,7 +10,7 @@ import { Badge, EmptyState, Notice, Skeleton, type Tone } from '@/components/fee
 import { Checkbox } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
 import { useCompany } from '@/features/auth/session';
-import { useFormat } from '@/lib/format';
+import { phoneText, useFormat } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
 import { setAlertSound, useAlertSound } from './alert-sound';
 import { alertKey, useAlerts, useHandleAlert, useMyOpenAlerts } from './queries';
@@ -122,7 +122,7 @@ function AlertRow({ alert }: { alert: Alert }) {
             <a
               key={who}
               href={`tel:${phone}`}
-              title={phone}
+              title={phoneText(phone)}
               className={buttonClasses('quiet', 'min-h-9 px-3')}
             >
               <Phone aria-hidden className="size-4" />

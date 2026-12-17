@@ -1,5 +1,6 @@
 import {
   createdInvitationSchema,
+  createdInvoicesSchema,
   invoicePageSchema,
   invoicePreviewSchema,
   openedChargeSchema,
@@ -33,7 +34,7 @@ describe('invoices', () => {
     return recordSchema.parse(response.body).id;
   }
 
-  const payer = (name: string) =>
+  const payer = (name: string, change: object = {}) =>
     add('payers', {
       name,
       type: 'MEDICAID',
@@ -47,6 +48,7 @@ describe('invoices', () => {
       noShowWithoutArrival: 'NEVER',
       ...NO_CLAIMS,
       status: 'ACTIVE',
+      ...change,
     });
 
   /** A completed trip of the past. It costs 50.00 and 2.00 for every mile. */
@@ -86,8 +88,13 @@ describe('invoices', () => {
   const INPUT = { ...PERIOD, termDays: 30 };
   const create = (change: object = {}, by = owner) =>
     by.post(path('invoices')).send({ ...INPUT, payerId: ids.payer, ...change });
-  const draft = async (change: object = {}): Promise<string> =>
-    z.object({ id: z.string() }).parse((await create(change).expect(201)).body).id;
+  const drafts = async (change: object = {}): Promise<string[]> =>
+    createdInvoicesSchema.parse((await create(change).expect(201)).body).ids;
+  const draft = async (change: object = {}): Promise<string> => {
+    const [id, ...others] = await drafts(change);
+    expect(others).toEqual([]);
+    return id ?? expect.fail('no invoice');
+  };
   const open = async (id: string) =>
     openedInvoiceSchema.parse((await owner.get(path(`invoices/${id}`)).expect(200)).body);
   const list = async (state = 'ALL') =>
@@ -180,6 +187,87 @@ describe('invoices', () => {
     });
   });
 
+  describe('private clients', () => {
+    const PRIVATE = { type: 'PRIVATE_PAY', mailingAddress: null };
+    let clients: string;
+    let second: string;
+
+    beforeEach(async () => {
+      clients = await payer('Private clients', PRIVATE);
+      second = await add('members', {
+        firstName: 'James',
+        lastName: 'Abel',
+        street: '18 S Lake Ave',
+        unit: '12',
+        city: 'Pasadena',
+        state: 'CA',
+        zip: '91101',
+        sex: 'UNKNOWN',
+        requiresAttendant: false,
+        escorts: 0,
+        careAttendants: 0,
+        status: 'ACTIVE',
+      });
+      await charged(10, { payerId: clients });
+      await charged(5, { payerId: clients });
+      await charged(1, { payerId: clients, memberId: second });
+    });
+
+    it('never see the trips of each other', async () => {
+      const query = new URLSearchParams({ payerId: clients, ...PERIOD }).toString();
+      const preview = await owner.get(path(`invoices/preview?${query}`)).expect(200);
+      expect(invoicePreviewSchema.parse(preview.body)).toEqual({
+        trips: 3,
+        total: '182.00',
+        notReady: 0,
+        passengers: [
+          { memberId: second, name: 'James Abel', trips: 1, total: '52.00' },
+          { memberId: ids.member, name: 'Rose Stone', trips: 2, total: '130.00' },
+        ],
+      });
+
+      const created = await Promise.all((await drafts({ payerId: clients })).map(open));
+      expect(created).toHaveLength(2);
+      for (const { invoice, document } of created) {
+        expect(document.payer.name).toBe(invoice.memberName);
+        expect(document.items.map(({ memberName }) => memberName)).toEqual(
+          Array(invoice.trips).fill(invoice.memberName),
+        );
+      }
+      const james = created.find(({ invoice }) => invoice.memberName === 'James Abel');
+      expect(james?.document.payer).toEqual({
+        name: 'James Abel',
+        address: '18 S Lake Ave, #12\nPasadena, CA 91101',
+        contact: null,
+      });
+      expect((await list()).items.map(({ memberName }) => memberName).sort()).toEqual([
+        'James Abel',
+        'Rose Stone',
+      ]);
+
+      // The name stays on the paper when it is issued.
+      await issue(james?.invoice.id ?? '', '52.00').expect(204);
+      expect((await open(james?.invoice.id ?? '')).document.payer.name).toBe('James Abel');
+    });
+
+    it('can be billed one by one', async () => {
+      const { invoice } = await open(await draft({ payerId: clients, memberId: second }));
+      expect(invoice).toMatchObject({ memberName: 'James Abel', trips: 1, total: '52.00' });
+      const rest = await open(await draft({ payerId: clients }));
+      expect(rest.invoice).toMatchObject({ memberName: 'Rose Stone', trips: 2 });
+      expect(codeOf((await create({ payerId: clients }).expect(409)).body)).toBe('invoice_empty');
+    });
+
+    it('can be one family that pays together', async () => {
+      const family = await payer('The Abel family', { ...PRIVATE, mailingAddress: '1 Elm St' });
+      await charged(1, { payerId: family });
+      await charged(1, { payerId: family, memberId: second });
+      const { invoice, document } = await open(await draft({ payerId: family }));
+      expect(invoice).toMatchObject({ memberName: null, trips: 2 });
+      expect(document.payer).toMatchObject({ name: 'The Abel family', address: '1 Elm St' });
+    });
+  });
+
   it('bills the priced trips of one payer and one period', async () => {
     const other = await payer('Other Plan');
     const first = await charged(10);
@@ -195,6 +283,7 @@ describe('invoices', () => {
       trips: 2,
       total: '130.50',
       notReady: 1,
+      passengers: [],
     });
 
     const id = await draft({ note: 'Thank you' });

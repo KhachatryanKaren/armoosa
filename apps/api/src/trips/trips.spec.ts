@@ -1,8 +1,13 @@
 import {
   boardSchema,
   createdInvitationSchema,
+  coverageSchema,
   openedTripSchema,
   overviewSchema,
+  passengerRideSchema,
+  RECORD_KINDS,
+  recordDefinition,
+  recordOptionsSchema,
   recordPageSchema,
   recordSchema,
   tripPageSchema,
@@ -10,7 +15,7 @@ import {
   type RecordKind,
   type Trip,
 } from '@armoosa/contracts';
-import { toLocalText, type Permission } from '@armoosa/domain';
+import { PRESET_NAMES, PRESETS, toLocalText, type Permission } from '@armoosa/domain';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { NO_AMBULANCE, NO_CLAIMS, startTestApi, type Browser, type TestApi } from '../testing.js';
@@ -373,6 +378,66 @@ describe('trips', () => {
     expect(tripSchema.parse(released.body).pickupAt).toBe('2027-01-20T19:30:00.000Z');
   });
 
+  describe('people who plan trips without access to members', () => {
+    it('find a passenger and get only what the trip needs', async () => {
+      const dispatcher = await employee([...PRESETS.dispatcher]);
+      const choices = await dispatcher.get(path('records/members/options')).expect(200);
+      expect(recordOptionsSchema.parse(choices.body)).toHaveLength(1);
+
+      const answer = await dispatcher.get(path(`passengers/${ids.member}/ride`)).expect(200);
+      expect(Object.keys(answer.body as object).sort()).toEqual(
+        Object.keys(passengerRideSchema.shape).sort(),
+      );
+      const read = { entityType: 'member', entityId: ids.member, action: 'READ' } as const;
+      expect(await api.client.auditEvent.count({ where: read })).toBe(1);
+      await dispatcher.post(path('trips')).send(tripInput()).expect(201);
+
+      await dispatcher.get(path('records/members')).expect(403);
+      await dispatcher.get(path(`records/members/${ids.member}`)).expect(403);
+    });
+
+    it('is closed for people who do not plan trips', async () => {
+      const mechanic = await employee([...PRESETS.fleetManager]);
+      await mechanic.get(path('records/members/options')).expect(403);
+      await mechanic.get(path(`passengers/${ids.member}/ride`)).expect(403);
+      const query = `payerId=${ids.payer}&day=${DAY}`;
+      await mechanic.get(path(`passengers/${ids.member}/coverage?${query}`)).expect(403);
+    });
+
+    it('never belong to another company', async () => {
+      const other = await api.createCompany('other-passengers');
+      const stranger = await api.join(other.token);
+      const ride = `passengers/${ids.member}/ride`;
+      await stranger.get(path(ride)).expect(404);
+      await stranger.get(path(ride, other.companyId)).expect(404);
+    });
+  });
+
+  it('lists the next runs first when only today and later are wanted', async () => {
+    await createRun('Tomorrow', { serviceDate: NEXT_DAY });
+    await createRun('First');
+    await createRun('Long ago', { serviceDate: '2020-01-20' });
+    const names = async (period: string) => {
+      const response = await owner.get(path(`records/runs?period=${period}`)).expect(200);
+      return recordPageSchema.parse(response.body).items.map(({ name }) => name);
+    };
+    expect(await names('UPCOMING')).toEqual(['First', 'Tomorrow']);
+    expect(await names('ALL')).toEqual(['Tomorrow', 'First', 'Long ago']);
+  });
+
+  it.each(PRESET_NAMES)('lets the ready-made job %s fill in its forms', async (name) => {
+    const person = await employee([...PRESETS[name]]);
+    const allowed: readonly Permission[] = PRESETS[name];
+    for (const kind of RECORD_KINDS) {
+      const { area, references } = recordDefinition(kind);
+      if (allowed.includes(`${area}:edit` as Permission)) {
+        for (const target of Object.values(references ?? {})) {
+          await person.get(path(`records/${target}/options`)).expect(200);
+        }
+      }
+    }
+  });
+
   describe('assignment', () => {
     it('refuses a vehicle without a lift, a full vehicle and another day', async () => {
       const noLift = await createRun('No lift', {
@@ -403,6 +468,27 @@ describe('trips', () => {
       expect(await left()).toEqual([1]);
       await assign(trip.id, await createRun('Morning')).expect(200);
       expect(await left()).toEqual([0]);
+    });
+
+    it('tells the form which authorization a passenger can use on a day', async () => {
+      const coverage = async (day = DAY) => {
+        const url = path(`passengers/${ids.member}/coverage?payerId=${ids.payer}&day=${day}`);
+        return coverageSchema.parse((await owner.get(url).expect(200)).body);
+      };
+      const valid = [{ id: ids.authorization, number: 'A-1' }];
+      expect(await coverage()).toEqual({ needsAuthorization: true, authorizations: valid });
+      expect((await coverage('2035-01-01')).authorizations).toEqual([]);
+
+      const covered = { payerId: ids.payer, authorizationId: ids.authorization };
+      const { id } = await createTrip(covered);
+      expect((await coverage()).authorizations).toEqual(valid);
+      await assign(id, await createRun('Morning')).expect(200);
+      expect((await coverage()).authorizations).toEqual([]);
+
+      const open = async (trip: string) =>
+        openedTripSchema.parse((await owner.get(path(`trips/${trip}`)).expect(200)).body);
+      expect((await open(id)).needsAuthorization).toBe(true);
+      expect((await open((await createTrip()).id)).needsAuthorization).toBe(false);
     });
 
     it('needs a valid authorization and counts its trips', async () => {

@@ -21,6 +21,7 @@ import { Button } from '@/components/button';
 import { Notice } from '@/components/feedback';
 import { Checkbox, Field, fieldAria, Input, Select, Textarea } from '@/components/field';
 import { Question } from '@/components/question';
+import { AuthorizationHelp } from '@/features/records/authorization-help';
 import { ReferencePicker } from '@/features/records/reference-picker';
 import { useFilling } from '@/features/records/use-filling';
 import { useRecordText } from '@/features/records/use-record-text';
@@ -162,9 +163,17 @@ export function TripForm({
     }),
   });
   const { register, control } = form;
-  const [memberId, willCall, returnTrip, stops] = useWatch({
+  const [memberId, payerId, authorizationId, serviceDate, willCall, returnTrip, stops] = useWatch({
     control,
-    name: ['memberId', 'willCall', 'returnTrip', 'stops'],
+    name: [
+      'memberId',
+      'payerId',
+      'authorizationId',
+      'serviceDate',
+      'willCall',
+      'returnTrip',
+      'stops',
+    ],
   });
   const { errors } = form.formState;
   const problem = (name: Path<TripValues>) =>
@@ -344,7 +353,20 @@ export function TripForm({
         <FormSection title={t('sections.coverage')}>
           {picker('levelOfServiceId', 'levelsOfService')}
           {picker('payerId', 'payers')}
-          {picker('authorizationId', 'authorizations')}
+          <div>
+            {picker('authorizationId', 'authorizations')}
+            <AuthorizationHelp
+              memberId={memberId}
+              payerId={payerId}
+              day={serviceDate}
+              value={authorizationId}
+              isSaved={opened !== null}
+              onUse={(id, number) => {
+                setNames((known) => ({ ...known, [id]: number }));
+                form.setValue('authorizationId', id, { shouldDirty: true });
+              }}
+            />
+          </div>
           {input('escorts', 'number')}
           {input('careAttendants', 'number')}
           <Field

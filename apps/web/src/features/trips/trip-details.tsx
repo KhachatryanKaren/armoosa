@@ -11,7 +11,7 @@ import {
 } from '@armoosa/domain';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/button';
 import { Badge, Notice } from '@/components/feedback';
 import { Field, fieldAria, Input } from '@/components/field';
@@ -21,7 +21,7 @@ import { useDispatcherNames } from '@/features/dispatchers/queries';
 import { ReferencePicker } from '@/features/records/reference-picker';
 import { useRecordText } from '@/features/records/use-record-text';
 import { ApiError } from '@/lib/api-client';
-import { useFormat } from '@/lib/format';
+import { phoneText, useFormat } from '@/lib/format';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { CorrectTrip } from './correct-trip';
 import { useTripStep } from './queries';
@@ -36,10 +36,21 @@ interface TripDetailsProps {
 const ASKS = new Set<TripStatus>(['NO_SHOW', 'CANCELLED', 'SCHEDULED']);
 
 export function TripDetails({
-  opened: { trip, input, events, signatures, done, driverDispatcherIds, canCorrect },
+  opened: {
+    trip,
+    input,
+    names,
+    needsAuthorization,
+    events,
+    signatures,
+    done,
+    driverDispatcherIds,
+    canCorrect,
+  },
   onEdit,
 }: TripDetailsProps) {
   const t = useTranslations('trips');
+  const records = useTranslations('records');
   const dispatchers = useTranslations('dispatchers');
   const text = useRecordText();
   const format = useFormat();
@@ -66,7 +77,11 @@ export function TripDetails({
       : format.moment(moment));
   // A trip corrected to a no-show keeps its old times, but only in the history.
   const hidesTimes = isFinished(trip.status) && trip.status !== 'COMPLETED';
-  const rows: [string, string | null][] = [
+  const authorization =
+    input.authorizationId === null
+      ? needsAuthorization && <Badge tone="warning">{records('authorization.none')}</Badge>
+      : (names[input.authorizationId] ?? null);
+  const rows: [string, ReactNode][] = [
     [text.field('serviceDate'), format.day(trip.serviceDate)],
     // A trip done outside was never planned here. Its real times are below.
     [t('time'), trip.isOutside ? null : planned],
@@ -84,7 +99,8 @@ export function TripDetails({
         : `${trip.levelOfService}. ${t('companions', { count: companions })}`,
     ],
     [t('payer'), trip.payerName],
-    [t('phone'), trip.memberPhone],
+    [text.field('authorizationId'), authorization],
+    [t('phone'), trip.memberPhone && phoneText(trip.memberPhone)],
     [t('run'), trip.runName ?? (trip.isOutside ? t('outside.short') : t('noRun'))],
     [
       dispatchers('title'),
@@ -114,7 +130,8 @@ export function TripDetails({
         <dl className="grid gap-x-6 gap-y-2.5 sm:grid-cols-[9rem_1fr]">
           {rows.map(
             ([label, value]) =>
-              value !== null && (
+              value !== null &&
+              value !== false && (
                 <div key={label} className="contents">
                   <dt className="text-muted">{label}</dt>
                   <dd className="mb-1.5 break-words sm:mb-0">{value}</dd>

@@ -1,4 +1,4 @@
-import type { Area } from '@armoosa/domain';
+import type { Area, Permission } from '@armoosa/domain';
 import { z } from 'zod';
 import { idSchema } from '../common.js';
 import * as schemas from './schemas.js';
@@ -133,15 +133,61 @@ export function recordDefinition(kind: RecordKind): RecordDefinition {
   return RECORDS[kind];
 }
 
+/** What is chosen in forms that are not a simple record. */
+const CHOSEN_WITH: Partial<Record<Permission, readonly RecordKind[]>> = {
+  'trips:edit': [
+    'members',
+    'facilities',
+    'levelsOfService',
+    'payers',
+    'authorizations',
+    'drivers',
+    'vehicles',
+  ],
+  // A finished trip is corrected in the same form.
+  'tripCorrections:edit': [
+    'facilities',
+    'levelsOfService',
+    'payers',
+    'authorizations',
+    'drivers',
+    'vehicles',
+    'noShowReasons',
+  ],
+  'dispatch:edit': ['drivers', 'vehicles', 'noShowReasons'],
+  'invoices:edit': ['payers'],
+  'claims:edit': ['payers'],
+  'team:edit': ['drivers'],
+};
+
+/**
+ * Who may choose a record of this kind by its name. Besides the people who see the records, these
+ * are the people who fill in a form that needs one. They get the names and nothing else.
+ */
+export function permissionsToChoose(kind: RecordKind): Permission[] {
+  const forms = RECORD_KINDS.filter((form) =>
+    Object.values(recordDefinition(form).references ?? {}).includes(kind),
+  ).map((form) => `${recordDefinition(form).area}:edit` as Permission);
+  const others = (Object.keys(CHOSEN_WITH) as Permission[]).filter((permission) =>
+    CHOSEN_WITH[permission]?.includes(kind),
+  );
+  return [...new Set([`${recordDefinition(kind).area}:view` as Permission, ...forms, ...others])];
+}
+
 export function isRecordKind(value: string): value is RecordKind {
   return Object.hasOwn(RECORDS, value);
 }
+
+export const RECORD_PERIODS = ['UPCOMING', 'ALL'] as const;
+export type RecordPeriod = (typeof RECORD_PERIODS)[number];
 
 export const recordQuerySchema = z.object({
   search: z.string().trim().max(80).optional(),
   status: z.string().max(30).optional(),
   /** Only records of this member, for kinds that belong to a member. */
   memberId: idSchema.optional(),
+  /** For kinds with a day: from today on, the nearest first. */
+  period: z.enum(RECORD_PERIODS).default('ALL'),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
 });
 export type RecordQuery = z.infer<typeof recordQuerySchema>;

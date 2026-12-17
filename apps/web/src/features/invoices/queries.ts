@@ -1,4 +1,5 @@
 import {
+  createdInvoicesSchema,
   invoicePageSchema,
   invoicePreviewSchema,
   openedInvoiceSchema,
@@ -6,7 +7,6 @@ import {
   type NewInvoiceInput,
 } from '@armoosa/contracts';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { z } from 'zod';
 import { useCompany } from '@/features/auth/session';
 import { api } from '@/lib/api-client';
 
@@ -61,7 +61,7 @@ export function useCreateInvoice() {
   const { path } = useCompany();
   return useMutation({
     mutationFn: (input: NewInvoiceInput) =>
-      api.submit('POST', path('invoices'), input, z.object({ id: z.string() })),
+      api.submit('POST', path('invoices'), input, createdInvoicesSchema),
     onSettled: useRefresh(),
   });
 }

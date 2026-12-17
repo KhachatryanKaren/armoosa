@@ -2,7 +2,15 @@ import { INVOICE_STATES, PAYMENT_METHODS } from '@armoosa/domain';
 import { z } from 'zod';
 import { chargeLineSchema } from './charges.js';
 import { idSchema, optionalTextSchema as optionalText, textSchema as text } from './common.js';
-import { date, inOrder, money, pastDate, reference, wholeNumber } from './records/fields.js';
+import {
+  date,
+  inOrder,
+  money,
+  optionalReference,
+  pastDate,
+  reference,
+  wholeNumber,
+} from './records/fields.js';
 import { tripStatusSchema } from './trips.js';
 
 const amount = z.string();
@@ -31,13 +39,26 @@ export const invoicePreviewSchema = z.object({
   total: amount,
   /** Finished trips of the period without a price, or with one that needs a check. */
   notReady: z.int(),
+  /** Only for private clients: each of them gets an own invoice. Otherwise empty. */
+  passengers: z.array(
+    z.object({ memberId: idSchema, name: z.string(), trips: z.int(), total: amount }),
+  ),
 });
 export type InvoicePreview = z.infer<typeof invoicePreviewSchema>;
 
 export const newInvoiceSchema = z
-  .object({ ...period, termDays: wholeNumber(0, 365), note: optionalText(500) })
+  .object({
+    ...period,
+    /** One private client. Without it every private client of the period gets an invoice. */
+    memberId: optionalReference,
+    termDays: wholeNumber(0, 365),
+    note: optionalText(500),
+  })
   .refine(({ from, to }) => inOrder(from, to), checkPeriod);
 export type NewInvoiceInput = z.infer<typeof newInvoiceSchema>;
+
+export const createdInvoicesSchema = z.object({ ids: z.array(idSchema) });
+export type CreatedInvoices = z.infer<typeof createdInvoicesSchema>;
 
 export const invoiceSchema = z.object({
   id: idSchema,
@@ -46,6 +67,8 @@ export const invoiceSchema = z.object({
   state: z.enum(INVOICE_STATES),
   payerId: idSchema,
   payerName: z.string(),
+  /** The private client who gets it, and not the payer. */
+  memberName: z.string().nullable(),
   from: day,
   to: day,
   issuedOn: day.nullable(),

@@ -436,7 +436,7 @@ describe('records', () => {
     expect(all).toMatchObject({ activeMembers: 1, activeDrivers: 1, openIncidents: 1 });
     expect(all.deadlines).toMatchObject([{ field: 'licenseExpiresOn', date: '2020-01-31' }]);
     const { boxes, ...rest } = await overview(await employee(['vehicles:view']));
-    expect(rest).toEqual({ activeVehicles: 1, deadlines: [] });
+    expect(rest).toEqual({ activeVehicles: 1, openDefects: 0, deadlines: [] });
     expect(boxes).toEqual(arrangeBoxes([]));
     await owner.put(path('drivers', `/${id('drivers')}`)).send(examples.drivers());
   });

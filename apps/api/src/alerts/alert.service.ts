@@ -108,13 +108,25 @@ export class AlertService {
         // Night trips belong to yesterday, and the first ones of tomorrow are near at midnight.
         serviceDate: { gte: new Date(today - DAY_MS), lte: new Date(today + DAY_MS) },
       },
-      include: { ...TRIP_INCLUDE, outboundTrip: { select: { droppedOffAt: true } } },
+      include: { ...TRIP_INCLUDE, outboundTrip: true },
     });
-    return rows.flatMap((row) =>
-      tripAlerts({ ...row, broughtAt: row.outboundTrip?.droppedOffAt ?? null }, rules, now).map(
-        (alert) => ({ ...alert, ...aboutTrip(row), subjectId: row.id, problem: null }),
-      ),
-    );
+    return rows.flatMap((row) => {
+      const there = row.outboundTrip;
+      const watched = {
+        ...row,
+        broughtAt: there?.droppedOffAt ?? null,
+        missedAt:
+          there !== null && (there.status === 'NO_SHOW' || isCancelled(there.status))
+            ? (there.pickupAt ?? there.serviceDate)
+            : null,
+      };
+      return tripAlerts(watched, rules, now).map((alert) => ({
+        ...alert,
+        ...aboutTrip(row),
+        subjectId: row.id,
+        problem: null,
+      }));
+    });
   }
 
   /** The app of a driver who still has trips sends nothing any more. */

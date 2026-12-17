@@ -1,5 +1,5 @@
 import type { DriverTrip, DriverWork, Signature } from '@armoosa/contracts';
-import { driverSteps, type DriverStep } from '@armoosa/domain';
+import { driverSteps, isFinished, type DriverStep } from '@armoosa/domain';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Linking, Platform, ScrollView, View } from 'react-native';
 import { formatTime } from '../lib/format';
@@ -18,6 +18,9 @@ interface TripScreenProps {
   readonly work: DriverWork;
   /** What the office changed, shown above the trip and never above the signature. */
   readonly notice: ReactNode;
+  /** The next trip of the run that is not finished. */
+  readonly following: DriverTrip | null;
+  readonly onOpen: (tripId: string) => void;
   readonly onBack: () => void;
   readonly onStep: (step: NewStep) => void;
 }
@@ -34,7 +37,16 @@ function openMaps(address: string): void {
   ).catch(() => undefined);
 }
 
-export function TripScreen({ trip, isOnShift, work, notice, onBack, onStep }: TripScreenProps) {
+export function TripScreen({
+  trip,
+  isOnShift,
+  work,
+  notice,
+  following,
+  onOpen,
+  onBack,
+  onStep,
+}: TripScreenProps) {
   const { timezone, noShowWaitMinutes, noShowReasons } = work;
   const [saving, setSaving] = useState<DriverStep | null>(null);
   const [form, setForm] = useState<'no-show' | 'signature' | null>(null);
@@ -167,6 +179,16 @@ export function TripScreen({ trip, isOnShift, work, notice, onBack, onStep }: Tr
         {!isOnShift && next === undefined && driverSteps(trip.status).length > 0 && (
           <Label tone="muted">{texts.trip.startShift}</Label>
         )}
+        {isFinished(trip.status) &&
+          (following?.pickupAt == null ? (
+            <Button kind="primary" title={texts.trip.toList} onPress={onBack} />
+          ) : (
+            <Button
+              kind="primary"
+              title={texts.trip.next(following.passengerName, time(following.pickupAt))}
+              onPress={() => onOpen(following.id)}
+            />
+          ))}
         {others.map((step) => (
           <Button
             key={step}

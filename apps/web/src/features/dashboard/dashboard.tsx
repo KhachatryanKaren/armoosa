@@ -15,6 +15,7 @@ import { useFormat } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
 import { ArrangeBoxes } from './arrange-boxes';
 import { Boxes, isAvailable } from './boxes';
+import { FirstSteps } from './first-steps';
 
 export function Dashboard() {
   const t = useTranslations('dashboard');
@@ -56,6 +57,9 @@ export function Dashboard() {
           onChange={setDraft}
           onClose={() => setDraft(null)}
         />
+      )}
+      {overview?.firstSteps !== undefined && overview.firstSteps.length > 0 && draft === null && (
+        <FirstSteps steps={overview.firstSteps} />
       )}
       {isEmpty && (
         <Panel>

@@ -1,3 +1,4 @@
+export * from './addresses.js';
 export * from './alerts.js';
 export * from './charges.js';
 export * from './claims.js';

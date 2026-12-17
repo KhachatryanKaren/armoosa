@@ -13,6 +13,7 @@ import { useCompany } from '@/features/auth/session';
 import { api } from '@/lib/api-client';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { useZodForm } from '@/lib/use-zod-form';
+import { timezones } from './timezones';
 
 const CURRENCIES = ['USD', 'CAD', 'EUR', 'GBP', 'AMD'];
 const RULES = [
@@ -74,6 +75,7 @@ function SettingsForm({ url, saved }: { url: string; saved: CompanySettings }) {
     },
     onError: showApiProblems,
   });
+  const zones = timezones(saved.timezone);
   const problem = (name: keyof CompanySettings) => fieldError(formState.errors[name]?.message);
 
   return (
@@ -91,13 +93,15 @@ function SettingsForm({ url, saved }: { url: string; saved: CompanySettings }) {
             </Field>
             <Field id="timezone" label={t('timezone')} error={problem('timezone')}>
               <Select {...fieldAria('timezone', problem('timezone'))} {...register('timezone')}>
-                {[...new Set([saved.timezone, ...Intl.supportedValuesOf('timeZone')])].map(
-                  (zone) => (
-                    <option key={zone} value={zone}>
-                      {zone.replaceAll('_', ' ')}
-                    </option>
-                  ),
-                )}
+                {(['near', 'others'] as const).map((group) => (
+                  <optgroup key={group} label={t(`timezones.${group}`)}>
+                    {zones[group].map((zone) => (
+                      <option key={zone} value={zone}>
+                        {zone.replaceAll('_', ' ')}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
               </Select>
             </Field>
             <Field id="currency" label={t('currency')} error={problem('currency')}>

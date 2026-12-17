@@ -11,6 +11,7 @@ import {
   Route,
   TriangleAlert,
   Users,
+  Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -38,6 +39,7 @@ const COUNTERS = [
   { name: 'activeDrivers', href: 'drivers', icon: IdCard },
   { name: 'activeVehicles', href: 'vehicles', icon: Bus },
   { name: 'openIncidents', href: 'costs?tab=incidents', icon: TriangleAlert },
+  { name: 'openDefects', href: 'inspections', icon: Wrench },
 ] as const;
 
 const PAGES: Record<Deadline['kind'], string> = {
@@ -146,9 +148,13 @@ function Today({ overview: { today }, isWide }: BoxProps) {
 function Fleet({ overview, isWide }: BoxProps) {
   const t = useTranslations('dashboard');
   const { company } = useCompany();
+  const shown = COUNTERS.filter(({ name }) => overview[name] !== undefined);
   return (
-    <Counters title={t('boxes.FLEET')} className={isWide ? 'lg:grid-cols-4' : ''}>
-      {COUNTERS.map(({ name, href, icon }) => {
+    <Counters
+      title={t('boxes.FLEET')}
+      className={isWide ? (shown.length > 4 ? 'lg:grid-cols-5' : 'lg:grid-cols-4') : ''}
+    >
+      {shown.map(({ name, href, icon }) => {
         const value = overview[name];
         return (
           value !== undefined && (
@@ -158,7 +164,7 @@ function Fleet({ overview, isWide }: BoxProps) {
               label={t(`counters.${name}`)}
               value={value}
               href={`/${company.slug}/${href}`}
-              waiting={name === 'openIncidents'}
+              waiting={name === 'openIncidents' || name === 'openDefects'}
             />
           )
         );
@@ -228,12 +234,15 @@ function Deadlines({ overview: { deadlines } }: BoxProps) {
             <span className="text-muted">
               {kind === 'driverCredentials' ? text.choice(field) : text.field(field)}
             </span>
-            <span className="ml-auto tabular-nums">{format.day(date)}</span>
-            {daysLeft < 0 ? (
-              <Badge tone="danger">{records('expired')}</Badge>
-            ) : (
-              <Badge tone="warning">{records('daysLeft', { days: daysLeft })}</Badge>
-            )}
+            {/* Both stay together when the row is too narrow. */}
+            <span className="ml-auto flex items-center gap-3">
+              <span className="tabular-nums">{format.day(date)}</span>
+              {daysLeft < 0 ? (
+                <Badge tone="danger">{records('expired')}</Badge>
+              ) : (
+                <Badge tone="warning">{records('daysLeft', { days: daysLeft })}</Badge>
+              )}
+            </span>
           </Row>
         );
       })}

@@ -43,6 +43,33 @@ function checkTimes(trip: TripTimes, context: z.RefinementCtx): void {
   checkAppointment(trip, context);
 }
 
+/** What a passenger brings to the form of a trip. Everything else about the person stays out. */
+export const passengerRideSchema = z.object({
+  street: z.string().nullable(),
+  unit: z.string().nullable(),
+  city: z.string().nullable(),
+  state: z.string().nullable(),
+  zip: z.string().nullable(),
+  levelOfServiceId: idSchema.nullable(),
+  payerId: idSchema.nullable(),
+  escorts: z.int(),
+  careAttendants: z.int(),
+  /** Readable names of the two records. */
+  names: z.record(z.string(), z.string()),
+});
+export type PassengerRide = z.infer<typeof passengerRideSchema>;
+
+export const coverageQuerySchema = z.object({ payerId: idSchema, day: z.iso.date() });
+export type CoverageQuery = z.infer<typeof coverageQuerySchema>;
+
+/** What the payer wants for a trip of a passenger on a day. */
+export const coverageSchema = z.object({
+  needsAuthorization: z.boolean(),
+  /** Authorizations that are valid on that day and have trips left. */
+  authorizations: z.array(z.object({ id: idSchema, number: z.string() })),
+});
+export type Coverage = z.infer<typeof coverageSchema>;
+
 export const tripInputSchema = tripFields.superRefine(checkTimes);
 export type TripInput = z.infer<typeof tripInputSchema>;
 
@@ -162,6 +189,8 @@ export const openedTripSchema = z.object({
     notes: z.string().nullable(),
   }),
   names: z.record(z.string(), z.string()),
+  /** The payer pays only with an authorization. */
+  needsAuthorization: z.boolean(),
   /** What really happened. Empty until the trip gets there. */
   done: z.object({
     driverId: idSchema.nullable(),

@@ -26,6 +26,10 @@ export function lastMonth(today: string): { from: string; to: string } {
 /** `06,20` and `6.20` mean the same. An empty field is zero. */
 export const toDecimal = (value: string): string => value.trim().replace(',', '.') || '0';
 
+/** `8185550101` as `(818) 555-0101`. Other numbers stay as they are. */
+export const phoneText = (phone: string): string =>
+  phone.replace(/^(?:\+?1)?(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
+
 /** Dates, times and money in the way of the open company. */
 export function useFormat() {
   const locale = useLocale();

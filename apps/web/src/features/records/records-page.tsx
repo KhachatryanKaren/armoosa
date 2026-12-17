@@ -1,6 +1,12 @@
 'use client';
 
-import { isImportKind, recordDefinition, type RecordKind } from '@armoosa/contracts';
+import {
+  isImportKind,
+  RECORD_PERIODS,
+  recordDefinition,
+  type RecordKind,
+  type RecordPeriod,
+} from '@armoosa/contracts';
 import { CalendarSync, CalendarX2, Gauge, Plus, UserRoundCog } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
@@ -125,7 +131,9 @@ function RecordList({ kind, hrefOf }: RecordListProps) {
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const settledSearch = useDebounced(search);
-  const records = useRecords(kind, { search: settledSearch, status, page });
+  const hasDays = kind === 'runs';
+  const [period, setPeriod] = useState<RecordPeriod>(hasDays ? 'UPCOMING' : 'ALL');
+  const records = useRecords(kind, { search: settledSearch, status, page, period });
 
   const statusSchema = recordDefinition(kind).input.shape.status;
   const statuses = statusSchema instanceof z.ZodEnum ? statusSchema.options : [];
@@ -133,7 +141,7 @@ function RecordList({ kind, hrefOf }: RecordListProps) {
   const columns = RECORD_FORMS[kind].columns.flatMap((name) =>
     specs.filter((spec) => spec.name === name),
   );
-  const filtered = search !== '' || status !== '';
+  const filtered = search !== '' || status !== '' || (hasDays && period !== 'ALL');
   const { items = [], total = 0, pageSize = 1, names = {} } = records.data ?? {};
   const pages = Math.max(1, Math.ceil(total / pageSize));
   // Deleting the last record of the last page leaves that page empty.
@@ -155,6 +163,23 @@ function RecordList({ kind, hrefOf }: RecordListProps) {
             setPage(1);
           }}
         />
+        {hasDays && (
+          <Select
+            aria-label={t('period')}
+            className="max-w-44"
+            value={period}
+            onChange={(event) => {
+              setPeriod(event.target.value as RecordPeriod);
+              setPage(1);
+            }}
+          >
+            {RECORD_PERIODS.map((name) => (
+              <option key={name} value={name}>
+                {t(`periods.${name}`)}
+              </option>
+            ))}
+          </Select>
+        )}
         {statuses.length > 0 && (
           <Select
             aria-label={text.field('status')}

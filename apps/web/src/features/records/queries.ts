@@ -5,6 +5,7 @@ import {
   recordSchema,
   type OpenedRecord,
   type RecordKind,
+  type RecordPeriod,
 } from '@armoosa/contracts';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCompany } from '@/features/auth/session';
@@ -14,10 +15,11 @@ export interface ListFilter {
   readonly search: string;
   readonly status: string;
   readonly page: number;
+  readonly period: RecordPeriod;
 }
 
-function query({ search, status, page }: ListFilter): string {
-  const params = new URLSearchParams({ page: String(page) });
+function query({ search, status, page, period }: ListFilter): string {
+  const params = new URLSearchParams({ page: String(page), period });
   if (search !== '') {
     params.set('search', search);
   }

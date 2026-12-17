@@ -6,6 +6,7 @@ import {
   issueInvoiceSchema,
   newInvoiceSchema,
   newPaymentSchema,
+  type CreatedInvoices,
   type InvoicePage,
   type InvoicePreview,
   type InvoicePreviewQuery,
@@ -64,7 +65,7 @@ export class InvoiceController {
   create(
     @CurrentMember() member: Member,
     @Body({ schema: newInvoiceSchema }) input: NewInvoiceInput,
-  ): Promise<{ id: string }> {
+  ): Promise<CreatedInvoices> {
     return this.invoices.create(member, input);
   }
 

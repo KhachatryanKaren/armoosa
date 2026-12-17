@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { Controller, useWatch } from 'react-hook-form';
 import { Button } from '@/components/button';
 import { Notice } from '@/components/feedback';
-import { Field, fieldAria, Input, Textarea } from '@/components/field';
+import { Field, fieldAria, Input, Select, Textarea } from '@/components/field';
 import { Sheet } from '@/components/sheet';
 import { useCompany } from '@/features/auth/session';
 import { ReferencePicker } from '@/features/records/reference-picker';
@@ -16,7 +16,13 @@ import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { useZodForm } from '@/lib/use-zod-form';
 import { useCreateInvoice, useInvoicePreview } from './queries';
 
-export function NewInvoiceSheet({ onClose }: { onClose: () => void }) {
+interface NewInvoiceSheetProps {
+  readonly onClose: () => void;
+  /** Several drafts were created, one for each private client. */
+  readonly onSeveral: () => void;
+}
+
+export function NewInvoiceSheet({ onClose, onSeveral }: NewInvoiceSheetProps) {
   const t = useTranslations('invoices');
   const errorText = useErrorText();
   const fieldError = useFieldErrorText();
@@ -26,13 +32,22 @@ export function NewInvoiceSheet({ onClose }: { onClose: () => void }) {
   const create = useCreateInvoice();
   const form = useZodForm({
     schema: newInvoiceSchema,
-    defaultValues: { payerId: '', ...lastMonth(format.today), termDays: 30, note: '' },
+    defaultValues: {
+      payerId: '',
+      memberId: '',
+      ...lastMonth(format.today),
+      termDays: 30,
+      note: '',
+    },
   });
   const { register, control, handleSubmit, formState, showApiProblems } = form;
   const [payerId, from, to] = useWatch({ control, name: ['payerId', 'from', 'to'] });
   const preview = useInvoicePreview(
     invoicePreviewQuerySchema.safeParse({ payerId, from, to }).data,
   );
+  const passengers = preview.data?.passengers ?? [];
+  const memberId = useWatch({ control, name: 'memberId' });
+  const billed = passengers.find((person) => person.memberId === memberId) ?? preview.data;
   const problem = (name: 'payerId' | 'from' | 'to' | 'termDays' | 'note') =>
     fieldError(formState.errors[name]?.message);
 
@@ -44,7 +59,8 @@ export function NewInvoiceSheet({ onClose }: { onClose: () => void }) {
         onSubmit={(event) =>
           void handleSubmit((input) =>
             create.mutate(input, {
-              onSuccess: ({ id }) => router.push(`/${company.slug}/invoices/${id}`),
+              onSuccess: ({ ids: [id, ...others] }) =>
+                others.length > 0 ? onSeveral() : router.push(`/${company.slug}/invoices/${id}`),
               onError: showApiProblems,
             }),
           )(event)
@@ -63,7 +79,10 @@ export function NewInvoiceSheet({ onClose }: { onClose: () => void }) {
                   value={field.value}
                   savedName=""
                   required
-                  onChange={field.onChange}
+                  onChange={(id) => {
+                    field.onChange(id);
+                    form.setValue('memberId', '');
+                  }}
                 />
               )}
             />
@@ -83,6 +102,21 @@ export function NewInvoiceSheet({ onClose }: { onClose: () => void }) {
               />
             </Field>
           </div>
+          {passengers.length > 0 && (
+            <Field id="memberId" label={t('passenger')} hint={t('passengerHint')}>
+              <Select
+                {...fieldAria('memberId', undefined, t('passengerHint'))}
+                {...register('memberId')}
+              >
+                <option value="">{t('eachPassenger', { count: passengers.length })}</option>
+                {passengers.map((person) => (
+                  <option key={person.memberId} value={person.memberId}>
+                    {`${person.name}, ${format.money(person.total)}`}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
           <Field id="note" label={t('note')} hint={t('noteHint')} error={problem('note')}>
             <Textarea
               {...fieldAria('note', problem('note'), t('noteHint'))}
@@ -90,12 +124,12 @@ export function NewInvoiceSheet({ onClose }: { onClose: () => void }) {
             />
           </Field>
           {preview.isError && <Notice tone="danger">{errorText(preview.error)}</Notice>}
-          {preview.data !== undefined && (
+          {preview.data !== undefined && billed !== undefined && (
             <>
-              <Notice tone={preview.data.trips > 0 ? 'good' : 'neutral'}>
+              <Notice tone={billed.trips > 0 ? 'good' : 'neutral'}>
                 {t('preview', {
-                  count: preview.data.trips,
-                  amount: format.money(preview.data.total),
+                  count: billed.trips,
+                  amount: format.money(billed.total),
                 })}
               </Notice>
               {preview.data.notReady > 0 && (
@@ -117,7 +151,7 @@ export function NewInvoiceSheet({ onClose }: { onClose: () => void }) {
             busy={create.isPending}
             disabled={preview.data?.trips === 0}
           >
-            {t('createDraft')}
+            {t('createDraft', { count: memberId === '' ? Math.max(1, passengers.length) : 1 })}
           </Button>
         </footer>
       </form>

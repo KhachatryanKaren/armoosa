@@ -60,6 +60,7 @@ import { TeamController } from './team/team.controller.js';
 import { TeamService } from './team/team.service.js';
 import { OdometerController } from './vehicles/odometer.controller.js';
 import { TripController } from './trips/trip.controller.js';
+import { PassengerService } from './trips/passenger.service.js';
 import { TripService } from './trips/trip.service.js';
 
 @Module({
@@ -115,6 +116,7 @@ import { TripService } from './trips/trip.service.js';
     AutomaticRunsService,
     RecordService,
     ImportService,
+    PassengerService,
     TripService,
     RunUpdateService,
     ScheduleService,

@@ -1,4 +1,4 @@
-import { openedRecordSchema, type RecordKind } from '@armoosa/contracts';
+import { openedRecordSchema, passengerRideSchema, type RecordKind } from '@armoosa/contracts';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import type { FieldValues, Path, PathValue, UseFormReturn } from 'react-hook-form';
@@ -31,18 +31,24 @@ export function useFilling<Values extends FieldValues>({ form, onNames }: Fillin
     form.setValue(field, value as PathValue<Values, Path<Values>>, { shouldDirty: true });
   };
 
-  /** `null` when the record cannot be read, or another one was chosen while this one was loading. */
-  const read = async (kind: RecordKind, id: string, field: string) => {
+  /** `null` when the answer cannot be read, or another record was chosen while it was loading. */
+  const load = async <T>(id: string, field: string, ask: () => Promise<T>): Promise<T | null> => {
     try {
-      const { item, names } = await api.get(path(`records/${kind}/${id}`), openedRecordSchema);
-      if (get(field) !== id) {
-        return null;
-      }
-      onNames(names);
-      return item;
+      const answer = await ask();
+      return get(field) === id ? answer : null;
     } catch {
       return null;
     }
+  };
+
+  const read = async (kind: RecordKind, id: string, field: string) => {
+    const opened = await load(id, field, () =>
+      api.get(path(`records/${kind}/${id}`), openedRecordSchema),
+    );
+    if (opened !== null) {
+      onNames(opened.names);
+    }
+    return opened?.item ?? null;
   };
 
   /** Changes only empty fields and fields that still have an older filled value. */
@@ -74,11 +80,17 @@ export function useFilling<Values extends FieldValues>({ form, onNames }: Fillin
     fromMember: async (id: string): Promise<boolean> => {
       // An authorization belongs to one member.
       set('authorizationId', '');
-      const member = id === '' ? null : await read('members', id, 'memberId');
-      if (member !== null) {
-        fill(rideOfMember(member, place));
+      const ride =
+        id === ''
+          ? null
+          : await load(id, 'memberId', () =>
+              api.get(path(`passengers/${id}/ride`), passengerRideSchema),
+            );
+      if (ride !== null) {
+        onNames(ride.names);
+        fill(rideOfMember(ride, place));
       }
-      return member !== null;
+      return ride !== null;
     },
     fromFacility: (side: 'pickup' | 'dropoff', id: string) =>
       fillPlace(id, `${side}FacilityId`, `${side}Label`, `${side}Address`),

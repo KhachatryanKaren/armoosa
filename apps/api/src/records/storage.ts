@@ -52,6 +52,8 @@ interface Storage {
   readonly search: readonly string[];
   /** `{ member: { lastName: 'asc' } }` orders by a connected record. */
   readonly orderBy: readonly Readonly<Record<string, Direction | Record<string, Direction>>>[];
+  /** The day of a record, for lists that begin today. */
+  readonly day?: string;
   /** Field to blame when a value that must be unique already exists. */
   readonly unique?: readonly string[];
   /** Opening a record or a list is written to the audit history. */
@@ -237,6 +239,7 @@ export const STORAGE: Readonly<Record<RecordKind, Storage>> = {
     label: ['name'],
     search: ['name', 'driver.firstName', 'driver.lastName', ...VEHICLE_SEARCH],
     orderBy: [{ serviceDate: 'desc' }, { startTime: 'asc' }],
+    day: 'serviceDate',
     unique: ['name'],
   },
   units: {

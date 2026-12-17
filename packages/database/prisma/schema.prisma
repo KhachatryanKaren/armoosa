@@ -726,6 +726,7 @@ model Member {
   standingOrders StandingOrder[]
   trips          Trip[]
   claims         Claim[]
+  invoices       Invoice[]
 
   @@unique([companyId, id])
   @@index([companyId, lastName])
@@ -1218,6 +1219,8 @@ model Invoice {
   id         String    @id @default(uuid(7)) @db.Uuid
   companyId  String    @map("company_id") @db.Uuid
   payerId    String    @map("payer_id") @db.Uuid
+  /// Only when it goes to one private client, and not to the payer.
+  memberId   String?   @map("member_id") @db.Uuid
   /// Given when it is issued.
   number     String?
   status     String
@@ -1241,12 +1244,14 @@ model Invoice {
 
   company  Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
   payer    Payer        @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  member   Member?      @relation(fields: [companyId, memberId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   charges  TripCharge[]
   payments Payment[]
 
   @@unique([companyId, id])
   @@unique([companyId, number])
   @@index([companyId, payerId])
+  @@index([companyId, memberId])
   @@index([companyId, status, dueOn])
   @@map("invoice")
 }

@@ -123,7 +123,12 @@ export function InvoicesPage() {
                       {invoice.number ?? t('draft')}
                     </Link>
                   </td>
-                  <td data-label={t('payer')}>{invoice.payerName}</td>
+                  <td data-label={t('payer')}>
+                    {invoice.memberName ?? invoice.payerName}
+                    {invoice.memberName !== null && (
+                      <span className="text-muted block text-xs">{invoice.payerName}</span>
+                    )}
+                  </td>
                   <td data-label={t('period')}>
                     {t('fromTo', { from: format.day(invoice.from), to: format.day(invoice.to) })}
                   </td>
@@ -159,7 +164,16 @@ export function InvoicesPage() {
           </Button>
         </div>
       )}
-      {adding && <NewInvoiceSheet onClose={() => setAdding(false)} />}
+      {adding && (
+        <NewInvoiceSheet
+          onClose={() => setAdding(false)}
+          onSeveral={() => {
+            setAdding(false);
+            setState('DRAFT');
+            setPage(1);
+          }}
+        />
+      )}
     </Page>
   );
 }

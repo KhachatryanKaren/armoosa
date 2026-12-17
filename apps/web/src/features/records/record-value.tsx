@@ -4,7 +4,7 @@ import type { RecordItem } from '@armoosa/contracts';
 import { WEEKDAYS } from '@armoosa/domain';
 import { useTranslations } from 'next-intl';
 import { Badge, type Tone } from '@/components/feedback';
-import { daysBetween, useFormat } from '@/lib/format';
+import { daysBetween, phoneText, useFormat } from '@/lib/format';
 import type { FieldSpec } from './forms';
 import { useRecordText } from './use-record-text';
 
@@ -97,6 +97,10 @@ export function RecordValue({ spec: { name, type, deadline }, item, names }: Rec
       );
     }
     default:
-      return <span className="line-clamp-2 break-words">{value}</span>;
+      return name === 'phone' ? (
+        <span className="whitespace-nowrap tabular-nums">{phoneText(value)}</span>
+      ) : (
+        <span className="line-clamp-2 break-words">{value}</span>
+      );
   }
 }

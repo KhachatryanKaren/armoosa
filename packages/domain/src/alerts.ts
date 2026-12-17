@@ -8,6 +8,7 @@ export const ALERT_KINDS = [
   'APPOINTMENT_RISK',
   'NOT_READ',
   'PICKUP_SOON',
+  'WAY_BACK',
   'WILL_CALL',
   'NO_LOCATION',
 ] as const;
@@ -28,6 +29,8 @@ interface WatchedTrip {
   readonly appointmentAt: Date | null;
   /** When the passenger of a will-call was brought there. */
   readonly broughtAt: Date | null;
+  /** Only for a way back: when the passenger should have been taken there, but was not. */
+  readonly missedAt: Date | null;
 }
 
 /** An alert belongs to its moment. When the plan changes, it is a new alert. */
@@ -41,7 +44,7 @@ const BEFORE_BOARDING: readonly TripStatus[] = [...BEFORE_LEAVING, 'EN_ROUTE', '
 
 /** What needs attention on one trip right now. */
 export function tripAlerts(trip: WatchedTrip, rules: AlertRules, now: Date): TripAlert[] {
-  const { status, pickupAt, pickupUntil, appointmentAt, broughtAt } = trip;
+  const { status, pickupAt, pickupUntil, appointmentAt, broughtAt, missedAt } = trip;
   const isSoon = (moment: Date, minutes: number) =>
     minutes > 0 && addMinutes(moment, -minutes) <= now;
   const alerts: TripAlert[] = [];
@@ -67,6 +70,10 @@ export function tripAlerts(trip: WatchedTrip, rules: AlertRules, now: Date): Tri
     addMinutes(broughtAt, rules.willCallExpiryHours * 60) <= now
   ) {
     alerts.push({ kind: 'WILL_CALL', moment: broughtAt });
+  }
+  // Without it a driver goes to the clinic for somebody who is not there.
+  if (missedAt !== null && (status === 'WILL_CALL' || BEFORE_LEAVING.includes(status))) {
+    alerts.push({ kind: 'WAY_BACK', moment: missedAt });
   }
   return alerts;
 }

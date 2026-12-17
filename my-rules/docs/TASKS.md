@@ -38,6 +38,7 @@ What is done and what is not. The scope comes from [NEMT_PRODUCT_ANALYSIS.md](NE
 - [x] Changing the own password, which signs other devices out
 - [x] Signing out a team member from the office, for example when a driver lost the phone
 - [x] Roles and rights per area, ready-made sets, nobody can give more than they have
+- [x] People who plan trips choose passengers by name without the right to open member records. They get only the address, service, payer, companions and valid authorizations, and it is written in the change history
 - [x] Invitations: valid 24 hours, work once, can be cancelled
 - [~] Invitations by email, and a new link for an old invitation. Test mode only, so the link is still copied by hand
 - [x] Change history with before and after values, cannot be edited or deleted
@@ -130,6 +131,7 @@ The items marked done were tested with an in-memory database. They start working
 - [x] Trips of an authorization are counted when assigning, and the list shows how many are left
 - [x] Invoices: a draft for a payer and a period, a number when it is issued, payments, void. The browser prints it or saves it as a PDF. The trips of an issued invoice cannot be changed
 - [x] The trips of an invoice as an Excel file
+- [x] A separate invoice for each private client. A private payer with a mailing address, for example a family, still gets one invoice for all
 - [ ] Sending an invoice by email (needs an email provider)
 
 ## 6. Claims
@@ -155,11 +157,12 @@ How it works and where the rules come from: [CLAIMS.md](CLAIMS.md).
 
 ## 7. Insight
 
+- [x] First steps on the overview of a new company, until its first trip
 - [x] Overview: counters, the next pickups of today, open problems and documents. Every person chooses which boxes to see, in which order and how wide
 - [x] Reports with Excel export: trips, trips not done, runs, drivers, revenue, vehicle and member lists
 - [x] Adjustments: miles and revenue of a trip and hours of a run, corrected by hand with a reason. The calculated figure stays next to it, and invoices do not change
 - [ ] Analytics maps
-- [x] Alerts for dispatch: late pickup, pickup soon, appointment at risk, long wait for the way back, no location from a driver, reported problem, change of the plan not read. Counted in the menu, shown on every page, and somebody can take care of one
+- [x] Alerts for dispatch: late pickup, pickup soon, appointment at risk, long wait for the way back, no location from a driver, reported problem, change of the plan not read, way back still planned after a no-show. Counted in the menu, shown on every page, and somebody can take care of one
 - [x] A sound for new alerts, turned on for each computer, also while another tab is in front
 - [ ] Alerts by email when nobody takes care of one (needs an email provider)
 - [ ] Alert when a driver is far from the address (needs a maps provider)

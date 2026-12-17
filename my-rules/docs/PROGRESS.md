@@ -8,7 +8,7 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 ## Now
 
 - Trips, runs and the dispatch board work
-- Units, standing orders and run schedules work. The migrations up to `20261218010000_level_rates` are applied to the development database
+- Units, standing orders and run schedules work. The migrations up to `20261218020000_invoice_member` are applied to the development database
 - During the day: change of driver or vehicle, correction of how a finished trip ended, moving trips by dragging, cancelling the trips of a standing order together
 - New sidebar, and today's trip counters on the overview
 - The layout was checked at phone width on every page
@@ -54,6 +54,9 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - Claims can be cancelled at the payer with a file. Its trips can be billed again when the file is sent
 - Claims for ambulances: the reason and the conditions are on the authorization
 - Special prices: a payer can have another rate schedule for one level of service
+- Full rehearsal with a made-up company, from registration to invoices and test claims. The problems found are fixed
+- Private clients get separate invoices and never see the trips of each other
+- People who plan trips find passengers by name and get only the address, the service and the payer. The full member record stays closed for them
 
 ## Waiting for
 

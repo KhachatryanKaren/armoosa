@@ -1,7 +1,9 @@
 import {
   overviewBoxSchema,
   overviewLayoutSchema,
+  FIRST_STEPS,
   type Deadline,
+  type FirstStep,
   type Overview,
   type OverviewLayout,
   type Pickup,
@@ -21,6 +23,7 @@ import {
 import { Body, Controller, Get, HttpCode, HttpStatus, Put } from '@nestjs/common';
 import { CurrentMember, RequiresOffice, type Member } from '../auth/access.js';
 import { QuietChange } from '../changes/change.interceptor.js';
+import { OPEN_DEFECTS } from '../inspections/inspection.controller.js';
 import { toProblem } from '../problems/problem.service.js';
 import { personName } from '../trips/trip-data.js';
 
@@ -117,6 +120,34 @@ async function openProblems(tx: Transaction, companyId: string): Promise<RunProb
     .sort(bySeverity);
 }
 
+/** Who may do a step. Somebody without the right does not see it. */
+const STEP_PERMISSIONS: Record<FirstStep, Permission> = {
+  COMPANY: 'settings:edit',
+  PAYERS: 'payers:edit',
+  MEMBERS: 'members:edit',
+  DRIVERS: 'drivers:edit',
+  VEHICLES: 'vehicles:edit',
+  TRIPS: 'trips:edit',
+};
+
+async function firstSteps(tx: Transaction, member: Member): Promise<Overview['firstSteps']> {
+  const { companyId } = member;
+  const [done] = await tx.$queryRaw<Record<FirstStep, boolean>[]>`
+    SELECT s.billing_address IS NOT NULL AS "COMPANY",
+      EXISTS (SELECT 1 FROM "payer" WHERE company_id = s.company_id) AS "PAYERS",
+      EXISTS (SELECT 1 FROM "member" WHERE company_id = s.company_id) AS "MEMBERS",
+      EXISTS (SELECT 1 FROM "driver" WHERE company_id = s.company_id) AS "DRIVERS",
+      EXISTS (SELECT 1 FROM "vehicle" WHERE company_id = s.company_id) AS "VEHICLES",
+      EXISTS (SELECT 1 FROM "trip" WHERE company_id = s.company_id) AS "TRIPS"
+    FROM "company_settings" s WHERE s.company_id = ${companyId}::uuid`;
+  return done === undefined || done.TRIPS
+    ? undefined
+    : FIRST_STEPS.filter((name) => can(member, STEP_PERMISSIONS[name])).map((name) => ({
+        name,
+        isDone: done[name],
+      }));
+}
+
 async function vehicleDeadlines(tx: Transaction, companyId: string, until: Date) {
   const vehicles = await tx.vehicle.findMany({
     where: {
@@ -183,6 +214,7 @@ export class OverviewController {
       const parts: readonly (readonly [Permission, () => Promise<unknown>])[] = [
         ['trips:view', async () => (overview.today = await tripsToday(tx, companyId))],
         ['trips:view', async () => (overview.pickups = await nextPickups(tx, companyId))],
+        ['settings:edit', async () => (overview.firstSteps = await firstSteps(tx, member))],
         ['dispatch:view', async () => (overview.problems = await openProblems(tx, companyId))],
         [
           'members:view',
@@ -191,6 +223,13 @@ export class OverviewController {
         [
           'vehicles:view',
           async () => (overview.activeVehicles = await tx.vehicle.count({ where: active })),
+        ],
+        [
+          'vehicles:view',
+          async () =>
+            (overview.openDefects = await tx.vehicleInspection.count({
+              where: { companyId, ...OPEN_DEFECTS },
+            })),
         ],
         [
           'vehicles:view',

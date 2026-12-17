@@ -45,6 +45,17 @@ export const overviewLayoutSchema = z.object({
 });
 export type OverviewLayout = z.infer<typeof overviewLayoutSchema>;
 
+/** In the order in which a new company needs them. */
+export const FIRST_STEPS = [
+  'COMPANY',
+  'PAYERS',
+  'MEMBERS',
+  'DRIVERS',
+  'VEHICLES',
+  'TRIPS',
+] as const;
+export type FirstStep = (typeof FIRST_STEPS)[number];
+
 /** Parts that the person may not see are missing. */
 export const overviewSchema = z.object({
   /** Every box, also the hidden ones. */
@@ -67,6 +78,10 @@ export const overviewSchema = z.object({
   activeVehicles: z.int().optional(),
   activeDrivers: z.int().optional(),
   openIncidents: z.int().optional(),
+  /** Vehicle checks with defects that nobody has repaired yet. */
+  openDefects: z.int().optional(),
+  /** Only until the company has its first trip. */
+  firstSteps: z.array(z.object({ name: z.enum(FIRST_STEPS), isDone: z.boolean() })).optional(),
   /** Over, or within the next 30 days. The nearest first. */
   deadlines: z.array(deadlineSchema),
 });

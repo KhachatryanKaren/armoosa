@@ -34,6 +34,8 @@ export class ClaimSetupService {
       city,
       state,
       zip,
+      // It was free text there, and a wrong one must not empty the whole set-up.
+      taxId: claimSetupSchema.shape.taxId.safeParse(settings?.taxId).data,
       phone: settings?.billingPhone,
       email: settings?.billingEmail,
       ...EMPTY,

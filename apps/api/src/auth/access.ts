@@ -15,8 +15,9 @@ export const Public = () => SetMetadata(PUBLIC, true);
 /** Passwords, codes and invitation links can be guessed only a few times per minute. */
 export const GuessLimit = () => Throttle({ default: { limit: 10, ttl: 60_000 } });
 
-/** The permission needed inside the company of the address. Without it the route is closed. */
-export const Requires = (permission: Permission) => SetMetadata(REQUIRED, permission);
+/** The permission needed inside the company of the address. With several, any one is enough. */
+export const Requires = (...permissions: readonly [Permission, ...Permission[]]) =>
+  SetMetadata(REQUIRED, permissions);
 
 export const ANY_OFFICE_ROLE = 'office';
 /** Open to everybody in the company except drivers. The route checks each part itself. */

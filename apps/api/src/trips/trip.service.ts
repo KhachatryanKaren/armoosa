@@ -166,6 +166,7 @@ export class TripService {
         version: row.updatedAt.toISOString(),
         input: toTripInput(row, timezone),
         names: Object.fromEntries(names),
+        needsAuthorization: payer?.requiresAuthorization ?? false,
         done: {
           driverId: row.driverId,
           driverName: row.driver && personName(row.driver),

@@ -17,7 +17,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
-import { Button } from '@/components/button';
+import { Button, buttonClasses } from '@/components/button';
 import { Badge, EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { Checkbox, Input, Select } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
@@ -412,7 +412,7 @@ function TripRow({ trip, board, href }: TripRowProps) {
           <TripStatusBadge status={trip.status} />
         </span>
       </div>
-      {mayDispatch && (canMove || canStep) && (
+      {mayDispatch && (canMove || canStep || trip.status === 'WILL_CALL') && (
         // Above the link that covers the row.
         <div className="relative z-10 flex flex-wrap items-center justify-end gap-2 self-end">
           {canMove && (
@@ -435,6 +435,17 @@ function TripRow({ trip, board, href }: TripRowProps) {
                 </option>
               ))}
             </Select>
+          )}
+          {trip.status === 'WILL_CALL' && (
+            // The time is asked in the opened trip.
+            <Link
+              href={href}
+              scroll={false}
+              prefetch={false}
+              className={buttonClasses('secondary', 'min-h-9 px-3.5')}
+            >
+              {t('ready')}
+            </Link>
           )}
           {canStep && (
             <Button

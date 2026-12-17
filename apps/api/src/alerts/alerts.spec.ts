@@ -192,6 +192,21 @@ describe('alerts', () => {
     expect(await alerts()).toMatchObject([{ kind: 'WILL_CALL', subjectId: back }]);
   });
 
+  it('ask about the way back when the passenger did not come', async () => {
+    const there = await addTrip({ status: 'ASSIGNED', runId, pickupAt: fromNow(200) });
+    const back = await addTrip({
+      status: 'ASSIGNED',
+      runId,
+      pickupAt: fromNow(400),
+      outboundTripId: there,
+    });
+    expect(await kinds()).toEqual([]);
+    await api.client.trip.update({ where: { id: there }, data: { status: 'NO_SHOW' } });
+    expect(await alerts()).toMatchObject([{ kind: 'WAY_BACK', subjectId: back }]);
+    await api.client.trip.update({ where: { id: back }, data: { status: 'CANCELLED' } });
+    expect(await kinds()).toEqual([]);
+  });
+
   it('show a driver who sends no location, only while there are trips', async () => {
     const shift = await api.client.driverShift.create({
       data: { companyId, driverId, runId, vehicleId, startedAt: fromNow(-60) },

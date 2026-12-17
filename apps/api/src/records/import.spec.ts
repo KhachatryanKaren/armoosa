@@ -213,6 +213,17 @@ describe('import', () => {
     ]);
   });
 
+  it('finds a name that is written a little differently', async () => {
+    await send('garages', [{ name: 'North-Side Garage', type: 'GARAGE' }]);
+    const vehicles = ['north side garage', 'NorthSide  Garage'].map((garageId, index) => ({
+      ...VEHICLE,
+      fleetNumber: String(index),
+      plate: `A${index}`,
+      garageId,
+    }));
+    expect((await send('vehicles', vehicles)).problems).toEqual([]);
+  });
+
   it('sees nothing of other companies', async () => {
     await send('garages', [{ name: 'Secret garage', type: 'GARAGE' }]);
     const other = await api.createCompany(`import-other-${companyNumber}`);

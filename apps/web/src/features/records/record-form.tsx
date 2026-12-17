@@ -12,6 +12,7 @@ import { Question } from '@/components/question';
 import { Weekdays } from '@/components/weekdays';
 import { useCompany } from '@/features/auth/session';
 import { ApiError } from '@/lib/api-client';
+import { useFormat } from '@/lib/format';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { useZodForm } from '@/lib/use-zod-form';
 import {
@@ -22,6 +23,7 @@ import {
   type FormValues,
 } from './forms';
 import { useDeleteRecord, useSaveRecord } from './queries';
+import { AuthorizationHelp } from './authorization-help';
 import { ReferencePicker } from './reference-picker';
 import { useFilling } from './use-filling';
 import { useRecordText } from './use-record-text';
@@ -182,6 +184,18 @@ export function RecordForm({
                   onPick={onPick}
                 />
               ))}
+              {kind === 'standingOrders' && title === 'coverage' && (
+                <div className="empty:hidden sm:col-span-2">
+                  <StandingOrderHelp
+                    control={form.control}
+                    isSaved={id !== null}
+                    onUse={(authorizationId, number) => {
+                      setNames((known) => ({ ...known, [authorizationId]: number }));
+                      form.setValue('authorizationId', authorizationId, { shouldDirty: true });
+                    }}
+                  />
+                </div>
+              )}
             </div>
           </section>
         ))}
@@ -190,6 +204,30 @@ export function RecordForm({
         {footer}
       </footer>
     </form>
+  );
+}
+
+interface StandingOrderHelpProps {
+  readonly control: Control<FormValues, unknown, Record<string, unknown>>;
+  readonly isSaved: boolean;
+  readonly onUse: (id: string, number: string) => void;
+}
+
+/** Every trip of the order gets its authorization, so it is checked for the first day. */
+function StandingOrderHelp({ control, ...props }: StandingOrderHelpProps) {
+  const { today } = useFormat();
+  const [memberId, payerId, validFrom, value] = useWatch({
+    control,
+    name: ['memberId', 'payerId', 'validFrom', 'authorizationId'],
+  }).map((field) => (typeof field === 'string' ? field : ''));
+  return (
+    <AuthorizationHelp
+      memberId={memberId ?? ''}
+      payerId={payerId ?? ''}
+      day={validFrom !== undefined && validFrom > today ? validFrom : today}
+      value={value ?? ''}
+      {...props}
+    />
   );
 }
 

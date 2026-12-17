@@ -8,6 +8,16 @@ export type InvoiceState = (typeof INVOICE_STATES)[number];
 
 export const PAYMENT_METHODS = ['CHECK', 'BANK_TRANSFER', 'CARD', 'CASH', 'OTHER'] as const;
 
+/**
+ * One payer record can stand for all private clients. They must never see the trips of each other,
+ * so every passenger gets an own invoice. A private payer with an own address is one family that
+ * pays together.
+ */
+export const billsEachPassenger = (payer: {
+  readonly type: string;
+  readonly mailingAddress: string | null;
+}): boolean => payer.type === 'PRIVATE_PAY' && payer.mailingAddress === null;
+
 export function invoiceState(
   status: InvoiceStatus,
   dueOn: string | null,

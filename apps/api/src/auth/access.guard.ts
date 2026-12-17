@@ -58,7 +58,7 @@ export class AccessGuard implements CanActivate {
     }
 
     const needed = this.reflector.getAllAndOverride<
-      Permission | typeof ANY_OFFICE_ROLE | typeof DRIVER_APP | undefined
+      readonly Permission[] | typeof ANY_OFFICE_ROLE | typeof DRIVER_APP | undefined
     >(REQUIRED, targets);
     const member = await this.loadMember(request, claims, companyId);
     if (needed === DRIVER_APP) {
@@ -78,7 +78,7 @@ export class AccessGuard implements CanActivate {
     const allowed =
       needed === ANY_OFFICE_ROLE
         ? member.role !== 'DRIVER'
-        : needed !== undefined && can(member, needed);
+        : needed !== undefined && needed.some((permission) => can(member, permission));
     if (!allowed) {
       throw forbidden();
     }

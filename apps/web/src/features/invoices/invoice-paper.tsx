@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { classes } from '@/components/classes';
 import { Badge } from '@/components/feedback';
 import { useCompany } from '@/features/auth/session';
-import { useFormat } from '@/lib/format';
+import { phoneText, useFormat } from '@/lib/format';
 import { InvoiceStateBadge } from './invoice-state';
 
 interface InvoicePaperProps {
@@ -13,10 +13,6 @@ interface InvoicePaperProps {
   /** Only for a draft that this person may change. */
   readonly onRemove?: (tripId: string) => void;
 }
-
-/** `8185550101` as `(818) 555-0101`. Other numbers stay as they are. */
-const phoneText = (phone: string) =>
-  phone.replace(/^(?:\+?1)?(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
 
 /** The invoice as it is printed. The browser also saves it as a PDF. */
 export function InvoicePaper({ opened, busy, onRemove }: InvoicePaperProps) {

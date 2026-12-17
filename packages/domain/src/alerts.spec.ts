@@ -17,6 +17,7 @@ const kinds = (status: TripStatus, now: string, change: object = {}) =>
       pickupUntil: at('09:15'),
       appointmentAt: at('10:00'),
       broughtAt: null,
+      missedAt: null,
       ...change,
     },
     rules,
@@ -54,6 +55,14 @@ describe('alerts of a trip', () => {
     expect(kinds('WILL_CALL', '23:00', willCall)).toEqual([]);
   });
 
+  it('ask about the way back of a passenger who was not taken there', () => {
+    const missed = { missedAt: at('07:00') };
+    expect(kinds('ASSIGNED', '07:30', missed)).toEqual(['WAY_BACK']);
+    expect(kinds('WILL_CALL', '07:30', { ...missed, pickupAt: null })).toEqual(['WAY_BACK']);
+    expect(kinds('EN_ROUTE', '07:30', missed)).toEqual([]);
+    expect(kinds('CANCELLED', '07:30', missed)).toEqual([]);
+  });
+
   it('can be turned off', () => {
     const off = { ...rules, pickupSoonMinutes: 0, appointmentRiskMinutes: 0 };
     const trip = {
@@ -62,6 +71,7 @@ describe('alerts of a trip', () => {
       pickupUntil: null,
       appointmentAt: at('09:00'),
       broughtAt: null,
+      missedAt: null,
     };
     expect(tripAlerts(trip, off, at('12:00'))).toEqual([]);
   });
