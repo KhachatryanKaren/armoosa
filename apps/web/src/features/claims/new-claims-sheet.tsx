@@ -36,6 +36,7 @@ function placeOf(problem: ClaimTripProblem, { tripId, memberId }: NotReadyTrip):
     case 'pickup_time':
       return `trips?open=${tripId}`;
     case 'diagnosis':
+    case 'referrer':
       return 'authorizations';
     case 'pickup_letter':
     case 'dropoff_letter':

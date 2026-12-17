@@ -121,8 +121,10 @@ const rules: ClaimRules = {
   claimPlaceLetters: false,
   claimNightModifier: false,
   claimTimes: true,
+  claimNeedsReferrer: false,
   claimDefaultDiagnosis: null,
 };
+const referrer = { firstName: 'Ana', lastName: 'Ruiz', npi: '1234567893' };
 const facts: ClaimFacts = {
   tripId: 'trip-1',
   tripNumber: 17,
@@ -143,7 +145,11 @@ const facts: ClaimFacts = {
     state: 'CA',
     zip: '91204',
   },
-  authorization: { number: 'PA-77', diagnoses: 'N18.6, Z99.2' },
+  authorization: {
+    number: 'PA-77',
+    diagnoses: 'N18.6, Z99.2',
+    referrer,
+  },
   from: { label: 'Home', address: '1 Main St, Glendale, CA 91204', facility: null },
   to: {
     label: 'Clinic',
@@ -252,6 +258,30 @@ describe('a trip on a claim', () => {
     ]);
   });
 
+  it('asks for the doctor only when the payer needs one, and never sends half of one', () => {
+    const withDoctor = (change: object) => ({
+      authorization: {
+        number: 'PA-77',
+        diagnoses: 'N18.6',
+        referrer: { firstName: null, lastName: 'Ruiz', npi: '1234567893', ...change },
+      },
+    });
+    const needed = { claimNeedsReferrer: true };
+    expect(contentOf(withDoctor({}), needed).referrer).toEqual({
+      firstName: null,
+      lastName: 'Ruiz',
+      npi: '1234567893',
+    });
+    for (const missing of [{ lastName: null }, { npi: null }, { npi: '1234567890' }]) {
+      expect(prepare(withDoctor(missing), needed).problems).toEqual(['referrer']);
+      expect(contentOf(withDoctor(missing)).referrer).toBeNull();
+    }
+    const usual = { requiresAuthorization: false, claimDefaultDiagnosis: 'Z02.9' };
+    expect(prepare({ authorization: null }, { ...usual, ...needed }).problems).toEqual([
+      'referrer',
+    ]);
+  });
+
   it('uses the usual diagnosis of the payer only when the authorization has none', () => {
     const usual = { claimDefaultDiagnosis: 'Z02.9', requiresAuthorization: false };
     expect(contentOf({}, usual).diagnoses).toEqual(['N186', 'Z992']);
@@ -260,7 +290,7 @@ describe('a trip on a claim', () => {
       authorization: null,
     });
     expect(
-      contentOf({ authorization: { number: 'PA-77', diagnoses: null } }, usual).diagnoses,
+      contentOf({ authorization: { number: 'PA-77', diagnoses: null, referrer } }, usual).diagnoses,
     ).toEqual(['Z029']);
   });
 
@@ -295,12 +325,13 @@ describe('one claim for a day', () => {
   it('keeps apart what cannot be on one claim', () => {
     const otherDay = contentOf({ serviceDate: '2026-12-16' });
     const otherNumber = contentOf({
-      authorization: { number: 'PA-78', diagnoses: 'N18.6, Z99.2' },
+      authorization: { number: 'PA-78', diagnoses: 'N18.6, Z99.2', referrer },
     });
     for (const other of [
       { memberId: 'b', content: back },
       { memberId: 'a', content: otherDay },
       { memberId: 'a', content: otherNumber },
+      { memberId: 'a', content: { ...one.content, referrer: null } },
     ]) {
       expect(joinClaims([one, other], true)).toHaveLength(2);
     }
@@ -373,6 +404,7 @@ describe('837P file', () => {
       'CLM*C000031*110***41:B:1*Y*A*Y*Y',
       'REF*G1*PA-77',
       'HI*ABK:N186*ABF:Z992',
+      'NM1*DN*1*RUIZ*ANA****XX*1234567893',
       'NM1*PW*2',
       'N3*1 MAIN ST',
       'N4*GLENDALE*CA*91204',
@@ -392,7 +424,7 @@ describe('837P file', () => {
       'SV1*HC:T2007*30*UN*2***1:2',
       'DTP*472*D8*20261215',
       'REF*6R*C000031-3',
-      'SE*41*0001',
+      'SE*42*0001',
       'GE*1*12',
       'IEA*1*000000012',
       '',

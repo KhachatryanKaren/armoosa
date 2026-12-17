@@ -263,6 +263,7 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
       claimNightModifier: false,
       claimAddresses: true,
       claimTimes: true,
+      claimNeedsReferrer: false,
     },
     sections: [
       section(
@@ -291,6 +292,7 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
           'claimPerDay',
           'claimAddresses',
           'claimTimes',
+          'claimNeedsReferrer',
           'claimPlaceLetters',
           'claimNightModifier',
         ),
@@ -356,6 +358,7 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
         text('diagnosisCodes'),
         area('notes'),
       ),
+      section('referrer', text('referrerFirstName', 'referrerLastName', 'referrerNpi')),
     ],
   },
   maintenance: {

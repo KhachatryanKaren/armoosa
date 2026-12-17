@@ -30,6 +30,8 @@ Only the text is printed, on original red forms that the company buys. We do not
 - A trip is billed once: on an invoice or on a claim. The database also checks it (`trip_charge_billed_once`).
 - A trip on a claim cannot be changed. Cancel the claim first.
 - A test file bills nothing. A new company starts with test files.
+- The doctor who ordered the transport is saved on the authorization. The claim has the doctor only with a last name and a correct NPI. The payer decides whether a trip without a doctor is ready.
+- The doctor is always sent as the referring provider (`DN`). The ordering provider (`DK`) is not supported yet. Ask the payer which one it wants.
 - Cancelling a claim here does not cancel it at the payer.
 - A claim never changes a price. Rounding of miles and blocks of waiting time belong to the rate schedule, so the price of the trip, the invoice and the claim are always the same.
 - A code that was empty when the price was saved is taken from the rate schedule of today.
@@ -50,4 +52,4 @@ Nothing about one plan is fixed in the code. These are settings of the payer or 
 - The Medi-Cal provider manual could not be opened, so its rules are not checked.
 - The paper form was compared with the picture in the manual, not printed on a real red form. No payer has read one.
 - The night modifier looks at the pickup time and is added only to the base code.
-- The file has no referring provider and no ambulance details.
+- The file has no ambulance details.

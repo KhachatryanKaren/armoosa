@@ -628,6 +628,8 @@ model Payer {
   claimTimes             Boolean  @default(true) @map("claim_times")
   claimDefaultDiagnosis  String?  @map("claim_default_diagnosis")
   claimProviderNumber    String?  @map("claim_provider_number")
+  /// Claims of this payer need the doctor who ordered the transport.
+  claimNeedsReferrer     Boolean  @default(false) @map("claim_needs_referrer")
   billingNotes           String?  @map("billing_notes")
   status                 String
   rateScheduleId         String?  @map("rate_schedule_id") @db.Uuid
@@ -707,19 +709,23 @@ model Member {
 
 /// Encrypted by the API: diagnosisCodes.
 model Authorization {
-  id               String   @id @default(uuid(7)) @db.Uuid
-  companyId        String   @map("company_id") @db.Uuid
-  number           String
-  validFrom        DateTime @map("valid_from") @db.Date
-  validTo          DateTime @map("valid_to") @db.Date
-  tripsAuthorized  Int?     @map("trips_authorized")
-  diagnosisCodes   String?  @map("diagnosis_codes")
-  notes            String?
-  memberId         String   @map("member_id") @db.Uuid
-  payerId          String   @map("payer_id") @db.Uuid
-  levelOfServiceId String?  @map("level_of_service_id") @db.Uuid
-  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                String   @id @default(uuid(7)) @db.Uuid
+  companyId         String   @map("company_id") @db.Uuid
+  number            String
+  validFrom         DateTime @map("valid_from") @db.Date
+  validTo           DateTime @map("valid_to") @db.Date
+  tripsAuthorized   Int?     @map("trips_authorized")
+  diagnosisCodes    String?  @map("diagnosis_codes")
+  /// The doctor who ordered the transport.
+  referrerFirstName String?  @map("referrer_first_name")
+  referrerLastName  String?  @map("referrer_last_name")
+  referrerNpi       String?  @map("referrer_npi")
+  notes             String?
+  memberId          String   @map("member_id") @db.Uuid
+  payerId           String   @map("payer_id") @db.Uuid
+  levelOfServiceId  String?  @map("level_of_service_id") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   company        Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
   member         Member          @relation(fields: [companyId, memberId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)

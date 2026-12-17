@@ -24,6 +24,7 @@ export const NO_CLAIMS = {
   claimNightModifier: false,
   claimAddresses: true,
   claimTimes: true,
+  claimNeedsReferrer: false,
 };
 export const EXACT_RATES = { mileRounding: 'EXACT', waitBlockMinutes: 1 };
 

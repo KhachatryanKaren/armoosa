@@ -320,6 +320,7 @@
     "invalid_diagnosis": "Use an ICD-10 code, for example Z02.9."
   },
   "recordSections": {
+    "referrer": "Doctor who ordered the transport",
     "identity": "Identity",
     "contact": "Contact",
     "transport": "Transport needs",
@@ -622,6 +623,9 @@
     "tripsAuthorized": "Trips allowed",
     "tripsLeft": "Trips left",
     "diagnosisCodes": "Diagnosis codes",
+    "referrerFirstName": "First name of the doctor",
+    "referrerLastName": "Last name of the doctor",
+    "referrerNpi": "NPI of the doctor",
     "doneOn": "Done on",
     "service": "Work done",
     "cost": "Cost",
@@ -737,6 +741,7 @@
     "claimPerDay": "One claim for all trips of a passenger and a day",
     "claimAddresses": "Send the pickup and drop-off addresses",
     "claimTimes": "Send the pickup and drop-off times as a note",
+    "claimNeedsReferrer": "Needs the doctor who ordered the transport",
     "claimPlaceLetters": "Add the letters of origin and destination, for example RJ",
     "claimNightModifier": "Add UJ to a pickup between 7 p.m. and 7 a.m."
   },
@@ -746,6 +751,7 @@
     "medicalNotes": "Saved encrypted. Every opening is recorded.",
     "mobilityNotes": "Saved encrypted.",
     "diagnosisCodes": "ICD-10 codes, separated by commas. Saved encrypted.",
+    "referrerNpi": "10 digits. The doctor is on the claim only with a last name and an NPI.",
     "tripsAuthorized": "Leave empty for no limit.",
     "noShowMinWaitMinutes": "Leave empty to use the company setting.",
     "claimLetter": "Origin or destination letter for insurance claims.",
@@ -2151,6 +2157,7 @@
       "member_address": "Home address is not complete",
       "authorization": "No authorization",
       "diagnosis": "No correct diagnosis code",
+      "referrer": "No doctor with an NPI in the authorization",
       "pickup_address": "Pickup address without city, state or ZIP",
       "dropoff_address": "Drop-off address without city, state or ZIP",
       "pickup_letter": "Pickup place has no claim letter",

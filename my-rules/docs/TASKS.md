@@ -144,7 +144,7 @@ How it works and where the rules come from: [CLAIMS.md](CLAIMS.md).
 - [ ] The first real test file accepted by a clearinghouse or a payer (needs a customer with an NPI)
 - [x] Paper form CMS-1500 (02/12): the text for the red form, with a page to align the printer
 - [ ] Print it once on a real red form
-- [ ] Referring provider of an authorization, for payers that want the prescription on the claim
+- [x] Doctor who ordered the transport, on the authorization and on the claim. A payer can require it
 - [ ] Answers of payers: accepted, refused, paid. Corrected claims with the number of the payer
 - [ ] Claims for ambulances (they need more fields than vans)
 - [ ] Clearinghouse connection (needs a contract)

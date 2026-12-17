@@ -1,4 +1,4 @@
-import { CLAIM_TYPES, MILE_ROUNDINGS, parseDiagnoses, SEVERITIES } from '@armoosa/domain';
+import { CLAIM_TYPES, isNpi, MILE_ROUNDINGS, parseDiagnoses, SEVERITIES } from '@armoosa/domain';
 import { z } from 'zod';
 import { optionalTextSchema as optionalText, textSchema as text } from '../common.js';
 import {
@@ -254,6 +254,7 @@ export const payerSchema = z.object({
   claimNightModifier: z.boolean(),
   claimAddresses: z.boolean(),
   claimTimes: z.boolean(),
+  claimNeedsReferrer: z.boolean(),
   claimDefaultDiagnosis: optionalText(40).refine(
     (value) => value === null || parseDiagnoses(value) !== null,
     { message: 'invalid_diagnosis' },
@@ -300,6 +301,11 @@ export const authorizationSchema = z
     validTo: date,
     tripsAuthorized: optionalWholeNumber(1, 10_000),
     diagnosisCodes: optionalText(200),
+    referrerFirstName: optionalText(35),
+    referrerLastName: optionalText(60),
+    referrerNpi: optionalText(20)
+      .transform((value) => value?.replace(/[\s-]/g, '') ?? null)
+      .refine((value) => value === null || isNpi(value), { message: 'invalid_npi' }),
     notes,
   })
   .refine((value) => inOrder(value.validFrom, value.validTo), {

@@ -224,6 +224,11 @@ export const claimFileSchema: z.ZodType<ClaimFile> = z.object({
       }),
       diagnoses: z.array(z.string()),
       authorization: z.string().nullable(),
+      // Files from before this field was added do not have it.
+      referrer: z
+        .object({ firstName: z.string().nullable(), lastName: z.string(), npi: z.string() })
+        .nullable()
+        .default(null),
       total: amount,
       trips: z.array(
         z.object({

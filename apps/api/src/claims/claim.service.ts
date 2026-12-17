@@ -98,6 +98,7 @@ const toRules = (payer: PayerRow): ClaimRules => ({
   claimPlaceLetters: payer.claimPlaceLetters,
   claimNightModifier: payer.claimNightModifier,
   claimTimes: payer.claimTimes,
+  claimNeedsReferrer: payer.claimNeedsReferrer,
   claimDefaultDiagnosis: payer.claimDefaultDiagnosis,
 });
 
@@ -573,6 +574,11 @@ export class ClaimService {
         diagnoses:
           authorization.diagnosisCodes &&
           decrypt(authorization.diagnosisCodes, diagnosisPlace(trip.companyId)),
+        referrer: {
+          firstName: authorization.referrerFirstName,
+          lastName: authorization.referrerLastName,
+          npi: authorization.referrerNpi,
+        },
       },
       from: {
         label: trip.pickupLabel,

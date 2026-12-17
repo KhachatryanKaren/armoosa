@@ -178,6 +178,10 @@ export function write837P(file: ClaimFile): string {
       add('REF', 'G1', text(claim.authorization, 50));
     }
     add('HI', ...diagnoses.map((code, position) => `${position === 0 ? 'ABK' : 'ABF'}:${code}`));
+    if (claim.referrer !== null) {
+      const { lastName, firstName, npi } = claim.referrer;
+      add('NM1', 'DN', '1', text(lastName, 60), text(firstName, 35), '', '', '', 'XX', npi);
+    }
     const [first] = trips;
     if (payer.sendsAddresses && first !== undefined) {
       place('PW', first.from);

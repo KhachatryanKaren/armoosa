@@ -16,6 +16,7 @@ import {
 import type { Permission } from '@armoosa/domain';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { decrypt, encrypt } from '../common/encryption.js';
 import { EXACT_RATES, NO_CLAIMS, startTestApi, type Browser, type TestApi } from '../testing.js';
 
 const DAY = '2026-01-20';
@@ -391,6 +392,49 @@ describe('claims', () => {
       'claim_changed',
     );
     expect((await list()).total).toBe(0);
+  });
+
+  it('asks for the doctor when the payer needs one, and puts the doctor on the claim', async () => {
+    await saveSetup().expect(200);
+    await changePayer({ claimNeedsReferrer: true });
+    const tripId = await charged(10);
+    expect(await preview()).toMatchObject({
+      claims: 0,
+      notReadyTrips: [{ tripId, problems: ['referrer'] }],
+    });
+
+    const saveDoctor = (referrerNpi: string) =>
+      owner.put(path(`records/authorizations/${ids.authorization}`)).send({
+        memberId: ids.member,
+        payerId: ids.payer,
+        number: 'PA-77',
+        validFrom: '2026-01-01',
+        validTo: '2026-12-31',
+        diagnosisCodes: 'N18.6',
+        referrerFirstName: 'Ana',
+        referrerLastName: 'Ruiz',
+        referrerNpi,
+      });
+    expect((await saveDoctor('1234567890').expect(400)).body).toMatchObject({
+      error: { fields: { referrerNpi: 'invalid_npi' } },
+    });
+    await saveDoctor('1234 567 893').expect(200);
+    const id = await batch('70.00');
+    expect((await download(id)).rows).toContain('NM1*DN*1*RUIZ*ANA****XX*1234567893');
+  });
+
+  it('opens files that were saved before the doctor was added', async () => {
+    await saveSetup().expect(200);
+    await charged(10);
+    const id = await batch('70.00');
+    const { content } = await api.client.claimBatch.findUniqueOrThrow({ where: { id } });
+    const place = `${companyId}:claim_batch:content`;
+    const old = decrypt(content, place).replace('"referrer":null,', '');
+    expect(old).not.toContain('referrer');
+    await api.client.claimBatch.update({ where: { id }, data: { content: encrypt(old, place) } });
+    const { rows } = await download(id);
+    expect(rows.filter((row) => row.startsWith('NM1*DN'))).toEqual([]);
+    expect(rows).toContain('HI*ABK:N186');
   });
 
   it('asks for a new check after a correction', async () => {

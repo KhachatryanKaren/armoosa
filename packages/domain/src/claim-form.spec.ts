@@ -47,6 +47,7 @@ const claim = (change: Partial<ClaimContent> = {}): ClaimFile['claims'][number] 
   },
   diagnoses: ['N186', 'Z992', 'I10', 'E119', 'R269'],
   authorization: 'PA-77 01',
+  referrer: { firstName: 'Ana M.', lastName: 'Ruiz-Vega', npi: '1234567893' },
   trips: [
     trip([
       ride('50.00', { modifiers: ['RJ', 'UJ'], note: 'PU 0900 DO 1030' }),
@@ -142,6 +143,7 @@ describe('fillClaimForms', () => {
       [24, '                                        X'],
       [26, '                                        X'],
       [32, '       SIGNATURE ON FILE                                SIGNATURE ON FILE'],
+      [36, 'DN ANA M RUIZ-VEGA             1234567893'],
       [39, '                                         0'],
       [40, '  N186         Z992         I10          E119'],
       [41, '  R269'],
@@ -156,6 +158,11 @@ describe('fillClaimForms', () => {
       [62, '                                                 GLENDALE CA 912041234'],
       [63, '                                                  1234567893 ZZ343900000X'],
     ]);
+  });
+
+  it('leaves box 17 empty without a doctor', () => {
+    const form = only(fillClaimForms(file([claim({ referrer: null })]), null));
+    expect(['17', '17b'].flatMap((box) => boxOf(form, box))).toEqual([]);
   });
 
   it('follows Medicare, which wants the boxes of another insurance empty', () => {

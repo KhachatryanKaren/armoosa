@@ -232,6 +232,13 @@ export function fillClaimForms(file: ClaimFile, mailingAddress: string | null): 
       sheet.text('12', 32, 8, 20, 'SIGNATURE ON FILE');
       sheet.text('13', 32, 57, 20, 'SIGNATURE ON FILE');
 
+      if (claim.referrer !== null) {
+        const { firstName, lastName, npi } = claim.referrer;
+        sheet.text('17', 36, 1, 2, 'DN');
+        sheet.text('17', 36, 4, 24, plain(`${firstName ?? ''} ${lastName}`));
+        sheet.text('17b', 36, 32, 10, npi);
+      }
+
       if (rest.length > 0) {
         const note = `NTEADD${rest.join(BETWEEN_NOTES)}`;
         if (note.length > CLAIM_NOTE_WIDTH) {

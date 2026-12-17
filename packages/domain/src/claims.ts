@@ -107,6 +107,7 @@ export interface ClaimRules {
   /** Adds `UJ` to a pickup between 7 p.m. and 7 a.m. */
   readonly claimNightModifier: boolean;
   readonly claimTimes: boolean;
+  readonly claimNeedsReferrer: boolean;
   /** For trips without a diagnosis in their authorization. */
   readonly claimDefaultDiagnosis: string | null;
 }
@@ -218,10 +219,18 @@ export interface ClaimPatient {
   readonly address: ClaimAddress;
 }
 
+/** The doctor who ordered the transport. */
+export interface ClaimReferrer {
+  readonly firstName: string | null;
+  readonly lastName: string;
+  readonly npi: string;
+}
+
 export interface ClaimContent {
   readonly patient: ClaimPatient;
   readonly diagnoses: readonly string[];
   readonly authorization: string | null;
+  readonly referrer: ClaimReferrer | null;
   readonly trips: readonly ClaimTrip[];
   readonly total: string;
 }
@@ -254,7 +263,15 @@ export interface ClaimFacts {
     readonly state: string | null;
     readonly zip: string | null;
   };
-  readonly authorization: { readonly number: string; readonly diagnoses: string | null } | null;
+  readonly authorization: {
+    readonly number: string;
+    readonly diagnoses: string | null;
+    readonly referrer: {
+      readonly firstName: string | null;
+      readonly lastName: string | null;
+      readonly npi: string | null;
+    };
+  } | null;
   readonly from: ClaimPlaceFacts;
   readonly to: ClaimPlaceFacts;
   /** The saved price. `null` when nobody has entered it. */
@@ -276,6 +293,7 @@ export const CLAIM_TRIP_PROBLEMS = [
   'member_address',
   'authorization',
   'diagnosis',
+  'referrer',
   'pickup_address',
   'dropoff_address',
   'pickup_letter',
@@ -310,6 +328,14 @@ function memberAddress(member: ClaimFacts['member']): ClaimAddress | null {
   const { street, unit, city, state, zip } = member;
   return street !== null && city !== null && state !== null && zip !== null
     ? { street, unit, city, state, zip }
+    : null;
+}
+
+/** `null` when the name or the number is missing, because payers refuse half of it. */
+function completeReferrer(authorization: ClaimFacts['authorization']): ClaimReferrer | null {
+  const { firstName = null, lastName = null, npi = null } = authorization?.referrer ?? {};
+  return lastName !== null && cleanText(lastName) !== '' && npi !== null && isNpi(npi)
+    ? { firstName, lastName, npi }
     : null;
 }
 
@@ -366,6 +392,10 @@ export function prepareClaim(
   );
   if (diagnoses?.length === 0) {
     problems.add('diagnosis');
+  }
+  const referrer = completeReferrer(authorization);
+  if (rules.claimNeedsReferrer) {
+    need(referrer, 'referrer');
   }
   const from = need(parseAddress(facts.from.address), 'pickup_address');
   const to = need(parseAddress(facts.to.address), 'dropoff_address');
@@ -436,6 +466,7 @@ export function prepareClaim(
       patient: { id, firstName, middleName, lastName, birthDate, sex, address: home },
       diagnoses,
       authorization: authorization?.number ?? null,
+      referrer,
       total: fromHundredths(total),
       trips: [
         {
@@ -456,7 +487,7 @@ const MOST_LINES = 50;
 
 /**
  * Puts the trips of one passenger and one day together, when the payer wants it. They must have
- * the same authorization and diagnoses, because a claim has these only once.
+ * the same authorization, diagnoses and doctor, because a claim has these only once.
  */
 export function joinClaims(
   claims: readonly { readonly memberId: string; readonly content: ClaimContent }[],
@@ -466,8 +497,9 @@ export function joinClaims(
   const linesOf = ({ trips }: ClaimContent) =>
     trips.reduce((count, { lines }) => count + lines.length, 0);
   for (const { memberId, content } of claims) {
-    const { authorization, diagnoses, trips } = content;
-    const key = JSON.stringify([memberId, trips[0]?.serviceDate, authorization, diagnoses]);
+    const { authorization, diagnoses, referrer, trips } = content;
+    const day = trips[0]?.serviceDate;
+    const key = JSON.stringify([memberId, day, authorization, diagnoses, referrer]);
     const index = perDay
       ? joined.findIndex(
           (other) => other.key === key && linesOf(other.content) + linesOf(content) <= MOST_LINES,
