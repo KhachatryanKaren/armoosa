@@ -6,7 +6,6 @@ import {
   type FirstStep,
   type Overview,
   type OverviewLayout,
-  type Pickup,
   type RunProblem,
 } from '@armoosa/contracts';
 import { together, type Transaction } from '@armoosa/database';
@@ -25,12 +24,10 @@ import { CurrentMember, RequiresOffice, type Member } from '../auth/access.js';
 import { QuietChange } from '../changes/change.interceptor.js';
 import { OPEN_DEFECTS } from '../inspections/inspection.controller.js';
 import { toProblem } from '../problems/problem.service.js';
-import { personName } from '../trips/trip-data.js';
 
 const DEADLINE_DAYS = 30;
 const DEADLINE_COUNT = 20;
 const PROBLEM_COUNT = 50;
-const PICKUP_COUNT = 8;
 
 const VEHICLE_DATES = ['insuranceExpiresOn', 'registrationExpiresOn', 'inspectionDueOn'] as const;
 
@@ -62,39 +59,25 @@ async function tripsToday(tx: Transaction, companyId: string): Promise<Overview[
   };
 }
 
-interface PickupRow {
-  readonly tripId: string;
-  readonly status: TripStatus;
-  readonly firstName: string;
-  readonly lastName: string;
-  readonly pickupAt: Date;
-  readonly from: string;
-  readonly to: string;
-  readonly runName: string | null;
-}
-
-/** The database finds the day and the names itself, so it is one question and not three. */
-async function nextPickups(tx: Transaction, companyId: string): Promise<Pickup[]> {
-  const rows = await tx.$queryRaw<PickupRow[]>`
-    SELECT t.id AS "tripId", t.status, m.first_name AS "firstName", m.last_name AS "lastName",
-      t.pickup_at AS "pickupAt", r.name AS "runName",
-      COALESCE(t.pickup_label, t.pickup_address) AS "from",
-      COALESCE(t.dropoff_label, t.dropoff_address) AS "to"
+/** Members who travel today. The database finds the day itself, so it is one question. */
+async function membersToday(tx: Transaction, companyId: string): Promise<number> {
+  const [row] = await tx.$queryRaw<{ count: number }[]>`
+    SELECT count(DISTINCT t.member_id)::int AS count
     FROM "company_settings" s
     JOIN "trip" t ON t.company_id = s.company_id
       AND t.service_date = (now() AT TIME ZONE s.timezone)::date
-    JOIN "member" m ON m.company_id = t.company_id AND m.id = t.member_id
-    LEFT JOIN "run" r ON r.company_id = t.company_id AND r.id = t.run_id
-    WHERE s.company_id = ${companyId}::uuid
-      AND t.status IN ('SCHEDULED', 'ASSIGNED', 'EN_ROUTE', 'ARRIVED')
-      AND t.pickup_at IS NOT NULL
-    ORDER BY t.pickup_at, t.id
-    LIMIT ${PICKUP_COUNT}`;
-  return rows.map(({ firstName, lastName, pickupAt, ...row }) => ({
-    ...row,
-    memberName: personName({ firstName, lastName }),
-    pickupAt: pickupAt.toISOString(),
-  }));
+    WHERE s.company_id = ${companyId}::uuid AND t.status NOT IN ('CANCELLED', 'LATE_CANCEL')`;
+  return row?.count ?? 0;
+}
+
+async function vehiclesToday(tx: Transaction, companyId: string): Promise<number> {
+  const [row] = await tx.$queryRaw<{ count: number }[]>`
+    SELECT count(DISTINCT r.vehicle_id)::int AS count
+    FROM "company_settings" s
+    JOIN "run" r ON r.company_id = s.company_id
+      AND r.service_date = (now() AT TIME ZONE s.timezone)::date
+    WHERE s.company_id = ${companyId}::uuid AND r.status <> 'CANCELLED'`;
+  return row?.count ?? 0;
 }
 
 /** Open problems of every day, so one from yesterday is not forgotten. */
@@ -213,12 +196,23 @@ export class OverviewController {
 
       const parts: readonly (readonly [Permission, () => Promise<unknown>])[] = [
         ['trips:view', async () => (overview.today = await tripsToday(tx, companyId))],
-        ['trips:view', async () => (overview.pickups = await nextPickups(tx, companyId))],
         ['settings:edit', async () => (overview.firstSteps = await firstSteps(tx, member))],
         ['dispatch:view', async () => (overview.problems = await openProblems(tx, companyId))],
         [
           'members:view',
           async () => (overview.activeMembers = await tx.member.count({ where: active })),
+        ],
+        ['members:view', async () => (overview.membersToday = await membersToday(tx, companyId))],
+        [
+          'vehicles:view',
+          async () => (overview.vehiclesToday = await vehiclesToday(tx, companyId)),
+        ],
+        [
+          'drivers:view',
+          async () =>
+            (overview.driversOnShift = await tx.driverShift.count({
+              where: { companyId, endedAt: null },
+            })),
         ],
         [
           'vehicles:view',

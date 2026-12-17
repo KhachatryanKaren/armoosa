@@ -1,14 +1,14 @@
-export const OVERVIEW_BOXES = ['PROBLEMS', 'TODAY', 'FLEET', 'PICKUPS', 'DEADLINES'] as const;
+export const OVERVIEW_BOXES = ['TODAY', 'ROUTES', 'TRIPS', 'ATTENTION', 'FLEET'] as const;
 export type OverviewBoxName = (typeof OVERVIEW_BOXES)[number];
 
 export interface OverviewBox {
   readonly name: OverviewBoxName;
   readonly isShown: boolean;
-  /** The whole width of the page. The others stand side by side on a large screen. */
+  /** In the wide column of a large screen. The others are in the narrow one beside it. */
   readonly isWide: boolean;
 }
 
-const NARROW: readonly OverviewBoxName[] = ['PICKUPS', 'DEADLINES'];
+const NARROW: readonly OverviewBoxName[] = ['ATTENTION', 'FLEET'];
 
 /** The boxes as a person arranged them. A box that is newer than their choice comes at the end. */
 export function arrangeBoxes(chosen: readonly OverviewBox[]): OverviewBox[] {

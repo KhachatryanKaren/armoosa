@@ -129,20 +129,47 @@
     "profile": "Profile and security"
   },
   "dashboard": {
-    "title": "Hello, {name}",
+    "title": "Overview",
     "boxes": {
-      "PROBLEMS": "Open problems on runs",
       "TODAY": "Today",
-      "FLEET": "People and fleet",
-      "PICKUPS": "Next pickups today",
-      "DEADLINES": "Documents that need attention"
+      "ROUTES": "Routes",
+      "TRIPS": "All trips",
+      "ATTENTION": "Needs attention",
+      "FLEET": "Fleet and people"
     },
-    "counters": {
+    "previousDay": "Previous day",
+    "nextDay": "Next day",
+    "day": "Day",
+    "searchTrips": "Search these trips",
+    "noTrips": "No trips are planned for this day",
+    "nothingFound": "No trip of this day fits your search",
+    "moreTrips": "{count, plural, one {# more trip} other {# more trips}} in Trips",
+    "noMap": "The map is not here yet",
+    "noMapText": "Routes and vehicles of this day will be shown in this place.",
+    "attention": {
+      "nothing": "Nothing waits for you.",
+      "alerts": "Open alerts",
+      "alertsText": "For example a late pickup.",
+      "incidents": "Open incidents",
+      "incidentsText": "Reported and not closed yet.",
+      "openIncidents": "All incidents",
+      "unassigned": "Trips without a run",
+      "unassignedText": "They are planned for today.",
+      "defects": "Vehicles to repair",
+      "defectsText": "A check found a defect.",
+      "documents": "Documents",
+      "documentsText": "{ended, plural, =0 {They end in the next 30 days.} one {# is expired.} other {# are expired.}}"
+    },
+    "fleet": {
       "activeMembers": "Active members",
-      "activeDrivers": "Active drivers",
       "activeVehicles": "Active vehicles",
-      "openIncidents": "Open incidents",
-      "openDefects": "Vehicles to repair"
+      "activeDrivers": "Active drivers",
+      "membersToday": "{count, plural, =0 {Nobody travels today.} one {# member travels today.} other {# members travel today.}}",
+      "vehiclesToday": "{count, plural, =0 {No vehicle has a run today.} one {# vehicle has a run today.} other {# vehicles have a run today.}}",
+      "driversOnShift": "{count, plural, =0 {Nobody is on shift now.} one {# driver is on shift now.} other {# drivers are on shift now.}}",
+      "members": "Open members",
+      "vehicles": "Open vehicles",
+      "drivers": "Open drivers"
     },
     "firstSteps": {
       "title": "First steps",
@@ -176,25 +203,24 @@
         }
       }
     },
-    "noDeadlines": "All documents are up to date",
-    "noDeadlinesText": "Documents appear here 30 days before they end.",
     "today": {
-      "trips": "Trips",
+      "trips": "Trips today",
+      "tripsText": "{count, plural, =0 {none completed yet} other {# completed}}",
       "unassigned": "Not assigned",
+      "unassignedText": "{count, plural, =0 {every trip has a run} other {waiting for a run}}",
       "willCalls": "Will-calls",
-      "inProgress": "On the way now",
-      "completed": "Completed"
+      "willCallsText": "waiting for a call",
+      "inProgress": "In progress",
+      "inProgressText": "on the road now"
     },
-    "noPickups": "No more pickups today",
-    "noPickupsText": "Planned trips of today appear here until the passenger is on board.",
     "allHidden": "All boxes are hidden",
-    "allHiddenText": "Choose \"Arrange page\" to show them again.",
+    "allHiddenText": "Choose \"Customize\" to show them again.",
     "arrange": {
-      "open": "Arrange page",
-      "title": "Arrange your overview",
+      "open": "Customize",
+      "title": "Customize your overview",
       "text": "Choose what you want to see. Drag a box or use the arrows to move it. Only your own page changes.",
-      "wide": "Full width",
-      "wideBox": "{box}: full width",
+      "wide": "Wide column",
+      "wideBox": "{box}: in the wide column",
       "up": "Move up: {box}",
       "down": "Move down: {box}",
       "moved": "{box} is now number {place}",

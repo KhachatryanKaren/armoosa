@@ -1077,46 +1077,29 @@ describe('trips', () => {
     const cancelled = await createTrip({ serviceDate: today });
     await step(cancelled.id, 'SCHEDULED', 'CANCELLED').expect(200);
     await createTrip();
-    const overview = async (by: Browser) =>
-      overviewSchema.parse((await by.get(path('overview')).expect(200)).body).today;
+    await createTrip({ serviceDate: today });
+    const vehicleId = await createVehicle('1');
+    await createRun('Without a vehicle', { serviceDate: today });
+    await createRun('Morning', { serviceDate: today, vehicleId });
+    await createRun('Evening', { serviceDate: today, vehicleId });
+    await createRun('Tomorrow', { vehicleId: await createVehicle('2') });
+    const all = async (by: Browser) =>
+      overviewSchema.parse((await by.get(path('overview')).expect(200)).body);
+    const overview = async (by: Browser) => (await all(by)).today;
+    // Two trips of one member count once.
+    expect(await all(owner)).toMatchObject({
+      membersToday: 1,
+      vehiclesToday: 1,
+      driversOnShift: 0,
+    });
     expect(await overview(owner)).toEqual({
-      trips: 2,
-      unassigned: 1,
+      trips: 3,
+      unassigned: 2,
       willCalls: 1,
       inProgress: 0,
       completed: 0,
     });
     expect(await overview(await employee(['vehicles:view']))).toBeUndefined();
-  });
-
-  it('shows who has to be picked up next in the overview', async () => {
-    await api.client.companySettings.update({
-      where: { companyId },
-      data: { timezone: 'America/Los_Angeles' },
-    });
-    const serviceDate = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'America/Los_Angeles',
-    }).format();
-    const late = await createTrip({ serviceDate, pickupTime: '08:45' });
-    const early = await createTrip({ serviceDate, pickupTime: '08:15' });
-    await createTrip({ serviceDate, willCall: true });
-    await createTrip();
-    const pickups = async (by = owner) =>
-      overviewSchema.parse((await by.get(path('overview')).expect(200)).body).pickups;
-    expect(await pickups()).toEqual(
-      [early, late].map((trip) => ({
-        tripId: trip.id,
-        status: 'SCHEDULED',
-        memberName: trip.memberName,
-        pickupAt: trip.pickupAt,
-        from: trip.pickupLabel ?? trip.pickupAddress,
-        to: trip.dropoffLabel ?? trip.dropoffAddress,
-        runName: null,
-      })),
-    );
-    await step(early.id, 'SCHEDULED', 'CANCELLED').expect(200);
-    expect((await pickups())?.map(({ tripId }) => tripId)).toEqual([late.id]);
-    expect(await pickups(await employee(['vehicles:view']))).toBeUndefined();
   });
 
   it('filters trips by day, status and name', async () => {

@@ -8,6 +8,7 @@ import { useMyOpenAlerts } from '@/features/alerts/queries';
 import { useCompany, useSession, useSignOut } from '@/features/auth/session';
 import { setTheme, useTheme } from '@/lib/display';
 import { useFormat } from '@/lib/format';
+import { TopBarSlot } from './top-bar-action';
 
 const iconButton =
   'text-muted hover:bg-canvas hover:text-ink relative grid size-9 shrink-0 place-items-center rounded-lg transition-colors';
@@ -27,7 +28,7 @@ function Clock() {
     return () => clearInterval(timer);
   }, []);
   return (
-    <span title={t('time')} className="font-semibold tabular-nums max-sm:hidden">
+    <span title={t('time')} className="ml-2 font-semibold tabular-nums max-sm:hidden">
       {now === null ? '' : format.time(now.toISOString())}
     </span>
   );
@@ -153,6 +154,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
         </span>
       </p>
       <div className="ml-auto flex items-center gap-1.5">
+        <TopBarSlot />
         <Clock />
         <span aria-hidden className="bg-line mx-2 h-6 w-px max-sm:hidden" />
         {can('dispatch:view') && <AlertBell />}

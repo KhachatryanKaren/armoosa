@@ -35,7 +35,7 @@ describe('the boxes of the overview', () => {
   };
   const arranged = moveBox(
     arrangeBoxes([]).map((box) => ({ ...box, isShown: box.name !== 'FLEET' })),
-    'PICKUPS',
+    'TRIPS',
     0,
   );
 

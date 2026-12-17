@@ -165,7 +165,7 @@ How it works and where the rules come from: [CLAIMS.md](CLAIMS.md).
 ## 7. Insight
 
 - [x] First steps on the overview of a new company, until its first trip
-- [x] Overview: counters, the next pickups of today, open problems and documents. Every person chooses which boxes to see, in which order and how wide
+- [x] Overview like DAXTOP: counters of today, a place for the route map, all trips of a day, what needs attention (alerts, incidents, trips without a run, repairs, documents), fleet and people. Every person chooses which boxes to see, in which order and in which column
 - [x] Reports with Excel export: trips, trips not done, runs, drivers, revenue, vehicle and member lists
 - [x] Report of unpaid money: what every payer and every private client owes today, how many days it is late, what nobody has billed yet, and refused claims
 - [x] Adjustments: miles and revenue of a trip and hours of a run, corrected by hand with a reason. The calculated figure stays next to it, and invoices do not change

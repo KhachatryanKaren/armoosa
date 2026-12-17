@@ -22,15 +22,15 @@ describe('the boxes of the overview', () => {
 
   it('move to another place, but not out of the list', () => {
     const boxes = arrangeBoxes([]);
-    expect(names(moveBox(boxes, 'PROBLEMS', 2))).toEqual([
+    expect(names(moveBox(boxes, 'TODAY', 2))).toEqual([
+      'ROUTES',
+      'TRIPS',
       'TODAY',
+      'ATTENTION',
       'FLEET',
-      'PROBLEMS',
-      'PICKUPS',
-      'DEADLINES',
     ]);
-    expect(names(moveBox(boxes, 'DEADLINES', 0))[0]).toBe('DEADLINES');
-    expect(moveBox(boxes, 'PROBLEMS', -1)).toEqual(boxes);
-    expect(moveBox(boxes, 'DEADLINES', 5)).toEqual(boxes);
+    expect(names(moveBox(boxes, 'FLEET', 0))[0]).toBe('FLEET');
+    expect(moveBox(boxes, 'TODAY', -1)).toEqual(boxes);
+    expect(moveBox(boxes, 'FLEET', 5)).toEqual(boxes);
   });
 });

@@ -2,7 +2,6 @@ import { OVERVIEW_BOXES } from '@armoosa/domain';
 import { z } from 'zod';
 import { idSchema } from './common.js';
 import { runProblemSchema } from './problems.js';
-import { tripStatusSchema } from './trips.js';
 
 const deadlineSchema = z.object({
   kind: z.enum(['vehicles', 'driverCredentials', 'drivers', 'authorizations']),
@@ -13,20 +12,6 @@ const deadlineSchema = z.object({
   date: z.iso.date(),
 });
 export type Deadline = z.infer<typeof deadlineSchema>;
-
-/** A passenger who still has to be picked up today. */
-const pickupSchema = z.object({
-  tripId: idSchema,
-  status: tripStatusSchema,
-  memberName: z.string(),
-  pickupAt: z.iso.datetime(),
-  /** The names of the places, or the addresses of places without a name. */
-  from: z.string(),
-  to: z.string(),
-  /** `null` while nobody drives the trip. */
-  runName: z.string().nullable(),
-});
-export type Pickup = z.infer<typeof pickupSchema>;
 
 export const overviewBoxSchema = z.object({
   name: z.enum(OVERVIEW_BOXES),
@@ -70,13 +55,16 @@ export const overviewSchema = z.object({
       completed: z.int(),
     })
     .optional(),
-  /** The nearest pickups of today, also those that are late. */
-  pickups: z.array(pickupSchema).optional(),
   /** Reported on runs and still open, the most serious first. */
   problems: z.array(runProblemSchema).optional(),
   activeMembers: z.int().optional(),
+  /** Members with a trip today. */
+  membersToday: z.int().optional(),
   activeVehicles: z.int().optional(),
+  /** Vehicles on a run of today. */
+  vehiclesToday: z.int().optional(),
   activeDrivers: z.int().optional(),
+  driversOnShift: z.int().optional(),
   openIncidents: z.int().optional(),
   /** Vehicle checks with defects that nobody has repaired yet. */
   openDefects: z.int().optional(),

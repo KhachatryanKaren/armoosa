@@ -8,10 +8,10 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Button } from '@/components/button';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
-import { Page, Panel } from '@/components/layout';
+import { Panel } from '@/components/layout';
 import { useCompany } from '@/features/auth/session';
+import { TopBarAction } from '@/features/shell/top-bar-action';
 import { api } from '@/lib/api-client';
-import { useFormat } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
 import { ArrangeBoxes } from './arrange-boxes';
 import { Boxes, isAvailable } from './boxes';
@@ -20,8 +20,7 @@ import { FirstSteps } from './first-steps';
 export function Dashboard() {
   const t = useTranslations('dashboard');
   const errorText = useErrorText();
-  const format = useFormat();
-  const { path, user } = useCompany();
+  const { path } = useCompany();
   const url = path('overview');
   const { data: overview, error } = useQuery({
     queryKey: [url],
@@ -35,19 +34,16 @@ export function Dashboard() {
     overview !== undefined &&
     !boxes.some(({ name, isShown }) => isShown && isAvailable(name, overview));
   return (
-    <Page
-      title={t('title', { name: user.firstName })}
-      text={format.day(format.today)}
-      actions={
-        overview !== undefined &&
-        draft === null && (
-          <Button onClick={() => setDraft(overview.boxes)}>
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 p-4 md:p-6">
+      <h1 className="sr-only">{t('title')}</h1>
+      {overview !== undefined && draft === null && (
+        <TopBarAction>
+          <Button aria-label={t('arrange.open')} onClick={() => setDraft(overview.boxes)}>
             <LayoutDashboard aria-hidden className="size-4" />
-            {t('arrange.open')}
+            <span className="max-sm:hidden">{t('arrange.open')}</span>
           </Button>
-        )
-      }
-    >
+        </TopBarAction>
+      )}
       {error !== null && <Notice tone="danger">{errorText(error)}</Notice>}
       {overview === undefined && error === null && <Skeleton />}
       {overview !== undefined && draft !== null && (
@@ -67,6 +63,6 @@ export function Dashboard() {
         </Panel>
       )}
       {overview !== undefined && <Boxes boxes={boxes} overview={overview} />}
-    </Page>
+    </div>
   );
 }

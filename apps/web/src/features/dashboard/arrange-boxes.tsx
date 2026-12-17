@@ -45,7 +45,9 @@ export function ArrangeBoxes({ overview, boxes, onChange, onClose }: ArrangeBoxe
   });
 
   // A box without rights for it stays in the saved order, because the rights can come back.
-  const listed = boxes.filter(({ name }) => isAvailable(name, overview));
+  const available = boxes.filter(({ name }) => isAvailable(name, overview));
+  const today = available.find(({ name }) => name === 'TODAY');
+  const listed = available.filter((box) => box !== today);
   const placeOf = (name: OverviewBoxName) => boxes.findIndex((box) => box.name === name);
   const change = (name: OverviewBoxName, part: Partial<OverviewBox>) =>
     onChange(boxes.map((box) => (box.name === name ? { ...box, ...part } : box)));
@@ -70,6 +72,15 @@ export function ArrangeBoxes({ overview, boxes, onChange, onClose }: ArrangeBoxe
         <p className="text-muted mt-1">{t('arrange.text')}</p>
       </div>
       {save.isError && <Notice tone="danger">{errorText(save.error)}</Notice>}
+      {today !== undefined && (
+        // The counters are always on top, so they have no place to choose.
+        <Checkbox
+          className="px-3 font-medium"
+          label={t('boxes.TODAY')}
+          checked={today.isShown}
+          onChange={(event) => change('TODAY', { isShown: event.target.checked })}
+        />
+      )}
       <ul className="border-line divide-line divide-y rounded-lg border">
         {listed.map(({ name, isShown, isWide }, index) => {
           const title = t(`boxes.${name}`);
