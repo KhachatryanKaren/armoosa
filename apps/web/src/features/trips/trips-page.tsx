@@ -1,7 +1,7 @@
 'use client';
 
 import { TRIP_STATUSES } from '@armoosa/domain';
-import { ClipboardCheck, Plus } from 'lucide-react';
+import { CalendarDays, ClipboardCheck, Plus, Search } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -74,73 +74,80 @@ export function TripsPage() {
     <Page
       title={t('title')}
       text={t('text')}
+      isTitleHidden
       actions={
-        can('trips:edit') && (
-          <div className="flex flex-wrap gap-2">
-            <ImportTrips />
-            {can('dispatch:edit') && (
-              <Button onClick={() => open(OUTSIDE_TRIP)}>
-                <ClipboardCheck aria-hidden className="size-4" />
-                {t('outside.add')}
-              </Button>
-            )}
-            <Button variant="primary" onClick={() => open(NEW_TRIP)}>
-              <Plus aria-hidden className="size-4" />
-              {t('add')}
-            </Button>
+        <div className="flex w-full flex-wrap items-center gap-2">
+          <div className="relative w-full max-w-xs">
+            <Search
+              aria-hidden
+              className="text-muted pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+            />
+            <Input
+              type="search"
+              aria-label={t('search')}
+              placeholder={t('search')}
+              className="pl-9"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+            />
           </div>
-        )
+          <div className="w-44">
+            <Select
+              aria-label={t('statusTitle')}
+              value={status}
+              onChange={(event) => {
+                setStatus(event.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">{t('anyStatus')}</option>
+              {TRIP_STATUSES.map((name) => (
+                <option key={name} value={name}>
+                  {t(`status.${name}`)}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <span className="flex items-center gap-2">
+            <CalendarDays aria-hidden className="text-muted size-4" />
+            <span className="w-44">
+              <Select
+                aria-label={t('period')}
+                value={period}
+                onChange={(event) => {
+                  setPeriod(event.target.value as Period);
+                  setPage(1);
+                }}
+              >
+                {PERIODS.map((name) => (
+                  <option key={name} value={name}>
+                    {t(`periods.${name}`)}
+                  </option>
+                ))}
+              </Select>
+            </span>
+          </span>
+          {can('trips:edit') && (
+            <div className="flex flex-wrap gap-2 lg:ml-auto">
+              <ImportTrips />
+              {can('dispatch:edit') && (
+                <Button onClick={() => open(OUTSIDE_TRIP)}>
+                  <ClipboardCheck aria-hidden className="size-4" />
+                  {t('outside.add')}
+                </Button>
+              )}
+              <Button variant="primary" onClick={() => open(NEW_TRIP)}>
+                <Plus aria-hidden className="size-4" />
+                {t('add')}
+              </Button>
+            </div>
+          )}
+        </div>
       }
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
-          type="search"
-          aria-label={t('search')}
-          placeholder={t('search')}
-          className="max-w-xs"
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            setPage(1);
-          }}
-        />
-        <Select
-          aria-label={t('period')}
-          className="max-w-44"
-          value={period}
-          onChange={(event) => {
-            setPeriod(event.target.value as Period);
-            setPage(1);
-          }}
-        >
-          {PERIODS.map((name) => (
-            <option key={name} value={name}>
-              {t(`periods.${name}`)}
-            </option>
-          ))}
-        </Select>
-        <Select
-          aria-label={t('statusTitle')}
-          className="max-w-44"
-          value={status}
-          onChange={(event) => {
-            setStatus(event.target.value);
-            setPage(1);
-          }}
-        >
-          <option value="">{t('anyStatus')}</option>
-          {TRIP_STATUSES.map((name) => (
-            <option key={name} value={name}>
-              {t(`status.${name}`)}
-            </option>
-          ))}
-        </Select>
-        {trips.data !== undefined && (
-          <p role="status" className="text-muted ml-auto">
-            {records('total', { count: total })}
-          </p>
-        )}
-      </div>
       {trips.isError && <Notice tone="danger">{errorText(trips.error)}</Notice>}
       <Panel className={classes('overflow-x-auto', trips.isPlaceholderData && 'opacity-70')}>
         {trips.isPending && <Skeleton />}
@@ -151,38 +158,49 @@ export function TripsPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th scope="col">{t('passenger')}</th>
+                <th scope="col">{t('columns.number')}</th>
+                <th scope="col">{t('columns.day')}</th>
                 <th scope="col">{t('time')}</th>
+                <th scope="col">{t('columns.appointment')}</th>
+                <th scope="col">{t('passenger')}</th>
                 <th scope="col">{t('route')}</th>
+                <th scope="col">{t('columns.levelOfService')}</th>
                 <th scope="col">{t('run')}</th>
+                <th scope="col">{t('payer')}</th>
                 <th scope="col">{t('statusTitle')}</th>
               </tr>
             </thead>
             <tbody>
               {items.map((trip) => (
                 <tr key={trip.id} className="hover:bg-canvas/60 relative">
-                  <td>
+                  <td className="tabular-nums">{`#${trip.number}`}</td>
+                  <td data-label={t('columns.day')} className="whitespace-nowrap tabular-nums">
+                    {format.day(trip.serviceDate)}
+                  </td>
+                  <td data-label={t('time')} className="whitespace-nowrap tabular-nums">
+                    {trip.pickupAt === null ? (
+                      <span className="text-muted">{t('noTime')}</span>
+                    ) : (
+                      format.time(trip.pickupAt)
+                    )}
+                  </td>
+                  <td
+                    data-label={t('columns.appointment')}
+                    className="whitespace-nowrap tabular-nums"
+                  >
+                    {trip.appointmentAt === null ? '–' : format.time(trip.appointmentAt)}
+                  </td>
+                  <td data-label={t('passenger')}>
                     <Link
                       href={`${pathname}?open=${trip.id}`}
                       scroll={false}
                       prefetch={false}
-                      className="font-medium after:absolute after:inset-0"
+                      className="font-medium whitespace-nowrap after:absolute after:inset-0"
                     >
                       {trip.memberName}
                     </Link>
-                    <span className="text-muted block text-xs">
-                      {`${trip.number} · ${trip.levelOfService}`}
-                    </span>
                   </td>
-                  <td data-label={t('time')} className="whitespace-nowrap tabular-nums">
-                    <span>
-                      {trip.pickupAt === null ? t('noTime') : format.time(trip.pickupAt)}
-                      <span className="text-muted block text-xs">
-                        {format.day(trip.serviceDate)}
-                      </span>
-                    </span>
-                  </td>
-                  <td data-label={t('route')}>
+                  <td data-label={t('route')} className="min-w-72">
                     <span>
                       {placeOf(trip.pickupLabel, trip.pickupAddress)}
                       {trip.stops.length > 0 && (
@@ -191,16 +209,20 @@ export function TripsPage() {
                         </span>
                       )}
                       <span className="text-muted block">
-                        {placeOf(trip.dropoffLabel, trip.dropoffAddress)}
+                        {`→ ${placeOf(trip.dropoffLabel, trip.dropoffAddress)}`}
                       </span>
                     </span>
                   </td>
+                  <td data-label={t('columns.levelOfService')}>{trip.levelOfService}</td>
                   <td data-label={t('run')}>
                     {trip.runName ?? (
                       <span className="text-muted">
                         {trip.isOutside ? t('outside.short') : t('noRun')}
                       </span>
                     )}
+                  </td>
+                  <td data-label={t('payer')}>
+                    {trip.payerName ?? <span className="text-muted">–</span>}
                   </td>
                   <td data-label={t('statusTitle')}>
                     <span>
@@ -216,15 +238,24 @@ export function TripsPage() {
           </table>
         )}
       </Panel>
-      {pages > 1 && (
+      {(trips.data !== undefined || pages > 1) && (
         <div className="flex items-center justify-end gap-3">
-          <span className="text-muted">{records('pageOf', { page, pages })}</span>
-          <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            {records('previous')}
-          </Button>
-          <Button disabled={page >= pages} onClick={() => setPage(page + 1)}>
-            {records('next')}
-          </Button>
+          {trips.data !== undefined && (
+            <p role="status" className="text-muted mr-auto">
+              {records('total', { count: total })}
+            </p>
+          )}
+          {pages > 1 && (
+            <>
+              <span className="text-muted">{records('pageOf', { page, pages })}</span>
+              <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                {records('previous')}
+              </Button>
+              <Button disabled={page >= pages} onClick={() => setPage(page + 1)}>
+                {records('next')}
+              </Button>
+            </>
+          )}
         </div>
       )}
       {opened !== null && (

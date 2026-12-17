@@ -5,12 +5,14 @@ import { isFinished, isLate, isMyWork, nextSteps, type TripStatus } from '@armoo
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   ArrowLeftRight,
+  CalendarPlus,
   ChevronLeft,
   ChevronRight,
   GripVertical,
   ListChecks,
   MessageSquare,
   Plus,
+  RefreshCw,
   Siren,
   TriangleAlert,
 } from 'lucide-react';
@@ -20,6 +22,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { Button, buttonClasses } from '@/components/button';
+import { classes } from '@/components/classes';
 import { Badge, EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { Checkbox, Input, Select } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
@@ -92,13 +95,18 @@ export function DispatchBoard() {
   const troubled = runs.filter(({ problems }) => problems.length > 0);
   const addRun = `/${company.slug}/runs?open=new`;
   const hrefOf = (id: string) => address({ open: id });
+  const tripCount =
+    runs.reduce((sum, run) => sum + run.trips.length, 0) +
+    unassigned.length +
+    (board.data?.willCalls.length ?? 0);
 
   return (
     <Page
       title={t('title')}
       text={format.day(day)}
+      isTitleHidden
       actions={
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2">
           <Button
             iconOnly
             aria-label={t('previousDay')}
@@ -128,20 +136,50 @@ export function DispatchBoard() {
           {day !== format.today && (
             <Button onClick={() => router.push(pathname)}>{t('today')}</Button>
           )}
-          {can('trips:edit') && (
-            <Button
-              variant="primary"
-              onClick={() => router.push(hrefOf(NEW_TRIP), { scroll: false })}
-            >
-              <Plus aria-hidden className="size-4" />
-              {trips('add')}
-            </Button>
+          {board.dataUpdatedAt > 0 && (
+            <span className="text-muted flex items-center gap-1 px-1">
+              {t('updated', { time: format.time(new Date(board.dataUpdatedAt).toISOString()) })}
+              <Button
+                variant="quiet"
+                iconOnly
+                aria-label={t('refresh')}
+                busy={board.isFetching}
+                onClick={() => void board.refetch()}
+              >
+                <RefreshCw
+                  aria-hidden
+                  className={classes('size-4', board.isFetching && 'animate-spin')}
+                />
+              </Button>
+            </span>
           )}
+          {board.data !== undefined && (
+            <span className="text-muted">
+              {`${t('runCount', { count: runs.length })} · ${t('trips', { count: tripCount })}`}
+            </span>
+          )}
+          <span className="ml-auto flex flex-wrap gap-2">
+            {can('runs:edit') && (
+              <Link href={addRun} className={buttonClasses('secondary', 'min-h-9 px-3.5')}>
+                <CalendarPlus aria-hidden className="size-4" />
+                {t('addRun')}
+              </Link>
+            )}
+            {can('trips:edit') && (
+              <Button
+                variant="primary"
+                onClick={() => router.push(hrefOf(NEW_TRIP), { scroll: false })}
+              >
+                <Plus aria-hidden className="size-4" />
+                {trips('add')}
+              </Button>
+            )}
+          </span>
         </div>
       }
     >
       <Checkbox
-        className="self-start"
+        className="-mt-2 self-start"
         label={
           <>
             {t('onlyMine')}
@@ -170,63 +208,59 @@ export function DispatchBoard() {
               ))}
             </Notice>
           )}
-          <div className="grid items-start gap-5 xl:grid-cols-2">
-            <Queue
-              title={t('unassigned')}
-              takesTrips={can('dispatch:edit')}
-              empty={t('noUnassigned')}
-              trips={unassigned}
-              action={
-                can('dispatch:edit') &&
-                unassigned.length > 1 &&
-                openRuns.length > 0 && (
-                  <Button onClick={() => setAssigning(true)}>
-                    <ListChecks aria-hidden className="size-4" />
-                    {t('many.open')}
-                  </Button>
-                )
-              }
-            >
-              {(trip) => (
-                <TripRow key={trip.id} trip={trip} board={board.data} href={hrefOf(trip.id)} />
-              )}
-            </Queue>
-            <Queue
-              title={t('willCalls')}
-              empty={t('noWillCalls')}
-              trips={board.data.willCalls.filter((trip) => isMine(trip))}
-            >
-              {(trip) => (
-                <TripRow key={trip.id} trip={trip} board={board.data} href={hrefOf(trip.id)} />
-              )}
-            </Queue>
-          </div>
-          <section className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-lg font-semibold">{t('runs')}</h2>
-              {can('runs:edit') && (
-                <Link href={addRun} className="link">
-                  {t('addRun')}
-                </Link>
-              )}
+          <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)] lg:items-start">
+            {/* The queues are what a dispatcher looks at first on a phone. */}
+            <div className="flex flex-col gap-5 lg:sticky lg:top-18 lg:order-2">
+              <Queue
+                title={t('unassigned')}
+                takesTrips={can('dispatch:edit')}
+                empty={t('noUnassigned')}
+                trips={unassigned}
+                action={
+                  can('dispatch:edit') &&
+                  unassigned.length > 1 &&
+                  openRuns.length > 0 && (
+                    <Button onClick={() => setAssigning(true)}>
+                      <ListChecks aria-hidden className="size-4" />
+                      {t('many.open')}
+                    </Button>
+                  )
+                }
+              >
+                {(trip) => (
+                  <TripRow key={trip.id} trip={trip} board={board.data} href={hrefOf(trip.id)} />
+                )}
+              </Queue>
+              <Queue
+                title={t('willCalls')}
+                empty={t('noWillCalls')}
+                trips={board.data.willCalls.filter((trip) => isMine(trip))}
+              >
+                {(trip) => (
+                  <TripRow key={trip.id} trip={trip} board={board.data} href={hrefOf(trip.id)} />
+                )}
+              </Queue>
             </div>
-            {runs.length === 0 ? (
-              <Panel>
-                <EmptyState
-                  title={t(board.data.runs.length > 0 ? 'noRunsOfMine' : 'noRuns')}
-                  text={t(board.data.runs.length > 0 ? 'noRunsOfMineText' : 'noRunsText')}
-                />
-              </Panel>
-            ) : (
-              <div className="grid items-start gap-5 xl:grid-cols-2">
-                {runs.map((run) => (
-                  <div key={run.id} id={`run-${run.id}`} className="scroll-mt-4">
+            <section aria-labelledby="board-runs" className="flex min-w-0 flex-col gap-4">
+              <h2 id="board-runs" className="sr-only">
+                {t('runs')}
+              </h2>
+              {runs.length === 0 ? (
+                <Panel>
+                  <EmptyState
+                    title={t(board.data.runs.length > 0 ? 'noRunsOfMine' : 'noRuns')}
+                    text={t(board.data.runs.length > 0 ? 'noRunsOfMineText' : 'noRunsText')}
+                  />
+                </Panel>
+              ) : (
+                runs.map((run) => (
+                  <div key={run.id} id={`run-${run.id}`} className="scroll-mt-18">
                     <RunCard run={run} board={board.data} hrefOf={hrefOf} />
                   </div>
-                ))}
-              </div>
-            )}
-          </section>
+                ))
+              )}
+            </section>
+          </div>
         </TripDragArea>
       )}
       {assigning && (
@@ -294,20 +328,48 @@ function RunCard({ run, board, hrefOf }: RunCardProps) {
   const [reporting, setReporting] = useState(false);
   const onBoard = run.trips.filter(({ status }) => status === 'ON_BOARD').length;
   const isOpen = takesMore(run);
+  const now = new Date();
+  const next = run.trips.find(
+    ({ status, pickupAt }) =>
+      pickupAt !== null && ['ASSIGNED', 'EN_ROUTE', 'ARRIVED'].includes(status),
+  );
+  const late = run.trips.filter(({ status, pickupUntil }) =>
+    isLate(
+      { status, pickupUntil: pickupUntil === null ? null : new Date(pickupUntil) },
+      board.onTimeToleranceMinutes,
+      now,
+    ),
+  ).length;
 
   return (
     <DropPanel runId={run.id} enabled={can('dispatch:edit') && isOpen}>
-      <header className="border-line flex flex-col gap-1.5 border-b px-4 py-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-          <h3 className="font-semibold">
-            {can('runs:view') ? (
-              <Link href={`/${company.slug}/runs?open=${run.id}`} className="hover:underline">
-                {run.name}
-              </Link>
-            ) : (
-              run.name
-            )}
-          </h3>
+      <header className="border-line bg-canvas/40 flex flex-col gap-2 border-b px-4 py-3">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+          <div className="min-w-0">
+            <h3 className="flex items-center gap-2 text-base font-semibold">
+              <span
+                aria-hidden
+                className={classes(
+                  'size-2.5 shrink-0 rounded-xs',
+                  run.status === 'ACTIVE' ? 'bg-good' : isOpen ? 'bg-accent' : 'bg-muted',
+                )}
+              />
+              {can('runs:view') ? (
+                <Link href={`/${company.slug}/runs?open=${run.id}`} className="hover:underline">
+                  {run.name}
+                </Link>
+              ) : (
+                run.name
+              )}
+            </h3>
+            <p className="text-muted pl-4.5 text-xs">
+              {[
+                ...(run.unitNumber === null ? [] : [t('unit', { number: run.unitNumber })]),
+                run.driverName ?? t('noDriver'),
+                run.vehicleName ?? t('noVehicle'),
+              ].join(' · ')}
+            </p>
+          </div>
           <span className="text-muted tabular-nums">
             {t('hours', {
               from: format.clockTime(run.startTime),
@@ -317,20 +379,72 @@ function RunCard({ run, board, hrefOf }: RunCardProps) {
         </div>
         {changing && <ChangeRun run={run} onClose={() => setChanging(false)} />}
         {reporting && <ReportProblem run={run} onClose={() => setReporting(false)} />}
-        <p className="text-muted">
-          {[
-            ...(run.unitNumber === null ? [] : [t('unit', { number: run.unitNumber })]),
-            run.driverName ?? t('noDriver'),
-            run.vehicleName ?? t('noVehicle'),
-            t('trips', { count: run.trips.length }),
-            ...(onBoard > 0 ? [t('onBoard', { count: onBoard })] : []),
-          ].join(' · ')}
-        </p>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pl-4.5">
+          <span className="text-muted">
+            {`${t('onBoard', { count: onBoard })} · ${t('trips', { count: run.trips.length })}`}
+          </span>
+          {run.warnings.map((warning) => (
+            <Badge key={warning} tone="warning">
+              <TriangleAlert aria-hidden className="mr-1 inline size-3 align-[-1px]" />
+              {t(`warnings.${warning as 'no_driver'}`)}
+            </Badge>
+          ))}
+          <dl className="flex gap-5 text-center">
+            <div className="flex flex-col-reverse">
+              <dt className="text-muted text-[0.6875rem] font-semibold tracking-wider uppercase">
+                {t('next')}
+              </dt>
+              <dd className="font-semibold tabular-nums">
+                {next?.pickupAt == null ? '–' : format.time(next.pickupAt)}
+              </dd>
+            </div>
+            <div className="flex flex-col-reverse">
+              <dt className="text-muted text-[0.6875rem] font-semibold tracking-wider uppercase">
+                {t('late')}
+              </dt>
+              <dd className={classes('font-semibold tabular-nums', late > 0 && 'text-danger')}>
+                {late === 0 ? '–' : late}
+              </dd>
+            </div>
+          </dl>
+          {can('dispatch:edit') && isOpen && (
+            <span className="ml-auto flex gap-1">
+              <Button
+                variant="quiet"
+                iconOnly
+                title={t('change.open')}
+                aria-label={t('change.open')}
+                onClick={() => setChanging(true)}
+              >
+                <ArrowLeftRight aria-hidden className="size-4" />
+              </Button>
+              <Button
+                variant="quiet"
+                iconOnly
+                title={problems('open')}
+                aria-label={problems('open')}
+                onClick={() => setReporting(true)}
+              >
+                <Siren aria-hidden className="size-4" />
+              </Button>
+              {run.driverId !== null && (
+                <Link
+                  href={`/${company.slug}/messages?driver=${run.driverId}`}
+                  title={t('message')}
+                  aria-label={t('message')}
+                  className={buttonClasses('quiet', 'min-h-9 w-9 shrink-0')}
+                >
+                  <MessageSquare aria-hidden className="size-4" />
+                </Link>
+              )}
+            </span>
+          )}
+        </div>
         {responsible !== '' && (
-          <p className="text-muted">{t('responsible', { names: responsible })}</p>
+          <p className="text-muted pl-4.5">{t('responsible', { names: responsible })}</p>
         )}
         {run.unread !== null && (
-          <p>
+          <p className="pl-4.5">
             <Badge tone={run.unread.readAt === null ? 'neutral' : 'warning'}>
               {run.unread.readAt === null
                 ? t('planNotRead')
@@ -338,41 +452,12 @@ function RunCard({ run, board, hrefOf }: RunCardProps) {
             </Badge>
           </p>
         )}
-        {run.shift !== null && <RunPosition shift={run.shift} />}
-        {run.warnings.length > 0 && (
-          <ul className="flex flex-wrap gap-1.5">
-            {run.warnings.map((warning) => (
-              <li key={warning}>
-                <Badge tone="warning">
-                  <TriangleAlert aria-hidden className="mr-1 inline size-3 align-[-1px]" />
-                  {t(`warnings.${warning as 'no_driver'}`)}
-                </Badge>
-              </li>
-            ))}
-          </ul>
-        )}
-        <RunProblems run={run} />
-        {can('dispatch:edit') && isOpen && (
-          <div className="mt-1 flex flex-wrap gap-2">
-            <Button onClick={() => setChanging(true)}>
-              <ArrowLeftRight aria-hidden className="size-4" />
-              {t('change.open')}
-            </Button>
-            <Button onClick={() => setReporting(true)}>
-              <Siren aria-hidden className="size-4" />
-              {problems('open')}
-            </Button>
-            {run.driverId !== null && (
-              <Link
-                href={`/${company.slug}/messages?driver=${run.driverId}`}
-                className={buttonClasses('secondary', 'min-h-9 px-3.5')}
-              >
-                <MessageSquare aria-hidden className="size-4" />
-                {t('message')}
-              </Link>
-            )}
+        {run.shift !== null && (
+          <div className="pl-4.5">
+            <RunPosition shift={run.shift} />
           </div>
         )}
+        <RunProblems run={run} />
       </header>
       {run.trips.length === 0 ? (
         <p className="text-muted px-4 py-5">{t('noTrips')}</p>
@@ -452,7 +537,7 @@ function TripRow({ trip, board, href }: TripRowProps) {
       </div>
       {mayDispatch && (canMove || canStep || trip.status === 'WILL_CALL') && (
         // Above the link that covers the row.
-        <div className="relative z-10 flex flex-wrap items-center justify-end gap-2 self-end">
+        <div className="relative z-10 flex flex-wrap items-center justify-end gap-2 self-stretch">
           {canMove && (
             <Select
               aria-label={t('assign', { name: trip.memberName })}

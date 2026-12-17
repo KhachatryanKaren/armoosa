@@ -1281,6 +1281,12 @@
     "one": "Trip {number}",
     "edit": "Edit trip",
     "search": "Search by name, address or number",
+    "columns": {
+      "number": "Trip #",
+      "day": "Date",
+      "appointment": "Appointment",
+      "levelOfService": "Level of service"
+    },
     "anyStatus": "Any status",
     "period": "Period",
     "periods": {
@@ -1409,6 +1415,11 @@
   "dispatch": {
     "title": "Dispatch board",
     "message": "Message to the driver",
+    "updated": "Updated {time}",
+    "refresh": "Refresh now",
+    "runCount": "{count, plural, =0 {No runs} one {# run} other {# runs}}",
+    "next": "Next",
+    "late": "Late",
     "previousDay": "Previous day",
     "nextDay": "Next day",
     "today": "Today",
@@ -1453,7 +1464,7 @@
     "takeOff": "Take off this run",
     "assign": "Run for {name}",
     "noTrips": "No trips on this run yet.",
-    "onBoard": "{count} on board",
+    "onBoard": "{count} aboard",
     "trips": "{count, plural, =0 {No trips} one {# trip} other {# trips}}",
     "noDriver": "No driver",
     "noVehicle": "No vehicle",

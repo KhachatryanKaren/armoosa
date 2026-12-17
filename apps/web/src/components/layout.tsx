@@ -5,14 +5,16 @@ interface PageProps {
   readonly title: string;
   readonly text?: string;
   readonly actions?: ReactNode;
+  /** For a page whose controls say enough. Screen readers still read it. */
+  readonly isTitleHidden?: boolean;
   readonly children: ReactNode;
 }
 
-export function Page({ title, text, actions, children }: PageProps) {
+export function Page({ title, text, actions, isTitleHidden = false, children }: PageProps) {
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className={classes(isTitleHidden && 'sr-only')}>
           <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
           {text !== undefined && <p className="text-muted mt-1 max-w-2xl">{text}</p>}
         </div>
