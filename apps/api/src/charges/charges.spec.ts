@@ -198,6 +198,99 @@ describe('charges', () => {
     expect(await api.client.tripChargeLine.count({ where: { companyId } })).toBe(4);
   });
 
+  it('uses the special price of the payer for a level of service', async () => {
+    const level = {
+      capacityUnits: 1,
+      requiresLift: false,
+      requiresAttendant: false,
+      sortOrder: 1,
+      status: 'ACTIVE',
+    };
+    const ambulance = await add('levelsOfService', {
+      ...level,
+      name: 'Ambulance',
+      positionType: 'STRETCHER',
+      isAmbulance: true,
+    });
+    const rate = await add('rateSchedules', {
+      ...RATE,
+      name: 'Ambulances',
+      baseFare: '200.00',
+      baseCode: 'A0428',
+    });
+    const special = { payerId: ids.payer, levelOfServiceId: ambulance, rateScheduleId: rate };
+    await add('levelRates', special);
+    const twice = await owner.post(path('records/levelRates')).send(special).expect(409);
+    expect(twice.body).toMatchObject({ error: { fields: { levelOfServiceId: 'taken' } } });
+
+    const byAmbulance = await finished({ levelOfServiceId: ambulance });
+    expect(await open(byAmbulance)).toMatchObject({ rateName: 'Ambulances', problem: null });
+    await save(byAmbulance, '237.74');
+    expect((await open(byAmbulance)).charge?.lines[0]).toMatchObject({
+      code: 'A0428',
+      amount: '200.00',
+    });
+    // All other rides, and other payers, keep the usual prices.
+    expect((await open(await finished())).rateName).toBe('Standard');
+    const other = await payer('Silver Plan');
+    const elsewhere = await finished({ levelOfServiceId: ambulance, payerId: other });
+    expect((await open(elsewhere)).rateName).toBe('Standard');
+
+    // A payer can also have prices only for some kinds of rides.
+    const only = await payer('Ambulance Plan', { rateScheduleId: null });
+    await add('levelRates', { ...special, payerId: only });
+    const trip = { payerId: only };
+    expect((await open(await finished(trip))).problem).toBe('no_rate');
+    expect(await open(await finished({ ...trip, levelOfServiceId: ambulance }))).toMatchObject({
+      problem: null,
+      rateName: 'Ambulances',
+    });
+  });
+
+  it('takes the price of the new level of service after a correction', async () => {
+    const tripId = await finished();
+    await save(tripId, '87.74');
+    const level = await add('levelsOfService', {
+      name: 'Wheelchair',
+      positionType: 'WHEELCHAIR',
+      capacityUnits: 1,
+      requiresLift: true,
+      isAmbulance: false,
+      requiresAttendant: false,
+      sortOrder: 1,
+      status: 'ACTIVE',
+    });
+    const rate = await add('rateSchedules', { ...RATE, name: 'Wheelchairs', baseFare: '70.00' });
+    await add('levelRates', {
+      payerId: ids.payer,
+      levelOfServiceId: level,
+      rateScheduleId: rate,
+    });
+    const { input, version, done } = openedTripSchema.parse(
+      (await owner.get(path(`trips/${tripId}`))).body,
+    );
+    await owner
+      .post(path(`trips/${tripId}/correct-details`))
+      .send({
+        ...input,
+        version,
+        levelOfServiceId: level,
+        reason: 'x',
+        driverId: done.driverId,
+        pickedUpAt: `${DAY}T09:00`,
+        droppedOffAt: `${DAY}T10:30`,
+      })
+      .expect(200);
+    expect(await open(tripId)).toMatchObject({
+      rateName: 'Wheelchairs',
+      charge: { total: '87.74', isOutdated: true },
+    });
+    expect(codeOf((await put(tripId, { expectedTotal: '87.74' }).expect(409)).body)).toBe(
+      'charge_changed',
+    );
+    await save(tripId, '107.74');
+  });
+
   it('asks for a new check after a correction, and charges nothing for a cancelled trip', async () => {
     const tripId = await finished();
     await save(tripId, '87.74');

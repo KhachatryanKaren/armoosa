@@ -9,7 +9,7 @@ export const SECTIONS = {
   drivers: ['drivers', 'driverCredentials'],
   vehicles: ['vehicles', 'vehicleConfigurations', 'garages', 'vehicleGroups'],
   costs: ['maintenance', 'fuel', 'incidents', 'expenses'],
-  payers: ['payers', 'rateSchedules'],
+  payers: ['payers', 'rateSchedules', 'levelRates'],
   authorizations: ['authorizations'],
   facilities: ['facilities'],
   reference: ['levelsOfService', 'noShowReasons'],

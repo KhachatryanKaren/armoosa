@@ -457,9 +457,17 @@
       "title": "Rate schedules",
       "one": "Rate schedule",
       "add": "Add rate schedule",
-      "text": "Price lists that payers use.",
+      "text": "Price lists that payers use. One kind of ride can have its own list under Special prices.",
       "emptyTitle": "No rate schedules yet",
       "emptyText": "Add a price list, then choose it for a payer."
+    },
+    "levelRates": {
+      "title": "Special prices",
+      "one": "Special price",
+      "add": "Add special price",
+      "text": "Another price list for one kind of ride, for example for ambulances. All other rides use the price list of the payer.",
+      "emptyTitle": "No special prices",
+      "emptyText": "Add one when a payer has other prices or codes for wheelchairs, stretchers or ambulances."
     },
     "authorizations": {
       "title": "Authorizations",
@@ -995,6 +1003,7 @@
       "driver": "Driver",
       "driver_credential": "Driver credential",
       "rate_schedule": "Rate schedule",
+      "level_rate": "Special price",
       "payer": "Payer",
       "member": "Member",
       "authorization": "Authorization",
@@ -1567,7 +1576,7 @@
     "outdated": "The trip was corrected after its price was saved ({amount}). Check the price and save it again.",
     "problem": {
       "no_payer": "This trip has no payer, so it has no price yet.",
-      "no_rate": "The payer has no rate schedule, so the trip has no price yet."
+      "no_rate": "The payer has no rate schedule for this ride, so the trip has no price yet."
     },
     "problemLink": {
       "no_payer": "Open the trip",

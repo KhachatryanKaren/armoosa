@@ -50,6 +50,15 @@ export const RECORDS = {
     input: schemas.payerSchema,
     references: { rateScheduleId: 'rateSchedules' },
   },
+  levelRates: {
+    area: 'payers',
+    input: schemas.levelRateSchema,
+    references: {
+      payerId: 'payers',
+      levelOfServiceId: 'levelsOfService',
+      rateScheduleId: 'rateSchedules',
+    },
+  },
   members: {
     area: 'members',
     input: schemas.memberSchema,

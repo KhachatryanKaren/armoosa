@@ -139,6 +139,11 @@ describe('records', () => {
       ...NO_CLAIMS,
       status: 'ACTIVE',
     }),
+    levelRates: () => ({
+      payerId: id('payers'),
+      levelOfServiceId: id('levelsOfService'),
+      rateScheduleId: id('rateSchedules'),
+    }),
     members: () => ({
       firstName: 'Mary',
       lastName: 'Stone',

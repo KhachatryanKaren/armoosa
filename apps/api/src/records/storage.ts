@@ -27,6 +27,7 @@ type TableName = Extract<
   | 'driverCredential'
   | 'rateSchedule'
   | 'payer'
+  | 'levelRate'
   | 'member'
   | 'authorization'
   | 'maintenance'
@@ -174,6 +175,15 @@ export const STORAGE: Readonly<Record<RecordKind, Storage>> = {
     search: ['name', 'payerIdentifier', 'contact'],
     orderBy: [{ name: 'asc' }],
     unique: ['name'],
+  },
+  levelRates: {
+    table: 'levelRate',
+    entityType: 'level_rate',
+    // No form offers these records for choosing.
+    label: [],
+    search: ['payer.name', 'levelOfService.name', 'rateSchedule.name'],
+    orderBy: [{ payer: { name: 'asc' } }, { levelOfService: { sortOrder: 'asc' } }],
+    unique: ['levelOfServiceId'],
   },
   members: {
     table: 'member',

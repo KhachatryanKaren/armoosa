@@ -275,6 +275,13 @@ export const payerSchema = z.object({
   status: activeStatus,
 });
 
+/** Takes the place of the rate schedule of the payer for one level of service. */
+export const levelRateSchema = z.object({
+  payerId: reference,
+  levelOfServiceId: reference,
+  rateScheduleId: reference,
+});
+
 export const memberSchema = z.object({
   firstName: text(60),
   middleName: optionalText(60),

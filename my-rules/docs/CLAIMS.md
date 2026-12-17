@@ -34,6 +34,7 @@ Only the text is printed, on original red forms that the company buys. We do not
 - The doctor is always sent as the referring provider (`DN`). The ordering provider (`DK`) is not supported yet. Ask the payer which one it wants.
 - Cancelling a claim that the payer does not have, or has refused, happens only here. For all others there is a cancellation file.
 - A claim never changes a price. Rounding of miles and blocks of waiting time belong to the rate schedule, so the price of the trip, the invoice and the claim are always the same.
+- Codes and prices come from the rate schedule of the payer. A level of service can have another one for the same payer (`LevelRate`), for example `A0428` for ambulances and `A0130` for wheelchairs.
 - A code that was empty when the price was saved is taken from the rate schedule of today.
 
 ## Ambulances
@@ -104,4 +105,3 @@ Nothing about one plan is fixed in the code. These are settings of the payer or 
 - The paper form was compared with the picture in the manual, not printed on a real red form. No payer has read one.
 - The night modifier looks at the pickup time and is added only to the base code.
 - No payer has checked a claim for an ambulance. Nothing that we could read says whether Medi-Cal wants ambulance details for vans too.
-- A payer has one rate schedule for all levels of service, so a van and an ambulance get the same codes and prices. Until this is changed, a company needs a second payer record for its ambulances.

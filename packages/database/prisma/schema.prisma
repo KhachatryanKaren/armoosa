@@ -126,6 +126,7 @@ model Company {
   drivers               Driver[]
   driverCredentials     DriverCredential[]
   rateSchedules         RateSchedule[]
+  levelRates            LevelRate[]
   payers                Payer[]
   members               Member[]
   authorizations        Authorization[]
@@ -317,6 +318,7 @@ model LevelOfService {
   members        Member[]
   authorizations Authorization[]
 
+  rates          LevelRate[]
   standingOrders StandingOrder[]
   trips          Trip[]
 
@@ -596,6 +598,7 @@ model RateSchedule {
 
   company Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
   payers  Payer[]
+  levels  LevelRate[]
   charges TripCharge[]
 
   @@unique([companyId, id])
@@ -641,6 +644,7 @@ model Payer {
 
   company        Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
   rateSchedule   RateSchedule?   @relation(fields: [companyId, rateScheduleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  levelRates     LevelRate[]
   members        Member[]
   authorizations Authorization[]
 
@@ -654,6 +658,28 @@ model Payer {
   @@unique([companyId, name])
   @@index([companyId, rateScheduleId])
   @@map("payer")
+}
+
+/// Another rate schedule for one level of service of a payer, for example for its ambulances.
+model LevelRate {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  companyId        String   @map("company_id") @db.Uuid
+  payerId          String   @map("payer_id") @db.Uuid
+  levelOfServiceId String   @map("level_of_service_id") @db.Uuid
+  rateScheduleId   String   @map("rate_schedule_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company        Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  payer          Payer          @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  levelOfService LevelOfService @relation(fields: [companyId, levelOfServiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  rateSchedule   RateSchedule   @relation(fields: [companyId, rateScheduleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, payerId, levelOfServiceId])
+  @@index([companyId, levelOfServiceId])
+  @@index([companyId, rateScheduleId])
+  @@map("level_rate")
 }
 
 /// Encrypted by the API: mobilityNotes, privateComment, medicalNotes.

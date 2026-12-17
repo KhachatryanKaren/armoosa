@@ -34,7 +34,9 @@ const PAGE_SIZE = 50;
 const CHARGED_INCLUDE = {
   ...TRIP_INCLUDE,
   noShowReason: true,
-  payer: { include: { rateSchedule: true } },
+  payer: {
+    include: { rateSchedule: true, levelRates: { include: { rateSchedule: true } } },
+  },
   charge: { include: { lines: { orderBy: { position: 'asc' } }, invoice: true, claim: true } },
   approvals: { where: { status: { not: 'EXPIRED' } }, orderBy: { id: 'desc' }, take: 1 },
 } as const satisfies Prisma.TripInclude;
@@ -431,7 +433,10 @@ export class ChargeService {
     }
 
     const { waited, notBilledReason } = await this.waiting(tx, row);
-    const schedule = payer?.rateSchedule ?? null;
+    const special = payer?.levelRates.find(
+      ({ levelOfServiceId }) => levelOfServiceId === row.levelOfServiceId,
+    );
+    const schedule = special?.rateSchedule ?? payer?.rateSchedule ?? null;
     if (payer === null || schedule === null) {
       const problem = payer === null ? 'no_payer' : 'no_rate';
       return { problem, notBilledReason, source: null, newRates: null, waited };

@@ -150,7 +150,7 @@ How it works and where the rules come from: [CLAIMS.md](CLAIMS.md).
 - [ ] Read the first 835 file of a real payer (needs a customer)
 - [x] Cancel a claim at the payer with a file (frequency code 8). Medicare does not take corrected or cancelled claims
 - [x] Claims for ambulances: weight, reason, distance and conditions of the passenger
-- [ ] Prices and codes for each level of service (now a payer has one rate schedule for vans and ambulances)
+- [x] Special prices: another rate schedule, with its own codes, for one level of service of a payer
 - [ ] Clearinghouse connection (needs a contract)
 
 ## 7. Insight

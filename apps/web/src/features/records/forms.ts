@@ -307,6 +307,11 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
       section('notes', area('billingNotes')),
     ],
   },
+  levelRates: {
+    columns: ['payerId', 'levelOfServiceId', 'rateScheduleId'],
+    defaults: {},
+    sections: [section('details', reference('payerId', 'levelOfServiceId', 'rateScheduleId'))],
+  },
   rateSchedules: {
     columns: ['name', 'baseFare', 'perLoadedMile', 'perWaitMinute', 'noShowFee', 'status'],
     defaults: {
