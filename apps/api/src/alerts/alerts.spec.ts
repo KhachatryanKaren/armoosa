@@ -229,6 +229,58 @@ describe('alerts', () => {
     expect(await kinds()).toEqual([]);
   });
 
+  it('show a driver who is faster than the company allows, until half an hour has passed', async () => {
+    const shift = await api.client.driverShift.create({
+      data: { companyId, driverId, runId, vehicleId, startedAt: fromNow(-120) },
+    });
+    const drive = (minutesAgo: number, speed: number | null) =>
+      api.client.driverPosition.create({
+        data: {
+          companyId,
+          shiftId: shift.id,
+          id: randomUUID(),
+          latitude: 34,
+          longitude: -118,
+          accuracy: 9,
+          recordedAt: fromNow(-minutesAgo),
+          speed,
+        },
+      });
+    // 80 miles in an hour are 35.8 meters in a second.
+    await drive(100, 40);
+    await drive(3, 35.9);
+    await drive(2, null);
+    expect(await kinds()).toEqual([]);
+    const first = await drive(20, 36.5);
+    await drive(5, 38);
+    expect(await alerts()).toMatchObject([
+      {
+        kind: 'SPEED',
+        subjectId: shift.id,
+        moment: first.recordedAt.toISOString(),
+        trip: null,
+        run: { id: runId },
+        speed: { top: 85, limit: 80, unit: 'MILE' },
+      },
+    ]);
+
+    const settings = (await owner.get(path('settings')).expect(200)).body as object;
+    expect(settings).toMatchObject({ speedLimit: 80 });
+    const limit = (speedLimit: number) =>
+      owner
+        .put(path('settings'))
+        .send({ ...settings, speedLimit })
+        .expect(200);
+    await limit(0);
+    expect(await kinds()).toEqual([]);
+    await limit(70);
+    expect((await alerts())[0]?.speed).toEqual({ top: 85, limit: 70, unit: 'MILE' });
+    await limit(80);
+
+    await api.client.driverShift.update({ where: { id: shift.id }, data: { endedAt: new Date() } });
+    expect(await kinds()).toEqual([]);
+  });
+
   it('show a reported problem until it is resolved', async () => {
     await owner
       .post(path(`runs/${runId}/problems`))

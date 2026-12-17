@@ -1032,6 +1032,7 @@
       "allowFinishedTripCorrection": "Allow corrections of finished trips, with a reason",
       "pickupSoonMinutes": "Warning before a pickup (minutes)",
       "appointmentRiskMinutes": "Warning before an appointment (minutes)",
+      "speedLimit": "Alert above this speed",
       "runDaysAhead": "Create runs ahead (days)",
       "tripOdometer": "Drivers enter the odometer at each pickup and drop-off (Medi-Cal in California needs it)"
     },
@@ -1044,6 +1045,7 @@
       "noShowWaitMinutes": "The driver must wait this long before a no-show.",
       "pickupSoonMinutes": "When nobody has left for it. 0 turns the alert off.",
       "appointmentRiskMinutes": "When the passenger is not on board. 0 turns the alert off.",
+      "speedLimit": "In miles or kilometers in an hour, like the distance unit of the company. The phone of the driver measures the speed during a shift. 0 turns the alert off.",
       "runDaysAhead": "Every night, from the active run schedules. 0: only with the button \"Create runs\"."
     },
     "save": "Save settings",
@@ -2115,6 +2117,7 @@
       "PROBLEM": "Problem",
       "LATE": "Late pickup",
       "APPOINTMENT_RISK": "Appointment at risk",
+      "SPEED": "Driving too fast",
       "NOT_READ": "Change not read",
       "PICKUP_SOON": "Pickup soon",
       "WAY_BACK": "Way back needed?",
@@ -2125,11 +2128,16 @@
       "PROBLEM": "Reported at {time}.",
       "LATE": "The passenger waits. The pickup window ended at {time}.",
       "APPOINTMENT_RISK": "Not on board yet for the appointment at {time}.",
+      "SPEED": "Faster than {limit} since {time}. The highest speed was {top}. The phone of the driver measures it, so ask before you decide.",
       "NOT_READ": "The plan was changed, and the driver has not read the change. They last read the plan at {time}.",
       "PICKUP_SOON": "The pickup is planned at {time}.",
       "WAY_BACK": "The passenger was not taken there (planned at {time}), but the way back is still planned. Ask whether it is needed, or cancel it.",
       "WILL_CALL": "The passenger was brought there at {time} and has not called for the way back.",
       "NO_LOCATION": "The driver app has sent no location since {time}, and there are unfinished trips."
+    },
+    "speed": {
+      "MILE": "{speed} mph",
+      "KILOMETER": "{speed} km/h"
     },
     "reason": {
       "noRun": "The trip has no run.",

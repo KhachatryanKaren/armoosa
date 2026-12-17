@@ -3,6 +3,7 @@ import {
   INSPECTION_ITEMS,
   INSPECTION_PHASES,
   MOST_POSITIONS,
+  MOST_SPEED,
   MOST_SECONDS_AGO,
 } from '@armoosa/domain';
 import { z } from 'zod';
@@ -116,7 +117,12 @@ export const savePositionsSchema = z.object({
   positions: z
     .array(
       /** Sending the same position again does nothing. */
-      locationSchema.extend({ id: idSchema, secondsAgo }),
+      locationSchema.extend({
+        id: idSchema,
+        secondsAgo,
+        /** Meters in a second. Older apps send none. */
+        speed: z.number().min(0).max(MOST_SPEED).nullable().default(null),
+      }),
     )
     .min(1)
     .max(MOST_POSITIONS),

@@ -31,6 +31,8 @@ export const companySettingsSchema = z.object({
   /** Zero turns the alert off. */
   pickupSoonMinutes: z.int().min(0).max(240),
   appointmentRiskMinutes: z.int().min(0).max(240),
+  /** In the distance unit in an hour. Zero turns the alert off. */
+  speedLimit: z.int().min(0).max(200),
   /** Runs are created this many days ahead every night. Zero: only by hand. */
   runDaysAhead: z.int().min(0).max(MAX_DAYS_AHEAD),
   allowFinishedTripCorrection: z.boolean(),

@@ -21,7 +21,7 @@ export function useAlertText() {
   };
 
   return (alert: Alert) => {
-    const { kind, trip, run, problem, day, moment } = alert;
+    const { kind, trip, run, problem, speed, day, moment } = alert;
     const board = `/${company.slug}/dispatch?date=${day}`;
     // An old problem needs its day too.
     const isToday = todayIn(company.timezone, new Date(moment)) === format.today;
@@ -32,7 +32,16 @@ export function useAlertText() {
       name,
       text:
         problem === null
-          ? [t(`text.${kind}`, { time }), reasonOf(alert)].filter((part) => part !== null).join(' ')
+          ? [
+              t(`text.${kind}`, {
+                time,
+                top: speed === null ? '' : t(`speed.${speed.unit}`, { speed: speed.top }),
+                limit: speed === null ? '' : t(`speed.${speed.unit}`, { speed: speed.limit }),
+              }),
+              reasonOf(alert),
+            ]
+              .filter((part) => part !== null)
+              .join(' ')
           : problem.description,
       details: [
         ...(trip === null ? [] : [t('trip', { number: trip.number })]),

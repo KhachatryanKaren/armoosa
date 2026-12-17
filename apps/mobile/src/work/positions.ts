@@ -1,5 +1,5 @@
 import { locationSchema } from '@armoosa/contracts';
-import { MOST_POSITIONS, MOST_SECONDS_AGO } from '@armoosa/domain';
+import { MOST_POSITIONS, MOST_SECONDS_AGO, MOST_SPEED, SPEED_ACCURACY } from '@armoosa/domain';
 import { z } from 'zod';
 
 const EVERY_MS = 30_000;
@@ -15,6 +15,8 @@ export const positionSchema = locationSchema.extend({
   runId: z.uuid(),
   /** Milliseconds on the clock of the phone. */
   at: z.number(),
+  /** The highest since the saved position before, in meters in a second. */
+  speed: z.number().min(0).max(MOST_SPEED).nullable().default(null),
 });
 export type Position = z.infer<typeof positionSchema>;
 
@@ -29,6 +31,19 @@ export function metersBetween(
     radians(to.longitude - from.longitude) * Math.cos(radians((from.latitude + to.latitude) / 2));
   return Math.hypot(north, east) * EARTH_METERS;
 }
+
+/** What a phone says about its speed, if it can be believed. */
+export const speedOf = ({
+  speed,
+  accuracy,
+}: {
+  readonly speed: number | null;
+  readonly accuracy: number;
+}): number | null =>
+  speed !== null && speed >= 0 && speed <= MOST_SPEED && accuracy <= SPEED_ACCURACY ? speed : null;
+
+export const fastest = (one: number | null, other: number | null): number | null =>
+  one === null || other === null ? (one ?? other) : Math.max(one, other);
 
 /** Phones report up to once a second. This is enough for the way and saves internet. */
 export function isWorthSaving(last: Position | null, next: Position): boolean {
@@ -65,6 +80,7 @@ export function nextBatch(
         latitude: position.latitude,
         longitude: position.longitude,
         accuracy: position.accuracy,
+        speed: position.speed,
         secondsAgo: secondsAgo(position, now),
       })),
     },

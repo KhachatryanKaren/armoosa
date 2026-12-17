@@ -806,13 +806,16 @@ describe('driver app', () => {
     await phone.shift('start', { secondsAgo: 3600 }).expect(204);
     expect(await shiftOnBoard()).toEqual({ startedMinutesAgo: 60, position: null });
 
-    const newest = at(130, { latitude: 34.2 });
+    const newest = at(130, { latitude: 34.2, speed: 31.5 });
     await send([newest, at(600), at(7200)]).expect(204);
+    await send([at(0, { speed: 400 })]).expect(400);
     // The start of the shift is news for the office. Positions come too often for that.
     expect(page.changes()).toBe(1);
     // The answer was lost, so the phone sends it again together with the next one.
     await send([newest, at(300)]).expect(204);
     expect(await saved()).toHaveLength(3);
+    // Older apps send no speed.
+    expect((await saved()).map(({ speed }) => speed).sort()).toEqual([31.5, null, null]);
     expect(await shiftOnBoard()).toEqual({
       startedMinutesAgo: 60,
       position: { latitude: 34.2, longitude: HERE.longitude, accuracy: 12, minutesAgo: 2 },

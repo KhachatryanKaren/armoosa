@@ -1,7 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RefusedError, UnreachableError } from '../lib/api-errors';
 import { PositionStore } from './position-store';
-import { isWorthSaving, metersBetween, nextBatch, thinOut, type Position } from './positions';
+import {
+  fastest,
+  isWorthSaving,
+  metersBetween,
+  nextBatch,
+  speedOf,
+  thinOut,
+  type Position,
+} from './positions';
 
 const RUN = '01980000-0000-7000-8000-000000000001';
 const OTHER_RUN = '01980000-0000-7000-8000-000000000002';
@@ -15,6 +23,7 @@ const position = (number: number, change: Partial<Position> = {}): Position => (
   latitude: 34 + number / 100,
   longitude: -118.25,
   accuracy: 10,
+  speed: null,
   ...change,
 });
 
@@ -44,6 +53,18 @@ describe('positions', () => {
     expect(thin).toHaveLength(1501);
     expect([thin[0], thin.at(-1)]).toEqual([long[0], long[3000]]);
     expect(thinOut(thin)).toBe(thin);
+  });
+
+  it('believes the speed of the phone only when the position is exact', () => {
+    expect(speedOf({ speed: 31.5, accuracy: 12 })).toBe(31.5);
+    expect(speedOf({ speed: 31.5, accuracy: 80 })).toBeNull();
+    // An iPhone says -1 when it does not know.
+    expect(speedOf({ speed: -1, accuracy: 12 })).toBeNull();
+    expect(speedOf({ speed: 400, accuracy: 12 })).toBeNull();
+    expect(speedOf({ speed: null, accuracy: 12 })).toBeNull();
+    expect(fastest(null, 3)).toBe(3);
+    expect(fastest(20, 3)).toBe(20);
+    expect(fastest(null, null)).toBeNull();
   });
 
   it('never sends an age below zero, for example after a change of the clock', () => {
@@ -93,6 +114,23 @@ describe('position store', () => {
       ],
     });
     expect(disk.get('positions')).toBe('[]');
+  });
+
+  it('keeps the highest speed between two saved positions', async () => {
+    const store = newStore();
+    const start = position(1, { speed: 20 });
+    const later = (seconds: number, speed: number | null) =>
+      position(2, { at: start.at + seconds * 1000, speed });
+    await store.add([start, later(10, 41), later(20, null)]);
+    await store.add([later(60, 25), position(3, { speed: 22 })]);
+    await store.sync();
+    expect(send).toHaveBeenLastCalledWith(`driver/runs/${RUN}/positions`, {
+      positions: [
+        expect.objectContaining({ speed: 20 }),
+        expect.objectContaining({ speed: 41 }),
+        expect.objectContaining({ speed: 22 }),
+      ],
+    });
   });
 
   it('sends a long way in parts', async () => {

@@ -180,7 +180,8 @@ How it works and where the rules come from: [CLAIMS.md](CLAIMS.md).
 - [ ] Calls and messages
 - [ ] AI assistant
 - [ ] News
-- [ ] Speed monitoring
+- [x] Speed monitoring: the phone of the driver measures the speed during a shift, and dispatch gets an alert above the limit of the company
+- [ ] Speed report by driver, and the speed limit of each road (needs a maps provider)
 
 ## 9. Public site
 

@@ -1,6 +1,7 @@
 import { ALERT_KINDS } from '@armoosa/domain';
 import { z } from 'zod';
 import { idSchema } from './common.js';
+import { distanceUnitSchema } from './settings.js';
 import { tripStatusSchema } from './trips.js';
 
 /** Together they name one alert. The moment is a part of it, so a changed plan warns again. */
@@ -33,6 +34,8 @@ export const alertSchema = alertKeySchema.extend({
     .nullable(),
   /** Only for a reported problem. */
   problem: z.object({ type: z.string(), description: z.string() }).nullable(),
+  /** Only for fast driving, in the distance unit of the company in an hour. */
+  speed: z.object({ top: z.int(), limit: z.int(), unit: distanceUnitSchema }).nullable(),
   /** The people of the trip itself, and those of its driver. */
   dispatcherIds: z.array(idSchema),
   driverDispatcherIds: z.array(idSchema),

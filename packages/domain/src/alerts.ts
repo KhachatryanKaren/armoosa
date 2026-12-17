@@ -6,6 +6,7 @@ export const ALERT_KINDS = [
   'PROBLEM',
   'LATE',
   'APPOINTMENT_RISK',
+  'SPEED',
   'NOT_READ',
   'PICKUP_SOON',
   'WAY_BACK',

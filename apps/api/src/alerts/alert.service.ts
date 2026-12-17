@@ -2,11 +2,14 @@ import type { Alert, HandleAlertInput } from '@armoosa/contracts';
 import { together, type Prisma, type Transaction } from '@armoosa/database';
 import {
   byUrgency,
+  fasterThan,
   isCancelled,
   isDuringShift,
+  lastSpeeding,
   needsCall,
   OPEN_DRIVER_STATUSES,
   POSITION_LOST_MINUTES,
+  speedIn,
   toLocal,
   tripAlerts,
   type AlertKind,
@@ -92,6 +95,7 @@ export class AlertService {
     const found = await together(
       () => this.trips(tx, companyId, now),
       () => this.silentDrivers(tx, companyId, now),
+      () => this.fastDrivers(tx, companyId, now),
       () => this.unreadChanges(tx, companyId, now),
       () => this.problems(tx, companyId),
     );
@@ -152,6 +156,55 @@ export class AlertService {
       return minutesSince(moment, now.getTime()) > POSITION_LOST_MINUTES
         ? [{ kind: 'NO_LOCATION', subjectId: id, moment, ...aboutRun(run), problem: null }]
         : [];
+    });
+  }
+
+  /** The phone of a driver on a shift has measured more than the company allows. */
+  private async fastDrivers(tx: Transaction, companyId: string, now: Date): Promise<Found[]> {
+    const { speedLimit: limit, distanceUnit: unit } = await tx.companySettings.findUniqueOrThrow({
+      where: { companyId },
+    });
+    if (limit === 0) {
+      return [];
+    }
+    const shifts = await tx.driverShift.findMany({
+      where: { companyId, endedAt: null },
+      include: { run: { include: RUN_INCLUDE } },
+    });
+    const watched = shifts.filter(
+      (shift) => shift.driverId === shift.run.driverId && isDuringShift(now, shift),
+    );
+    if (watched.length === 0) {
+      return [];
+    }
+    const fast = await tx.driverPosition.findMany({
+      where: {
+        companyId,
+        shiftId: { in: watched.map(({ id }) => id) },
+        speed: { gte: fasterThan(limit, unit) },
+      },
+      select: { shiftId: true, recordedAt: true, speed: true },
+      orderBy: { recordedAt: 'asc' },
+    });
+    return watched.flatMap(({ id, run }) => {
+      const speeding = lastSpeeding(
+        fast.flatMap(({ shiftId, recordedAt, speed }) =>
+          shiftId === id && speed !== null ? [{ recordedAt, speed }] : [],
+        ),
+        now,
+      );
+      return speeding === null
+        ? []
+        : [
+            {
+              kind: 'SPEED' as const,
+              subjectId: id,
+              moment: speeding.since,
+              ...aboutRun(run),
+              problem: null,
+              speed: { top: speedIn(speeding.top, unit), limit, unit },
+            },
+          ];
     });
   }
 
@@ -263,6 +316,7 @@ const aboutRun = (run: RunRow) => ({
   day: dayOf(run.serviceDate),
   trip: null,
   dispatcherIds: [],
+  speed: null,
 });
 
 const aboutTrip = (row: TripRow) => ({
@@ -276,4 +330,5 @@ const aboutTrip = (row: TripRow) => ({
     status: row.status,
   },
   dispatcherIds: row.dispatchers.map(({ userId }) => userId),
+  speed: null,
 });

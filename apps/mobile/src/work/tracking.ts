@@ -3,7 +3,7 @@ import * as TaskManager from 'expo-task-manager';
 import { PermissionsAndroid, Platform } from 'react-native';
 import { askForLocation } from '../lib/location';
 import { texts } from '../texts';
-import type { Position } from './positions';
+import { speedOf, type Position } from './positions';
 
 const TASK = 'shift-location';
 
@@ -41,8 +41,10 @@ export function listen(next: Listener): void {
 
 const tell = async (locations: readonly Location.LocationObject[]) =>
   listener?.onFound(
-    locations.flatMap(({ coords: { latitude, longitude, accuracy }, timestamp }) =>
-      accuracy === null ? [] : [{ at: timestamp, latitude, longitude, accuracy }],
+    locations.flatMap(({ coords: { latitude, longitude, accuracy, speed }, timestamp }) =>
+      accuracy === null
+        ? []
+        : [{ at: timestamp, latitude, longitude, accuracy, speed: speedOf({ speed, accuracy }) }],
     ),
   );
 

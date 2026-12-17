@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { RefusedError, SignedOutError, UnreachableError } from '../lib/api-errors';
 import {
+  fastest,
   isTooOld,
   isWorthSaving,
   nextBatch,
@@ -22,6 +23,8 @@ export interface PositionPorts {
 export class PositionStore {
   private waiting: readonly Position[] = [];
   private last: Position | null = null;
+  /** Of the positions that were not worth saving, so a short fast moment is not lost. */
+  private top: number | null = null;
   private loading: Promise<void> | null = null;
   private sending: Promise<void> | null = null;
   private saving: Promise<void> = Promise.resolve();
@@ -33,9 +36,12 @@ export class PositionStore {
     await this.open();
     const before = this.last;
     for (const position of found) {
+      const speed = fastest(this.top, position.speed);
+      this.top = speed;
       if (isWorthSaving(this.last, position) && positionSchema.safeParse(position).success) {
-        this.waiting = thinOut([...this.waiting, position]);
-        this.last = position;
+        this.last = { ...position, speed };
+        this.waiting = thinOut([...this.waiting, this.last]);
+        this.top = null;
       }
     }
     if (this.last === before) {

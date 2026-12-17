@@ -1,3 +1,4 @@
+import { speedOf } from './positions';
 import type * as phone from './tracking';
 
 let listener: Parameters<typeof phone.listen>[0] | null = null;
@@ -10,8 +11,10 @@ export const listen: typeof phone.listen = (next) => {
 /** The browser asks by itself, and the answer can come much later. */
 export const startTracking: typeof phone.startTracking = () => {
   watchId ??= navigator.geolocation.watchPosition(
-    ({ coords: { latitude, longitude, accuracy }, timestamp }) =>
-      void listener?.onFound([{ at: timestamp, latitude, longitude, accuracy }]),
+    ({ coords: { latitude, longitude, accuracy, speed }, timestamp }) =>
+      void listener?.onFound([
+        { at: timestamp, latitude, longitude, accuracy, speed: speedOf({ speed, accuracy }) },
+      ]),
     ({ code, PERMISSION_DENIED }) => {
       if (code === PERMISSION_DENIED) {
         void stopTracking();

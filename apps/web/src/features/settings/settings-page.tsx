@@ -25,6 +25,7 @@ const RULES = [
   'noShowWaitMinutes',
   'pickupSoonMinutes',
   'appointmentRiskMinutes',
+  'speedLimit',
   'runDaysAhead',
 ] as const;
 
