@@ -5,7 +5,8 @@ import {
   isCharged,
   REPORT_NAMES,
   REPORTS,
-  REVENUE_GROUPS,
+  GROUPED_REPORTS,
+  REPORT_GROUPS,
   type AdjustableReport,
   type ReportName,
   type TripStatus,
@@ -177,14 +178,14 @@ function OpenReport({ name, allowed }: OpenReportProps) {
               onChange={(event) => setRange((known) => ({ ...known, [side]: event.target.value }))}
             />
           ))}
-        {name === 'revenue' && (
+        {GROUPED_REPORTS.includes(name) && (
           <Select
             aria-label={t('groupBy')}
             className="max-w-48"
             value={groupBy}
             onChange={(event) => setGroupBy(event.target.value)}
           >
-            {REVENUE_GROUPS.map((group) => (
+            {REPORT_GROUPS.map((group) => (
               <option key={group} value={group}>
                 {t(`groups.${group}`)}
               </option>

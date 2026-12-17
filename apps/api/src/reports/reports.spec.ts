@@ -498,6 +498,118 @@ describe('reports', () => {
     });
   });
 
+  it('measures how often the driver came in time', async () => {
+    const at = (time: string) => new Date(`2026-01-10T${time}:00Z`);
+    /** A trip from 9:00 to 9:15 with an appointment at 10:30, done as given. */
+    const done = async (change: object, arrivals: object[] = [], payerId = ids.payer) => {
+      const id = await trip('2026-01-10', null, { payerId });
+      await api.client.trip.update({
+        where: { id },
+        data: {
+          isOutside: false,
+          pickupAt: at('09:00'),
+          pickupUntil: at('09:15'),
+          appointmentAt: at('10:30'),
+          pickedUpAt: at('09:20'),
+          droppedOffAt: at('10:30'),
+          ...change,
+        },
+      });
+      await api.client.tripEvent.createMany({
+        data: arrivals.map((arrival) => ({
+          companyId,
+          tripId: id,
+          fromStatus: 'EN_ROUTE' as const,
+          toStatus: 'ARRIVED' as const,
+          actorName: 'Dan Driver',
+          ...arrival,
+        })),
+      });
+    };
+    await api.client.companySettings.update({
+      where: { companyId },
+      data: { onTimeToleranceMinutes: 10 },
+    });
+    const other = await add('payers', {
+      name: 'Aid Broker',
+      type: 'BROKER',
+      requiresAuthorization: false,
+      rateScheduleId: ids.rate,
+      paysNoShow: false,
+      noShowWaitFrom: 'ARRIVAL',
+      noShowLateGraceMinutes: 0,
+      noShowEvidence: 'NONE',
+      noShowWithoutArrival: 'NEVER',
+      ...NO_CLAIMS,
+      status: 'ACTIVE',
+    });
+    // Within the tolerance, and at the appointment in the last minute.
+    await done({ pickedUpAt: at('09:50') }, [{ happenedAt: at('09:25') }]);
+    // A change of the driver at the door is not a second arrival.
+    await done({ pickedUpAt: at('09:40') }, [
+      { happenedAt: at('09:10') },
+      { happenedAt: at('09:39'), fromStatus: 'ARRIVED' },
+    ]);
+    await done({ pickedUpAt: at('09:55'), droppedOffAt: at('10:41') }, [
+      { happenedAt: at('09:45') },
+    ]);
+    // Nobody pressed "Arrived" before the passenger was in the vehicle.
+    await done({ pickedUpAt: at('09:35'), appointmentAt: null }, [], other);
+    await done({ pickedUpAt: null, droppedOffAt: null }, [], other);
+    // Not counted: done outside, not finished.
+    await done({ isOutside: true, pickedUpAt: at('12:00') });
+    await done({ status: 'CANCELLED', pickedUpAt: at('12:00') });
+
+    const report = await read('onTime');
+    expect(rowsOf(report)).toEqual([
+      {
+        payer: 'Aid Broker',
+        pickups: 1,
+        onTime: 0,
+        late: 1,
+        onTimeShare: '0.00',
+        averageDelay: 20,
+        appointments: 0,
+        lateArrivals: 0,
+        withoutTime: 1,
+      },
+      {
+        payer: 'Golden Plan',
+        pickups: 3,
+        onTime: 2,
+        late: 1,
+        onTimeShare: '66.67',
+        averageDelay: 30,
+        appointments: 3,
+        lateArrivals: 1,
+        withoutTime: 0,
+      },
+    ]);
+    expect(named(report, report.totals)).toMatchObject({
+      payer: null,
+      pickups: 4,
+      onTimeShare: '50.00',
+      averageDelay: 25,
+    });
+    expect(rowsOf(await read('onTime', `${PERIOD}&groupBy=driver`))).toMatchObject([
+      { driver: 'Dan Driver', pickups: 4 },
+    ]);
+    const late = await read('lateTrips');
+    expect(late.count).toBe(2);
+    expect(rowsOf(late)).toMatchObject([
+      {
+        payer: 'Golden Plan',
+        passenger: 'Rose Stone',
+        arrivedAt: '2026-01-10T09:45:00.000Z',
+        pickupDelay: 30,
+        appointmentDelay: 11,
+      },
+      { payer: 'Aid Broker', pickupDelay: 20, appointmentAt: null, appointmentDelay: null },
+    ]);
+    const reader = await employee(['reports:view', 'invoices:view']);
+    await reader.get(path(`reports/onTime?${PERIOD}`)).expect(403);
+  });
+
   it('lists the shifts with fast driving, by the limit of today', async () => {
     const shiftOn = async (serviceDate: string, speeds: (number | null)[]) => {
       const runId = await add('runs', {

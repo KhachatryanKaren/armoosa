@@ -131,6 +131,13 @@ export function isLate(
   );
 }
 
+/** Whole minutes after the planned time. Within the allowed delay nothing is late. */
+export function minutesLate(planned: Date, real: Date, toleranceMinutes: number): number {
+  return addMinutes(planned, toleranceMinutes) < real
+    ? Math.ceil((real.getTime() - planned.getTime()) / 60_000)
+    : 0;
+}
+
 export type PositionType = 'AMBULATORY' | 'WHEELCHAIR' | 'STRETCHER';
 
 interface Load {

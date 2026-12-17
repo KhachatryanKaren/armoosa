@@ -1891,6 +1891,8 @@
     "names": {
       "trips": "Trips",
       "notPerformed": "Trips not done",
+      "onTime": "On time",
+      "lateTrips": "Late trips",
       "runs": "Runs",
       "drivers": "Drivers",
       "speed": "Fast driving",
@@ -1903,6 +1905,8 @@
     "texts": {
       "trips": "Every trip of the period, with its times, crew, miles and price.",
       "notPerformed": "No-shows and cancelled trips: why, how long the driver waited, and what was billed.",
+      "onTime": "How often the driver came in time. A trip is late when the driver arrived after the pickup window and the on-time tolerance of your settings. An appointment is late when the passenger got there after its time. Trips done outside the system are not counted.",
+      "lateTrips": "Every finished trip with a late pickup or a late appointment, and by how many minutes.",
       "runs": "Planned hours, trips and revenue of every run.",
       "drivers": "Work and revenue of every driver. A trip counts for the person who really did it.",
       "speed": "Shifts on which the phone of the driver measured more than the speed limit of your settings. Speeds are in miles or kilometers in an hour, like the distance unit of the company. The limit of today counts for the whole period.",
@@ -1923,6 +1927,7 @@
     "groupBy": "Group by",
     "groups": {
       "payer": "By payer",
+      "driver": "By driver",
       "levelOfService": "By level of service",
       "day": "By day"
     },
@@ -2035,7 +2040,18 @@
       "toBill": "Not billed yet",
       "topSpeed": "Highest speed",
       "speedLimit": "Limit",
-      "fastPositions": "Times measured too fast"
+      "fastPositions": "Times measured too fast",
+      "pickups": "Pickups",
+      "onTime": "On time",
+      "late": "Late",
+      "onTimeShare": "On time, %",
+      "averageDelay": "Average delay of late pickups, minutes",
+      "appointments": "Appointments",
+      "lateArrivals": "Late to the appointment",
+      "withoutTime": "Without a saved time",
+      "pickupDelay": "Pickup late, minutes",
+      "appointmentAt": "Appointment",
+      "appointmentDelay": "Appointment late, minutes"
     },
     "figures": {
       "loadedMiles": "Miles with passenger",

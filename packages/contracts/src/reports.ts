@@ -1,4 +1,4 @@
-import { daysOf, FIGURES, highestValue, MOST_REPORT_DAYS, REVENUE_GROUPS } from '@armoosa/domain';
+import { daysOf, FIGURES, highestValue, MOST_REPORT_DAYS, REPORT_GROUPS } from '@armoosa/domain';
 import { z } from 'zod';
 import { idSchema, textSchema } from './common.js';
 import { date, inOrder, money } from './records/fields.js';
@@ -7,8 +7,8 @@ export const reportQuerySchema = z
   .object({
     from: date,
     to: date,
-    /** Only for the revenue report. */
-    groupBy: z.enum(REVENUE_GROUPS).default('payer'),
+    /** Only for `GROUPED_REPORTS`. */
+    groupBy: z.enum(REPORT_GROUPS).default('payer'),
     /** Every row, for the Excel file. The page shows only the first ones. */
     all: z.stringbool().default(false),
   })
@@ -133,6 +133,17 @@ export const REPORT_COLUMNS = [
   'topSpeed',
   'speedLimit',
   'fastPositions',
+  'pickups',
+  'onTime',
+  'late',
+  'onTimeShare',
+  'averageDelay',
+  'appointments',
+  'lateArrivals',
+  'withoutTime',
+  'pickupDelay',
+  'appointmentAt',
+  'appointmentDelay',
 ] as const;
 export type ReportColumnName = (typeof REPORT_COLUMNS)[number];
 

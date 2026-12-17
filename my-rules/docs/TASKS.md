@@ -183,6 +183,7 @@ How it works and where the rules come from: [CLAIMS.md](CLAIMS.md).
 - [ ] News
 - [x] Speed monitoring: the phone of the driver measures the speed during a shift, and dispatch gets an alert above the limit of the company
 - [x] Report of fast driving: every shift above the limit, with the highest speed
+- [x] Reports of punctuality: how often pickups and appointments were in time, for each payer, driver, level of service or day, and a list of the late trips
 - [ ] The speed limit of each road (needs a maps provider)
 
 ## 9. Public site

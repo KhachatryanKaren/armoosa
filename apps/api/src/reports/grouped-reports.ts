@@ -1,6 +1,6 @@
 import type { Report, ReportColumnName } from '@armoosa/contracts';
 import type { Prisma } from '@armoosa/database';
-import { isCharged, runHours, type RevenueGroup } from '@armoosa/domain';
+import { isCharged, runHours, type ReportGroup } from '@armoosa/domain';
 import { personName, vehicleName } from '../trips/trip-data.js';
 import { figuresOf, readAdjustments, type Adjustments } from './adjustments.js';
 import {
@@ -13,14 +13,21 @@ import {
   type ReportContext,
 } from './table.js';
 
+/** What `groupOf` needs. */
+export const GROUP_SELECT = {
+  serviceDate: true,
+  payer: { select: { id: true, name: true } },
+  driver: { select: { id: true, firstName: true, lastName: true } },
+  levelOfService: { select: { id: true, name: true } },
+} as const satisfies Prisma.TripSelect;
+type GroupedTrip = Prisma.TripGetPayload<{ select: typeof GROUP_SELECT }>;
+
 const TRIP_SELECT = {
   id: true,
   status: true,
-  serviceDate: true,
   runId: true,
   driverId: true,
-  payer: { select: { id: true, name: true } },
-  levelOfService: { select: { id: true, name: true } },
+  ...GROUP_SELECT,
   charge: {
     select: {
       total: true,
@@ -80,11 +87,8 @@ function sumOf(trips: readonly TripRow[], currency: string, adjustments: Adjustm
   return sums;
 }
 
-function groupBy<Key>(
-  trips: readonly TripRow[],
-  keyOf: (trip: TripRow) => Key,
-): Map<Key, TripRow[]> {
-  const groups = new Map<Key, TripRow[]>();
+function groupBy<Trip, Key>(trips: readonly Trip[], keyOf: (trip: Trip) => Key): Map<Key, Trip[]> {
+  const groups = new Map<Key, Trip[]>();
   for (const trip of trips) {
     const key = keyOf(trip);
     const group = groups.get(key);
@@ -250,9 +254,10 @@ export async function driversReport(context: ReportContext): Promise<Report> {
 }
 
 const GROUPS: Readonly<
-  Record<RevenueGroup, (trip: TripRow) => { id: string; name: string } | null>
+  Record<ReportGroup, (trip: GroupedTrip) => { id: string; name: string } | null>
 > = {
   payer: ({ payer }) => payer,
+  driver: ({ driver }) => driver && { id: driver.id, name: personName(driver) },
   levelOfService: ({ levelOfService }) => levelOfService,
   day: ({ serviceDate }) => {
     const day = serviceDate.toISOString().slice(0, 10);
@@ -260,25 +265,32 @@ const GROUPS: Readonly<
   },
 };
 
+/** The trips of each payer, driver, level of service or day, in the order of the names. */
+export function grouped<Trip extends GroupedTrip>(trips: readonly Trip[], by: ReportGroup) {
+  const group = GROUPS[by];
+  return [...groupBy(trips, (trip) => group(trip)?.id ?? null).values()]
+    .map((members) => ({ name: (members[0] && group(members[0])?.name) ?? null, members }))
+    .sort((one, other) => (one.name ?? '').localeCompare(other.name ?? ''));
+}
+
+export const groupColumn = (by: ReportGroup): Column<{ readonly name: string | null }> => ({
+  name: by,
+  type: by === 'day' ? 'day' : 'text',
+  value: ({ name }) => name,
+});
+
 export async function revenueReport(context: ReportContext): Promise<Report> {
   const { query, currency } = context;
   const trips = (await tripsOf(context)).filter(({ status }) => isCharged(status));
   const adjustments = await readAdjustments(context);
-  const group = GROUPS[query.groupBy];
-  const rows = [...groupBy(trips, (trip) => group(trip)?.id ?? null).values()]
-    .map((members) => ({
-      name: (members[0] && group(members[0])?.name) ?? null,
-      sums: sumOf(members, currency, adjustments),
-    }))
-    .sort((one, other) => (one.name ?? '').localeCompare(other.name ?? ''));
+  const rows = grouped(trips, query.groupBy).map(({ name, members }) => ({
+    name,
+    sums: sumOf(members, currency, adjustments),
+  }));
   const total = sumOf(trips, currency, adjustments);
 
   const columns: Column<(typeof rows)[number]>[] = [
-    {
-      name: query.groupBy,
-      type: query.groupBy === 'day' ? 'day' : 'text',
-      value: ({ name }) => name,
-    },
+    groupColumn(query.groupBy),
     countColumn('trips', total),
     countColumn('withoutPrice', total),
     ...amountColumns(total, adjustments),

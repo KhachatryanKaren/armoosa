@@ -10,6 +10,8 @@ interface ReportDefinition {
 export const REPORTS = {
   trips: { permission: 'trips:view', hasPeriod: true },
   notPerformed: { permission: 'trips:view', hasPeriod: true },
+  onTime: { permission: 'trips:view', hasPeriod: true },
+  lateTrips: { permission: 'trips:view', hasPeriod: true },
   runs: { permission: 'runs:view', hasPeriod: true },
   drivers: { permission: 'drivers:view', hasPeriod: true },
   speed: { permission: 'drivers:view', hasPeriod: true },
@@ -42,8 +44,10 @@ export const highestValue = (report: AdjustableReport, figure: Figure): number |
 /** One quarter. Keeps a report fast and its Excel file small enough to open. */
 export const MOST_REPORT_DAYS = 92;
 
-export const REVENUE_GROUPS = ['payer', 'levelOfService', 'day'] as const;
-export type RevenueGroup = (typeof REVENUE_GROUPS)[number];
+/** What the rows of these reports stand for. */
+export const REPORT_GROUPS = ['payer', 'driver', 'levelOfService', 'day'] as const;
+export type ReportGroup = (typeof REPORT_GROUPS)[number];
+export const GROUPED_REPORTS: readonly ReportName[] = ['onTime', 'revenue'];
 
 /** Days of a period. The first and the last one both count. */
 export const daysOf = (from: string, to: string): number =>

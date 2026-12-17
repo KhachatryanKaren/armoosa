@@ -5,6 +5,7 @@ import {
   cancelStatus,
   isFinished,
   isLate,
+  minutesLate,
   nextSteps,
   realTimeProblems,
   runWarnings,
@@ -75,6 +76,9 @@ describe('trip steps', () => {
     expect(isLate(waiting, 15, at('09:31'))).toBe(true);
     expect(isLate({ ...waiting, status: 'ON_BOARD' }, 15, at('12:00'))).toBe(false);
     expect(isLate({ ...waiting, pickupUntil: null }, 15, at('12:00'))).toBe(false);
+    expect(minutesLate(at('09:15'), at('09:30'), 15)).toBe(0);
+    expect(minutesLate(at('09:15'), at('09:31'), 15)).toBe(16);
+    expect(minutesLate(at('09:15'), at('08:00'), 0)).toBe(0);
   });
 });
 
