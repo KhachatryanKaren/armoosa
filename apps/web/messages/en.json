@@ -1887,6 +1887,7 @@
       "notPerformed": "Trips not done",
       "runs": "Runs",
       "drivers": "Drivers",
+      "speed": "Fast driving",
       "revenue": "Revenue",
       "vehicles": "Vehicle list",
       "members": "Member list",
@@ -1898,6 +1899,7 @@
       "notPerformed": "No-shows and cancelled trips: why, how long the driver waited, and what was billed.",
       "runs": "Planned hours, trips and revenue of every run.",
       "drivers": "Work and revenue of every driver. A trip counts for the person who really did it.",
+      "speed": "Shifts on which the phone of the driver measured more than the speed limit of your settings. Speeds are in miles or kilometers in an hour, like the distance unit of the company. The limit of today counts for the whole period.",
       "revenue": "Checked prices of finished trips, also when they are not invoiced yet.",
       "vehicles": "All vehicles as they are now.",
       "members": "All members as they are now, without medical or private notes.",
@@ -2024,7 +2026,10 @@
       "late90": "Late 61–90",
       "lateMore": "Late over 90",
       "refusedClaims": "Refused claims",
-      "toBill": "Not billed yet"
+      "toBill": "Not billed yet",
+      "topSpeed": "Highest speed",
+      "speedLimit": "Limit",
+      "fastPositions": "Times measured too fast"
     },
     "figures": {
       "loadedMiles": "Miles with passenger",

@@ -7,6 +7,7 @@ import { conflict, forbidden } from '../common/app-error.js';
 import { adjustmentsReport } from './adjustments-report.js';
 import { membersReport, vehiclesReport } from './directories.js';
 import { driversReport, revenueReport, runsReport } from './grouped-reports.js';
+import { speedReport } from './speed-report.js';
 import { MOST_ROWS, type ReportBuilder } from './table.js';
 import { notPerformedReport, tripsReport } from './trip-reports.js';
 import { unpaidReport } from './unpaid-report.js';
@@ -16,6 +17,7 @@ const BUILDERS: Readonly<Record<ReportName, ReportBuilder>> = {
   notPerformed: notPerformedReport,
   runs: runsReport,
   drivers: driversReport,
+  speed: speedReport,
   revenue: revenueReport,
   unpaid: unpaidReport,
   vehicles: vehiclesReport,

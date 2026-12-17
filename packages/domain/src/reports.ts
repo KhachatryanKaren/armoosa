@@ -12,6 +12,7 @@ export const REPORTS = {
   notPerformed: { permission: 'trips:view', hasPeriod: true },
   runs: { permission: 'runs:view', hasPeriod: true },
   drivers: { permission: 'drivers:view', hasPeriod: true },
+  speed: { permission: 'drivers:view', hasPeriod: true },
   revenue: { permission: 'invoices:view', hasPeriod: true },
   unpaid: { permission: 'invoices:view', hasPeriod: false },
   vehicles: { permission: 'vehicles:view', hasPeriod: false },

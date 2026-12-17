@@ -130,6 +130,9 @@ export const REPORT_COLUMNS = [
   'lateMore',
   'refusedClaims',
   'toBill',
+  'topSpeed',
+  'speedLimit',
+  'fastPositions',
 ] as const;
 export type ReportColumnName = (typeof REPORT_COLUMNS)[number];
 

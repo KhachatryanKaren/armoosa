@@ -10,6 +10,7 @@ import {
   type ReportCell,
 } from '@armoosa/contracts';
 import { toLocal, type Permission, type ReportName } from '@armoosa/domain';
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { EXACT_RATES, NO_CLAIMS, startTestApi, type Browser, type TestApi } from '../testing.js';
 
@@ -495,6 +496,67 @@ describe('reports', () => {
       const reader = await employee(['reports:view', 'trips:view']);
       await reader.get(path(`reports/unpaid?${PERIOD}`)).expect(403);
     });
+  });
+
+  it('lists the shifts with fast driving, by the limit of today', async () => {
+    const shiftOn = async (serviceDate: string, speeds: (number | null)[]) => {
+      const runId = await add('runs', {
+        name: `Run ${serviceDate}`,
+        serviceDate,
+        driverId: ids.driver,
+        vehicleId: ids.vehicle,
+        startTime: '08:00',
+        endTime: '16:00',
+        attendants: 0,
+        status: 'FINISHED',
+      });
+      const startedAt = new Date(`${serviceDate}T16:00:00Z`);
+      const endedAt = new Date(startedAt.getTime() + 8 * 3_600_000);
+      const shift = await api.client.driverShift.create({
+        data: {
+          companyId,
+          runId,
+          driverId: ids.driver,
+          vehicleId: ids.vehicle,
+          startedAt,
+          endedAt,
+        },
+      });
+      await api.client.driverPosition.createMany({
+        data: speeds.map((speed, index) => ({
+          companyId,
+          shiftId: shift.id,
+          id: randomUUID(),
+          latitude: 34,
+          longitude: -118,
+          accuracy: 9,
+          recordedAt: new Date(startedAt.getTime() + index * 60_000),
+          speed,
+        })),
+      });
+    };
+    await shiftOn('2026-01-10', [20, 36.5, null, 40]);
+    await shiftOn('2026-01-11', [30, 35.9]);
+    await shiftOn('2026-01-12', [37]);
+    await shiftOn('2026-02-01', [44]);
+
+    const fast = { driver: 'Dan Driver', vehicle: 'V-1 ABC123', speedLimit: 80 };
+    const report = await read('speed');
+    expect(report.count).toBe(2);
+    expect(rowsOf(report)).toEqual([
+      { ...fast, day: '2026-01-12', run: 'Run 2026-01-12', topSpeed: 83, fastPositions: 1 },
+      { ...fast, day: '2026-01-10', run: 'Run 2026-01-10', topSpeed: 89, fastPositions: 2 },
+    ]);
+
+    const change = (speedLimit: number) =>
+      api.client.companySettings.update({ where: { companyId }, data: { speedLimit } });
+    await change(85);
+    expect(rowsOf(await read('speed'))).toMatchObject([{ day: '2026-01-10', fastPositions: 1 }]);
+    await change(0);
+    expect((await read('speed')).rows).toEqual([]);
+
+    const reader = await employee(['reports:view', 'trips:view']);
+    await reader.get(path(`reports/speed?${PERIOD}`)).expect(403);
   });
 
   it('checks the period and the rights, and hides money', async () => {
