@@ -44,6 +44,30 @@ export function InvoicesPage() {
           </Button>
         )
       }
+      toolbar={
+        <>
+          <Select
+            aria-label={t('filter')}
+            className="max-w-48"
+            value={state}
+            onChange={(event) => {
+              setState(event.target.value);
+              setPage(1);
+            }}
+          >
+            {INVOICE_FILTERS.map((name) => (
+              <option key={name} value={name}>
+                {t(`filters.${name}`)}
+              </option>
+            ))}
+          </Select>
+          {invoices.data !== undefined && (
+            <p role="status" className="text-muted px-1 tabular-nums">
+              {records('total', { count: total })}
+            </p>
+          )}
+        </>
+      }
     >
       {invoices.data !== undefined && (
         <dl className="grid gap-3 sm:max-w-xl sm:grid-cols-2">
@@ -62,28 +86,6 @@ export function InvoicesPage() {
           ))}
         </dl>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          aria-label={t('filter')}
-          className="max-w-48"
-          value={state}
-          onChange={(event) => {
-            setState(event.target.value);
-            setPage(1);
-          }}
-        >
-          {INVOICE_FILTERS.map((name) => (
-            <option key={name} value={name}>
-              {t(`filters.${name}`)}
-            </option>
-          ))}
-        </Select>
-        {invoices.data !== undefined && (
-          <p role="status" className="text-muted ml-auto tabular-nums">
-            {records('total', { count: total })}
-          </p>
-        )}
-      </div>
       {invoices.isError && <Notice tone="danger">{errorText(invoices.error)}</Notice>}
       <Panel className={classes('overflow-x-auto', invoices.isPlaceholderData && 'opacity-70')}>
         {invoices.isPending && <Skeleton />}

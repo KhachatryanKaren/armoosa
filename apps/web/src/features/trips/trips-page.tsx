@@ -74,7 +74,6 @@ export function TripsPage() {
     <Page
       title={t('title')}
       text={t('text')}
-      isTitleHidden
       actions={
         <div className="flex w-full flex-wrap items-center gap-2">
           <SearchInput

@@ -63,6 +63,30 @@ export function ClaimsPage() {
           )}
         </div>
       }
+      toolbar={
+        <>
+          <Select
+            aria-label={t('filter')}
+            className="max-w-48"
+            value={state}
+            onChange={(event) => {
+              setState(event.target.value);
+              setPage(1);
+            }}
+          >
+            {CLAIM_BATCH_FILTERS.map((name) => (
+              <option key={name} value={name}>
+                {t(`filters.${name}`)}
+              </option>
+            ))}
+          </Select>
+          {batches.data !== undefined && (
+            <p role="status" className="text-muted px-1 tabular-nums">
+              {records('total', { count: total })}
+            </p>
+          )}
+        </>
+      }
     >
       {setup.data !== undefined && !isSetUp && (
         <Notice tone="warning">
@@ -72,28 +96,6 @@ export function ClaimsPage() {
           </Link>
         </Notice>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          aria-label={t('filter')}
-          className="max-w-48"
-          value={state}
-          onChange={(event) => {
-            setState(event.target.value);
-            setPage(1);
-          }}
-        >
-          {CLAIM_BATCH_FILTERS.map((name) => (
-            <option key={name} value={name}>
-              {t(`filters.${name}`)}
-            </option>
-          ))}
-        </Select>
-        {batches.data !== undefined && (
-          <p role="status" className="text-muted ml-auto tabular-nums">
-            {records('total', { count: total })}
-          </p>
-        )}
-      </div>
       {batches.isError && <Notice tone="danger">{errorText(batches.error)}</Notice>}
       <Panel className={classes('overflow-x-auto', batches.isPlaceholderData && 'opacity-70')}>
         {batches.isPending && <Skeleton />}

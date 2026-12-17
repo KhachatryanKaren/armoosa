@@ -4,6 +4,7 @@ import { classes } from './classes';
 
 const TONES = {
   neutral: 'bg-canvas text-muted border-line',
+  accent: 'bg-accent-soft text-accent border-accent/25',
   good: 'bg-good-soft text-good border-good/25',
   warning: 'bg-warning-soft text-warning border-warning/25',
   danger: 'bg-danger-soft text-danger border-danger/25',

@@ -1,6 +1,16 @@
 'use client';
 
-import { ArrowLeftRight, Bell, LogOut, Menu, Moon, Sun, UserRound } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  Bell,
+  Check,
+  LogOut,
+  Menu,
+  Moon,
+  Settings,
+  Sun,
+  UserRound,
+} from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
@@ -58,8 +68,10 @@ function AlertBell() {
 function Account() {
   const t = useTranslations('account');
   const shell = useTranslations('shell');
+  const items = useTranslations('navigation.items');
   const signOut = useSignOut();
-  const { user, company } = useCompany();
+  const theme = useTheme();
+  const { user, company, can } = useCompany();
   const severalCompanies = (useSession().data?.companies.length ?? 0) > 1;
   const [isOpen, setIsOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -109,6 +121,35 @@ function Account() {
             <UserRound aria-hidden className="text-muted size-4.5" />
             {t('profile')}
           </Link>
+          {can('settings:view') && (
+            <Link
+              href={`/${company.slug}/settings`}
+              className={row}
+              onClick={() => setIsOpen(false)}
+            >
+              <Settings aria-hidden className="text-muted size-4.5" />
+              {items('settings')}
+            </Link>
+          )}
+          <div className="border-line my-2 border-t px-3 pt-2">
+            <p className="text-muted text-[0.6875rem] font-semibold tracking-wider uppercase">
+              {t('appearance')}
+            </p>
+            <div className="mt-1.5 flex gap-1">
+              {(['light', 'dark'] as const).map((choice) => (
+                <button
+                  key={choice}
+                  type="button"
+                  aria-pressed={theme === choice}
+                  className="hover:bg-canvas aria-pressed:bg-accent-soft aria-pressed:text-accent flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg font-medium"
+                  onClick={() => setTheme(choice)}
+                >
+                  {theme === choice && <Check aria-hidden className="size-4" />}
+                  {t(`themes.${choice}`)}
+                </button>
+              ))}
+            </div>
+          </div>
           {severalCompanies && (
             <Link href="/companies" className={row}>
               <ArrowLeftRight aria-hidden className="text-muted size-4.5" />

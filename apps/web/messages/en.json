@@ -121,6 +121,11 @@
   "account": {
     "signOut": "Sign out",
     "switch": "Switch company",
+    "appearance": "Appearance",
+    "themes": {
+      "light": "Light",
+      "dark": "Dark"
+    },
     "theme": {
       "light": "Use light theme",
       "dark": "Use dark theme"
@@ -1184,6 +1189,7 @@
     "text": "People who work in this company, and what they can do.",
     "invite": "Invite person",
     "person": "Person",
+    "you": "you",
     "email": "Email",
     "firstName": "First name",
     "lastName": "Last name",

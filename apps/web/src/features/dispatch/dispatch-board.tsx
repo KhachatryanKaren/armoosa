@@ -104,7 +104,6 @@ export function DispatchBoard() {
     <Page
       title={t('title')}
       text={format.day(day)}
-      isTitleHidden
       actions={
         <div className="flex w-full flex-wrap items-center gap-2">
           <Button

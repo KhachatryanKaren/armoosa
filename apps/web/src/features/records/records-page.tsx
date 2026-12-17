@@ -74,7 +74,7 @@ export function RecordsPage({ section }: { section: Section }) {
   };
 
   return (
-    <Page title={navigation(section)} text={kinds(`${kind}.text`)} isTitleHidden>
+    <Page title={navigation(section)} text={kinds(`${kind}.text`)}>
       {tabs.length > 1 && (
         <nav
           aria-label={navigation(section)}

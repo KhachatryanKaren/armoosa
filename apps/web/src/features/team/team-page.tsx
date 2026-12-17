@@ -9,15 +9,15 @@ import {
   type InviteInput,
   type TeamMember,
 } from '@armoosa/contracts';
-import { canManage, PRESETS, type AccessHolder } from '@armoosa/domain';
+import { canManage, PRESETS, type AccessHolder, type Role } from '@armoosa/domain';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { UserPlus } from 'lucide-react';
+import { Pencil, UserPlus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Controller, useWatch } from 'react-hook-form';
 import type { z } from 'zod';
 import { Button } from '@/components/button';
-import { Badge, EmptyState, Notice, Skeleton } from '@/components/feedback';
+import { Badge, type Tone, EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { Field, fieldAria, Input, Select } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
 import { Sheet } from '@/components/sheet';
@@ -31,6 +31,12 @@ import { PermissionEditor } from './permission-editor';
 import { ResetTwoStep } from './reset-two-step';
 
 const ROLES = ['ADMIN', 'EMPLOYEE', 'DRIVER'] as const;
+const ROLE_TONES: Record<Role, Tone> = {
+  OWNER: 'accent',
+  ADMIN: 'good',
+  EMPLOYEE: 'neutral',
+  DRIVER: 'warning',
+};
 const NAME_FIELDS = ['firstName', 'lastName', 'email'] as const;
 
 export function TeamPage() {
@@ -89,7 +95,6 @@ export function TeamPage() {
             <thead>
               <tr>
                 <th scope="col">{t('person')}</th>
-                <th scope="col">{t('email')}</th>
                 <th scope="col">{t('role')}</th>
                 <th scope="col">{t('access')}</th>
                 <th scope="col">{t('twoStep')}</th>
@@ -102,15 +107,29 @@ export function TeamPage() {
               {members.map((member) => (
                 <tr key={member.id}>
                   <td>
-                    <span className="font-medium">{`${member.firstName} ${member.lastName}`}</span>
-                    {member.jobTitle !== null && (
-                      <span className="text-muted block">{member.jobTitle}</span>
-                    )}
+                    <span className="flex items-center gap-3">
+                      <span
+                        aria-hidden
+                        className="bg-accent-soft text-accent grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold"
+                      >
+                        {`${member.firstName.charAt(0)}${member.lastName.charAt(0)}`.toUpperCase()}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="font-medium">
+                          {`${member.firstName} ${member.lastName}`}
+                          {member.userId === user.id && (
+                            <span className="text-muted font-normal">{` · ${t('you')}`}</span>
+                          )}
+                        </span>
+                        <span className="text-muted block text-xs break-all">
+                          {[member.jobTitle, member.email].filter(Boolean).join(' · ')}
+                        </span>
+                      </span>
+                    </span>
                   </td>
-                  <td data-label={t('email')} className="break-all">
-                    {member.email}
+                  <td data-label={t('role')}>
+                    <Badge tone={ROLE_TONES[member.role]}>{roles(member.role)}</Badge>
                   </td>
-                  <td data-label={t('role')}>{roles(member.role)}</td>
                   <td data-label={t('access')} className="text-muted">
                     {member.role === 'OWNER' && t('everything')}
                     {member.role === 'DRIVER' &&
@@ -127,8 +146,14 @@ export function TeamPage() {
                   </td>
                   <td className="md:text-right">
                     {member.userId !== user.id && canManage(self, member) && (
-                      <Button className="min-h-8" onClick={() => setOpened(member)}>
-                        {t('change')}
+                      <Button
+                        variant="quiet"
+                        iconOnly
+                        title={t('change')}
+                        aria-label={`${t('change')}: ${member.firstName} ${member.lastName}`}
+                        onClick={() => setOpened(member)}
+                      >
+                        <Pencil aria-hidden className="size-4" />
                       </Button>
                     )}
                   </td>

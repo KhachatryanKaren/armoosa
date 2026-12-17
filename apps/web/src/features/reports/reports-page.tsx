@@ -129,75 +129,81 @@ function OpenReport({ name, allowed }: OpenReportProps) {
           {t('export')}
         </Button>
       }
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          aria-label={t('report')}
-          className="max-w-52"
-          value={name}
-          onChange={(event) => {
-            exported.reset();
-            router.replace(`${pathname}?report=${event.target.value}`, { scroll: false });
-          }}
-        >
-          {allowed.map((option) => (
-            <option key={option} value={option}>
-              {t(`names.${option}`)}
-            </option>
-          ))}
-        </Select>
-        {hasPeriod && (
+      toolbar={
+        <>
           <Select
-            aria-label={trips('period')}
-            className="max-w-44"
-            value={period}
+            aria-label={t('report')}
+            className="max-w-52"
+            value={name}
             onChange={(event) => {
-              const next = event.target.value as Period;
-              setPeriod(next);
-              if (next !== 'own') {
-                setRange(rangeOf(next, format.today));
-              }
+              exported.reset();
+              router.replace(`${pathname}?report=${event.target.value}`, { scroll: false });
             }}
           >
-            {PERIODS.map((option) => (
+            {allowed.map((option) => (
               <option key={option} value={option}>
-                {t(`periods.${option}`)}
+                {t(`names.${option}`)}
               </option>
             ))}
           </Select>
-        )}
-        {hasPeriod &&
-          period === 'own' &&
-          (['from', 'to'] as const).map((side) => (
-            <Input
-              key={side}
-              type="date"
-              aria-label={t(side)}
-              className="max-w-40"
-              value={range[side]}
-              onChange={(event) => setRange((known) => ({ ...known, [side]: event.target.value }))}
-            />
-          ))}
-        {GROUPED_REPORTS.includes(name) && (
-          <Select
-            aria-label={t('groupBy')}
-            className="max-w-48"
-            value={groupBy}
-            onChange={(event) => setGroupBy(event.target.value)}
-          >
-            {REPORT_GROUPS.map((group) => (
-              <option key={group} value={group}>
-                {t(`groups.${group}`)}
-              </option>
+          {hasPeriod && (
+            <Select
+              aria-label={trips('period')}
+              className="max-w-44"
+              value={period}
+              onChange={(event) => {
+                const next = event.target.value as Period;
+                setPeriod(next);
+                if (next !== 'own') {
+                  setRange(rangeOf(next, format.today));
+                }
+              }}
+            >
+              {PERIODS.map((option) => (
+                <option key={option} value={option}>
+                  {t(`periods.${option}`)}
+                </option>
+              ))}
+            </Select>
+          )}
+          {hasPeriod &&
+            period === 'own' &&
+            (['from', 'to'] as const).map((side) => (
+              <Input
+                key={side}
+                type="date"
+                aria-label={t(side)}
+                className="max-w-40"
+                value={range[side]}
+                onChange={(event) =>
+                  setRange((known) => ({ ...known, [side]: event.target.value }))
+                }
+              />
             ))}
-          </Select>
-        )}
-        {data !== undefined && (
-          <p role="status" className="text-muted ml-auto tabular-nums">
-            {records('total', { count: data.count })}
-          </p>
-        )}
-      </div>
+          {GROUPED_REPORTS.includes(name) && (
+            <Select
+              aria-label={t('groupBy')}
+              className="max-w-48"
+              value={groupBy}
+              onChange={(event) => setGroupBy(event.target.value)}
+            >
+              {REPORT_GROUPS.map((group) => (
+                <option key={group} value={group}>
+                  {t(`groups.${group}`)}
+                </option>
+              ))}
+            </Select>
+          )}
+          {data !== undefined && (
+            <p role="status" className="text-muted px-1 tabular-nums">
+              {records('total', { count: data.count })}
+            </p>
+          )}
+        </>
+      }
+    >
+      {/* Says what the chosen report counts, which its name alone does not. */}
+      <p className="text-muted -mt-2 max-w-3xl">{t(`texts.${name}`)}</p>
       {!parsed.success && (
         <Notice tone="danger">{fieldError(parsed.error.issues[0]?.message)}</Notice>
       )}

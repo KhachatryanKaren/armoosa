@@ -88,57 +88,59 @@ export function ChargesPage() {
           </Button>
         )
       }
+      toolbar={
+        <>
+          <Input
+            type="search"
+            aria-label={trips('search')}
+            placeholder={trips('search')}
+            className="max-w-xs"
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+            }}
+          />
+          <Select
+            aria-label={t('state')}
+            className="max-w-44"
+            value={state}
+            onChange={(event) => {
+              setState(event.target.value);
+              setPage(1);
+            }}
+          >
+            {CHARGE_STATES.map((name) => (
+              <option key={name} value={name}>
+                {t(`states.${name}`)}
+              </option>
+            ))}
+          </Select>
+          <Select
+            aria-label={trips('period')}
+            className="max-w-44"
+            value={period}
+            onChange={(event) => {
+              setPeriod(event.target.value as Period);
+              setPage(1);
+            }}
+          >
+            {PERIODS.map((name) => (
+              <option key={name} value={name}>
+                {t(`periods.${name}`)}
+              </option>
+            ))}
+          </Select>
+          {charges.data !== undefined && (
+            <p role="status" className="text-muted px-1 tabular-nums">
+              {state === 'TODO' || state === 'APPROVAL'
+                ? records('total', { count: total })
+                : `${records('total', { count: total })} · ${t('sum', { amount: format.money(sum) })}`}
+            </p>
+          )}
+        </>
+      }
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
-          type="search"
-          aria-label={trips('search')}
-          placeholder={trips('search')}
-          className="max-w-xs"
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            setPage(1);
-          }}
-        />
-        <Select
-          aria-label={t('state')}
-          className="max-w-44"
-          value={state}
-          onChange={(event) => {
-            setState(event.target.value);
-            setPage(1);
-          }}
-        >
-          {CHARGE_STATES.map((name) => (
-            <option key={name} value={name}>
-              {t(`states.${name}`)}
-            </option>
-          ))}
-        </Select>
-        <Select
-          aria-label={trips('period')}
-          className="max-w-44"
-          value={period}
-          onChange={(event) => {
-            setPeriod(event.target.value as Period);
-            setPage(1);
-          }}
-        >
-          {PERIODS.map((name) => (
-            <option key={name} value={name}>
-              {t(`periods.${name}`)}
-            </option>
-          ))}
-        </Select>
-        {charges.data !== undefined && (
-          <p role="status" className="text-muted ml-auto tabular-nums">
-            {state === 'TODO' || state === 'APPROVAL'
-              ? records('total', { count: total })
-              : `${records('total', { count: total })} · ${t('sum', { amount: format.money(sum) })}`}
-          </p>
-        )}
-      </div>
       {toApprove > 0 && state !== 'APPROVAL' && (
         <div className="bg-warning-soft text-warning flex flex-wrap items-center justify-between gap-3 rounded-lg px-3.5 py-2.5">
           <p>{t('toApprove', { count: toApprove })}</p>

@@ -138,33 +138,35 @@ export function TripLogPage() {
               {t('print')}
             </Button>
           }
+          toolbar={
+            <>
+              {(['from', 'to'] as const).map((side) => (
+                <Input
+                  key={side}
+                  type="date"
+                  aria-label={t(side)}
+                  className="max-w-40"
+                  value={range[side]}
+                  onChange={({ target: { value } }) =>
+                    setRange((known) =>
+                      // One day is the usual choice, so it moves as a whole.
+                      side === 'from' && known.from === known.to
+                        ? { from: value, to: value }
+                        : { ...known, [side]: value },
+                    )
+                  }
+                />
+              ))}
+              {filter(t('payer'), t('allPayers'), payer, payers, setPayer)}
+              {filter(t('driver'), t('allDrivers'), driver, drivers, setDriver)}
+              {data !== undefined && (
+                <p role="status" className="text-muted px-1 tabular-nums">
+                  {t('trips', { count: shown.length })}
+                </p>
+              )}
+            </>
+          }
         >
-          <div className="flex flex-wrap items-center gap-2">
-            {(['from', 'to'] as const).map((side) => (
-              <Input
-                key={side}
-                type="date"
-                aria-label={t(side)}
-                className="max-w-40"
-                value={range[side]}
-                onChange={({ target: { value } }) =>
-                  setRange((known) =>
-                    // One day is the usual choice, so it moves as a whole.
-                    side === 'from' && known.from === known.to
-                      ? { from: value, to: value }
-                      : { ...known, [side]: value },
-                  )
-                }
-              />
-            ))}
-            {filter(t('payer'), t('allPayers'), payer, payers, setPayer)}
-            {filter(t('driver'), t('allDrivers'), driver, drivers, setDriver)}
-            {data !== undefined && (
-              <p role="status" className="text-muted ml-auto tabular-nums">
-                {t('trips', { count: shown.length })}
-              </p>
-            )}
-          </div>
           {!parsed.success && (
             <Notice tone="danger">{fieldError(parsed.error.issues[0]?.message)}</Notice>
           )}

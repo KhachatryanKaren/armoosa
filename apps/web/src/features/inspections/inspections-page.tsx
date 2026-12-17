@@ -44,29 +44,34 @@ export function InspectionsPage() {
   }
 
   return (
-    <Page title={t('title')} text={t('text')}>
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          aria-label={t('show')}
-          className="max-w-60"
-          value={show}
-          onChange={(event) => {
-            setShow(event.target.value as InspectionQuery['show']);
-            setPage(1);
-          }}
-        >
-          {INSPECTION_FILTERS.map((name) => (
-            <option key={name} value={name}>
-              {t(`filters.${name}`)}
-            </option>
-          ))}
-        </Select>
-        {list.data !== undefined && (
-          <p role="status" className="text-muted ml-auto tabular-nums">
-            {records('total', { count: total })}
-          </p>
-        )}
-      </div>
+    <Page
+      title={t('title')}
+      text={t('text')}
+      toolbar={
+        <>
+          <Select
+            aria-label={t('show')}
+            className="max-w-60"
+            value={show}
+            onChange={(event) => {
+              setShow(event.target.value as InspectionQuery['show']);
+              setPage(1);
+            }}
+          >
+            {INSPECTION_FILTERS.map((name) => (
+              <option key={name} value={name}>
+                {t(`filters.${name}`)}
+              </option>
+            ))}
+          </Select>
+          {list.data !== undefined && (
+            <p role="status" className="text-muted px-1 tabular-nums">
+              {records('total', { count: total })}
+            </p>
+          )}
+        </>
+      }
+    >
       {list.isError && <Notice tone="danger">{errorText(list.error)}</Notice>}
       <Panel>
         {list.isPending && <Skeleton />}
