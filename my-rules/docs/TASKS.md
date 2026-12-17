@@ -142,7 +142,8 @@ How it works and where the rules come from: [CLAIMS.md](CLAIMS.md).
 - [x] New claims for a payer and a period, with the reason why each other trip is not ready
 - [x] 837P file, also as a test file. Marking it as sent, cancelling one claim or all of them
 - [ ] The first real test file accepted by a clearinghouse or a payer (needs a customer with an NPI)
-- [ ] CMS-1500 form
+- [x] Paper form CMS-1500 (02/12): the text for the red form, with a page to align the printer
+- [ ] Print it once on a real red form
 - [ ] Referring provider of an authorization, for payers that want the prescription on the claim
 - [ ] Answers of payers: accepted, refused, paid. Corrected claims with the number of the payer
 - [ ] Claims for ambulances (they need more fields than vans)

@@ -47,8 +47,8 @@ The full list of done and open tasks is in [TASKS.md](TASKS.md).
 - New look in white and grey for the office, the driver app, the front page and the emails. Red and amber are only for problems and warnings
 - Every person arranges their own overview page: which boxes, in which order, full or half width. A new box shows the next pickups of today
 - Ready for a server: error pages and reports, safe production mode, `pnpm run server:check`, and the files and guide for the first server
-- Insurance claims: the set-up of the company, the rules of each payer, and the 837P file. No payer has checked a file yet
-- Next: the paper form CMS-1500
+- Insurance claims: the set-up of the company, the rules of each payer, the 837P file, and the text for the paper form CMS-1500. No payer has checked them yet
+- Next: the referring provider of an authorization, for payers that want the prescription on the claim
 
 ## Waiting for
 

@@ -5,6 +5,7 @@ import {
   type ClaimBatchPage,
   type ClaimBatchQuery,
   type ClaimDownload,
+  type ClaimForms,
   type ClaimPreview,
   type ClaimPreviewQuery,
   type ClaimSetupInput,
@@ -16,6 +17,7 @@ import {
   addAmounts,
   CHARGED_STATUSES,
   claimPayerProblems,
+  fillClaimForms,
   joinClaims,
   missingForClaims,
   prepareClaim,
@@ -38,6 +40,8 @@ import { personName } from '../trips/trip-data.js';
 import { ClaimSetupService } from './claim-setup.service.js';
 
 const PAGE_SIZE = 50;
+/** Claims that are printed at once. A browser is slow with hundreds of sheets. */
+const FORM_PAGE_SIZE = 50;
 /** More than a busy payer has in a month. Receivers refuse files with more than 5,000 claims. */
 const MOST_TRIPS = 2000;
 /** Nobody repairs more than this at once. */
@@ -313,28 +317,53 @@ export class ClaimService {
 
   /** The file for the payer or the clearinghouse, without cancelled claims. */
   download(member: Member, id: string): Promise<ClaimDownload> {
-    const { companyId } = member;
     return member.run(async (tx) => {
-      const { row, file } = await this.find(tx, companyId, id);
-      const open = await tx.claim.findMany({
-        where: { companyId, batchId: id, cancelReason: null },
-        select: { number: true },
-      });
-      if (open.length === 0) {
-        throw conflict('claim_empty', 'All claims of this file are cancelled');
-      }
+      const { row, file } = await this.findOpen(tx, member.companyId, id);
       await this.audit.record(tx, member, {
         action: 'READ',
         entityType: 'claim_file',
         entityId: id,
       });
-      const numbers = new Set(open.map(({ number }) => number));
-      const claims = file.claims.filter(({ number }) => numbers.has(number));
       const name = `837P-${String(row.number).padStart(6, '0')}.txt`;
       return {
         // Payers want to see in the name that a file is a test.
         name: row.isTest ? `TEST-${name}` : name,
-        content: write837P({ ...file, claims }),
+        content: write837P(file),
+      };
+    });
+  }
+
+  /** The text for the paper forms, without cancelled claims. */
+  forms(member: Member, id: string, page: number): Promise<ClaimForms> {
+    return member.run(async (tx) => {
+      const { row, file } = await this.findOpen(tx, member.companyId, id);
+      if (row.isTest) {
+        // Nobody can see on paper that a claim is only a test.
+        throw conflict('claim_forms_test', 'A test has no paper forms');
+      }
+      await this.audit.record(tx, member, {
+        action: 'READ',
+        entityType: 'claim_forms',
+        entityId: id,
+        after: { page },
+      });
+      // The address only tells where the paper goes, so it is the one of today.
+      const { mailingAddress } = row.payer;
+      const claims = file.claims.slice((page - 1) * FORM_PAGE_SIZE, page * FORM_PAGE_SIZE);
+      return {
+        number: row.number,
+        payerName: file.payer.name,
+        notes: [
+          ...(mailingAddress === null ? (['payer_address'] as const) : []),
+          ...(file.payer.claimType === 'CLAIM_MEDICARE' ? (['medicare_box_11'] as const) : []),
+        ],
+        total: file.claims.length,
+        pageSize: FORM_PAGE_SIZE,
+        forms: fillClaimForms({ ...file, claims }, mailingAddress).map((form) => ({
+          ...form,
+          marks: [...form.marks],
+          byHand: [...form.byHand],
+        })),
       };
     });
   }
@@ -423,6 +452,25 @@ export class ClaimService {
     }
     const content = JSON.parse(decrypt(row.content, contentPlace(companyId))) as unknown;
     return { row, file: claimFileSchema.parse(content) };
+  }
+
+  /** Without the cancelled claims. */
+  private async findOpen(
+    tx: Transaction,
+    companyId: string,
+    id: string,
+  ): Promise<{ row: BatchRow; file: ClaimFile }> {
+    const { row, file } = await this.find(tx, companyId, id);
+    const open = await tx.claim.findMany({
+      where: { companyId, batchId: id, cancelReason: null },
+      select: { number: true },
+    });
+    if (open.length === 0) {
+      throw conflict('claim_empty', 'All claims of this file are cancelled');
+    }
+    const numbers = new Set(open.map(({ number }) => number));
+    const claims = file.claims.filter(({ number }) => numbers.has(number));
+    return { row, file: { ...file, claims } };
   }
 
   /** Claims that are not cancelled. */

@@ -143,6 +143,36 @@ export type OpenedClaimBatch = z.infer<typeof openedClaimBatchSchema>;
 export const claimDownloadSchema = z.object({ name: z.string(), content: z.string() });
 export type ClaimDownload = z.infer<typeof claimDownloadSchema>;
 
+/** What a person must still write on every form. */
+export const CLAIM_FORM_NOTES = ['payer_address', 'medicare_box_11'] as const;
+
+export const claimFormQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+});
+export type ClaimFormQuery = z.infer<typeof claimFormQuerySchema>;
+
+/** The text for the paper forms CMS-1500 of one file. A page has the forms of some claims. */
+export const claimFormsSchema = z.object({
+  number: z.int(),
+  payerName: z.string(),
+  notes: z.array(z.enum(CLAIM_FORM_NOTES)),
+  /** Claims, not sheets of paper. */
+  total: z.int(),
+  pageSize: z.int(),
+  forms: z.array(
+    z.object({
+      claimNumber: z.string(),
+      page: z.int(),
+      pages: z.int(),
+      marks: z.array(
+        z.object({ box: z.string(), line: z.int(), column: z.number(), text: z.string() }),
+      ),
+      byHand: z.array(z.object({ box: z.string(), text: z.string() })),
+    }),
+  ),
+});
+export type ClaimForms = z.infer<typeof claimFormsSchema>;
+
 const savedAddress = z.object({
   street: z.string(),
   unit: z.string().nullable(),

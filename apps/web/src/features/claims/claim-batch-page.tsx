@@ -1,11 +1,11 @@
 'use client';
 
 import type { OpenedClaimBatch } from '@armoosa/contracts';
-import { ArrowLeft, Download } from 'lucide-react';
+import { ArrowLeft, Download, Printer } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState } from 'react';
-import { Button } from '@/components/button';
+import { Button, buttonClasses } from '@/components/button';
 import { classes } from '@/components/classes';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { Panel } from '@/components/layout';
@@ -46,7 +46,8 @@ function SavedBatch({ opened }: { opened: OpenedClaimBatch }) {
   const t = useTranslations('claims');
   const errorText = useErrorText();
   const format = useFormat();
-  const mayEdit = useCompany().can('claims:edit');
+  const { can, company } = useCompany();
+  const mayEdit = can('claims:edit');
   const { batch, claims, currency } = opened;
   const step = useClaimStep(batch.id);
   const download = useClaimDownload(batch.id);
@@ -86,6 +87,15 @@ function SavedBatch({ opened }: { opened: OpenedClaimBatch }) {
               >
                 {t(batch.state === 'READY' ? 'markSent' : 'notSent')}
               </Button>
+            )}
+            {isOpen && (
+              <Link
+                href={`/${company.slug}/claims/${batch.id}/forms`}
+                className={buttonClasses('secondary', 'min-h-9 px-3.5')}
+              >
+                <Printer aria-hidden className="size-4" />
+                {t('forms.open')}
+              </Link>
             )}
             <Button variant="primary" busy={download.isPending} onClick={() => download.mutate()}>
               <Download aria-hidden className="size-4" />

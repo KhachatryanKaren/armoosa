@@ -1,51 +1,16 @@
-import { useSyncExternalStore } from 'react';
+import { readStored, useStored, writeStored } from '@/lib/browser-storage';
 
 const ON_KEY = 'alert-sound';
 const PLAYED_KEY = 'alert-sound-played';
 /** More than can ever be open at once in a normal company. */
 const MOST_REMEMBERED = 200;
 
-/** Storage can be blocked. Then the choice lasts until the page is closed. */
-const memory = new Map<string, string>();
-function read(key: string): string | null {
-  try {
-    return localStorage.getItem(key) ?? memory.get(key) ?? null;
-  } catch {
-    return memory.get(key) ?? null;
-  }
-}
-function write(key: string, value: string): void {
-  memory.set(key, value);
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // See above.
-  }
-}
-
-const listeners = new Set<() => void>();
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  // Another tab has changed it.
-  window.addEventListener('storage', listener);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener('storage', listener);
-  };
-}
-
 /** Off until a person turns it on, for each browser on its own. */
-export const useAlertSound = (): boolean =>
-  useSyncExternalStore(
-    subscribe,
-    () => read(ON_KEY) === 'on',
-    () => false,
-  );
+export const useAlertSound = (): boolean => useStored(ON_KEY) === 'on';
 
 /** Turning it on also plays it once, so the person hears it and the browser allows it. */
 export function setAlertSound(on: boolean): void {
-  write(ON_KEY, on ? 'on' : 'off');
-  listeners.forEach((listener) => listener());
+  writeStored(ON_KEY, on ? 'on' : 'off');
   if (on) {
     void playSound();
   }
@@ -59,10 +24,10 @@ export function soundFor(keys: readonly string[]): void {
   if (!maySound()) {
     return;
   }
-  const played = (read(PLAYED_KEY) ?? '').split('\n');
+  const played = (readStored(PLAYED_KEY) ?? '').split('\n');
   const fresh = keys.filter((key) => !played.includes(key));
   if (fresh.length > 0) {
-    write(PLAYED_KEY, [...played, ...fresh].slice(-MOST_REMEMBERED).join('\n'));
+    writeStored(PLAYED_KEY, [...played, ...fresh].slice(-MOST_REMEMBERED).join('\n'));
     void playSound();
   }
 }

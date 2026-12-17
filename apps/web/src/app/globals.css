@@ -81,6 +81,24 @@
     }
   }
 
+  /* The paper form for claims. Its text has its own place on the whole sheet. */
+  @page claim-form {
+    size: letter;
+    margin: 0;
+  }
+  .claim-sheet {
+    page: claim-form;
+    break-inside: avoid;
+  }
+  /* Letters with exactly 10 characters to an inch. */
+  .claim-text {
+    font:
+      12pt / calc(1in / 6) 'Courier New',
+      'Liberation Mono',
+      Courier,
+      monospace;
+  }
+
   button:not(:disabled),
   summary,
   label:has(input[type='checkbox']) {

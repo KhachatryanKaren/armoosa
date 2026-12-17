@@ -1,6 +1,7 @@
 import {
   claimBatchPageSchema,
   claimDownloadSchema,
+  claimFormsSchema,
   claimPreviewSchema,
   claimSetupSchema,
   createdInvitationSchema,
@@ -452,6 +453,59 @@ describe('claims', () => {
     await owner.get(path(`claims/batches/${id}/file`)).expect(409);
   });
 
+  it('fills in the paper forms without cancelled claims', async () => {
+    await saveSetup().expect(200);
+    await changePayer({ claimAddresses: true });
+    await charged(10);
+    await charged(5);
+    const id = await batch('130.00');
+    const formsOf = async (batchId: string, query = '') =>
+      claimFormsSchema.parse(
+        (await owner.get(path(`claims/batches/${batchId}/forms${query}`)).expect(200)).body,
+      );
+
+    const all = await formsOf(id);
+    expect(all).toMatchObject({ number: 1, payerName: 'Golden Plan', total: 2, pageSize: 50 });
+    expect(all.notes).toEqual(['payer_address']);
+    expect(all.forms.map(({ claimNumber }) => claimNumber)).toEqual(['C000001', 'C000002']);
+    expect(all.forms[0]?.marks).toEqual(
+      expect.arrayContaining([
+        { box: '2', line: 12, column: 1, text: 'STONE, ROSE' },
+        { box: '21', line: 40, column: 3, text: 'N186' },
+        {
+          box: '24',
+          line: 45,
+          column: 3,
+          text: expect.stringContaining('FROM 1 MAIN ST 91204') as string,
+        },
+        { box: '28', line: 58, column: 51, text: '     7000' },
+      ]),
+    );
+    expect((await formsOf(id, '?page=2')).forms).toEqual([]);
+    expect(
+      await api.client.auditEvent.count({ where: { companyId, entityType: 'claim_forms' } }),
+    ).toBe(2);
+
+    // The address of the payer can be added later, because it only tells where the paper goes.
+    await changePayer({ mailingAddress: 'PO Box 15\nSacramento, CA 95814', name: 'New name' });
+    const claimId = (await open(id)).claims[0]?.id ?? '';
+    await step(id, `/claims/${claimId}/cancel`, { reason: 'Wrong' }).expect(204);
+    const { notes, forms, payerName } = await formsOf(id);
+    expect([notes, payerName, forms.length]).toEqual([[], 'Golden Plan', 1]);
+    expect(forms[0]?.marks.filter(({ box }) => box === '').map(({ text }) => text)).toEqual([
+      'GOLDEN PLAN',
+      'PO BOX 15',
+      'SACRAMENTO CA 95814',
+    ]);
+
+    await step(id, '/cancel', { reason: 'Wrong' }).expect(204);
+    await owner.get(path(`claims/batches/${id}/forms`)).expect(409);
+    await saveSetup({ isTest: true }).expect(200);
+    const test = await batch('130.00', { isTest: true });
+    const refused = await owner.get(path(`claims/batches/${test}/forms`)).expect(409);
+    expect(codeOf(refused.body)).toBe('claim_forms_test');
+  });
+
   it('bills a trip only once when two people do it at the same time', async () => {
     await saveSetup().expect(200);
     await charged(10);
@@ -471,6 +525,7 @@ describe('claims', () => {
     const reader = await employee(['claims:view']);
     await reader.get(path(`claims/batches/${id}`)).expect(200);
     await reader.get(path(`claims/batches/${id}/file`)).expect(403);
+    await reader.get(path(`claims/batches/${id}/forms`)).expect(403);
     await saveSetup({}, reader).expect(403);
     await create('70.00', {}, reader).expect(403);
     const biller = await employee(['invoices:edit']);
@@ -481,6 +536,7 @@ describe('claims', () => {
     const stranger = await api.join(other.token);
     await stranger.get(path(`claims/batches/${id}`)).expect(404);
     await stranger.get(path(`claims/batches/${id}`, other.companyId)).expect(404);
+    await stranger.get(path(`claims/batches/${id}/forms`, other.companyId)).expect(404);
     await stranger
       .post(path(`claims/batches/${id}/cancel`, other.companyId))
       .send({ reason: 'x' })

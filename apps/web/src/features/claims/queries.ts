@@ -1,6 +1,7 @@
 import {
   claimBatchPageSchema,
   claimDownloadSchema,
+  claimFormsSchema,
   claimPreviewSchema,
   claimSetupSchema,
   openedClaimBatchSchema,
@@ -54,6 +55,19 @@ export function useOpenedClaimBatch(id: string) {
     queryKey: [url],
     enabled: can('claims:view'),
     queryFn: () => api.get(url, openedClaimBatchSchema),
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** Every reading of the forms is in the change history, so it does not happen without a reason. */
+export function useClaimForms(id: string, page: number) {
+  const { path, can } = useCompany();
+  const url = path(`claims/batches/${id}/forms`);
+  return useQuery({
+    queryKey: [url, page],
+    enabled: can('claims:edit'),
+    queryFn: () => api.get(`${url}?page=${page}`, claimFormsSchema),
     staleTime: 0,
     refetchOnWindowFocus: false,
   });

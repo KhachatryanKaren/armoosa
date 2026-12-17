@@ -1,6 +1,7 @@
 import {
   cancelReasonSchema,
   claimBatchQuerySchema,
+  claimFormQuerySchema,
   claimPreviewQuerySchema,
   claimSetupSchema,
   idSchema,
@@ -9,6 +10,8 @@ import {
   type ClaimBatchPage,
   type ClaimBatchQuery,
   type ClaimDownload,
+  type ClaimFormQuery,
+  type ClaimForms,
   type ClaimPreview,
   type ClaimPreviewQuery,
   type ClaimSetupInput,
@@ -95,6 +98,16 @@ export class ClaimController {
     @Param('id', { schema: idSchema }) id: string,
   ): Promise<ClaimDownload> {
     return this.claims.download(member, id);
+  }
+
+  @Get('batches/:id/forms')
+  @Requires('claims:edit')
+  forms(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+    @Query({ schema: claimFormQuerySchema }) { page }: ClaimFormQuery,
+  ): Promise<ClaimForms> {
+    return this.claims.forms(member, id, page);
   }
 
   @Post('batches/:id/sent')

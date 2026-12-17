@@ -9,6 +9,21 @@ A claim asks Medicaid, Medicare or a health plan to pay for a trip. It goes out 
 3. `joinClaims` puts the trips of one passenger and one day together, when the payer wants it.
 4. `ClaimService.create` gives numbers and saves the batch. The content is encrypted, because it has diagnoses. It is a copy, so later changes of records do not touch it.
 5. `write837P` in `claim-file.ts` writes the file from the saved content at each download, without cancelled claims.
+6. `fillClaimForms` in `claim-form.ts` fills in the paper form CMS-1500 (02/12) from the same saved content.
+
+## Paper form
+
+Only the text is printed, on original red forms that the company buys. We do not copy the form itself.
+
+- The form has 10 characters to an inch and 6 lines to an inch. `FormMark` has the line and the column of each text. Line 1 is at the top edge of the paper, column 1 starts 0.25 inches from the left edge.
+- Lines and columns are from the [Medicare Claims Processing Manual, chapter 26](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c26.pdf). Its table is for the form 08/05 and starts 7 lines lower. The places of the new boxes for diagnoses were measured on the picture of the form 02/12 in the [NUCC manual](https://www.nucc.org/images/stories/PDF/1500_claim_form_instruction_manual_2025_07-v13.pdf), which also has the rules for each box.
+- A sheet has six services. The services of one trip stay together when they fit. Each sheet has its own total in box 28.
+- A name or address may be cut. A number that does not fit is left out and shown on the page, so a person writes it by hand.
+- Medicare: boxes 4, 6 and 7 stay empty. Box 11 is written by hand, because it confirms that somebody has checked for other insurance.
+- Boxes 10a to 10c always say no. The app does not know about accidents.
+- Box 31 is signed by hand.
+- A test file has no paper forms.
+- The alignment of the printer is saved in the browser, because it belongs to the printer.
 
 ## Rules
 
@@ -33,5 +48,6 @@ Nothing about one plan is fixed in the code. These are settings of the payer or 
 
 - No payer or clearinghouse has checked a file. The tests compare it with a file written by hand from the guides.
 - The Medi-Cal provider manual could not be opened, so its rules are not checked.
+- The paper form was compared with the picture in the manual, not printed on a real red form. No payer has read one.
 - The night modifier looks at the pickup time and is added only to the base code.
 - The file has no referring provider and no ambulance details.

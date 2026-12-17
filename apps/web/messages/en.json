@@ -261,7 +261,8 @@
     "claim_empty": "There is nothing to claim. The trips are not ready, or they are already billed.",
     "claim_changed": "A price or the set-up has just changed. Check the new total and try again.",
     "claim_too_long": "A file can have at most 2,000 trips. Choose a shorter period.",
-    "claim_step_not_allowed": "This is not possible now. Another person may have just changed these claims."
+    "claim_step_not_allowed": "This is not possible now. Another person may have just changed these claims.",
+    "claim_forms_test": "A test file has no paper forms, because nobody could see on paper that it is a test."
   },
   "fieldErrors": {
     "invalid": "Check this value.",
@@ -985,6 +986,7 @@
       "claim_setup": "Set-up of insurance claims",
       "claim_batch": "Claim file",
       "claim_file": "Download of a claim file",
+      "claim_forms": "Paper forms of claims",
       "claim": "Insurance claim"
     },
     "reason": "Reason: {reason}",
@@ -2172,7 +2174,7 @@
     "cancelAllQuestion": "Why are these claims wrong? All their trips can be billed again afterwards.",
     "cancelQuestion": "Why is claim {number} wrong? Its trips can be billed again afterwards.",
     "reason": "Reason",
-    "readyText": "Download the file and upload it to the payer or to your clearinghouse. Then mark it as sent.",
+    "readyText": "Download the file and upload it to the payer or to your clearinghouse, or print the paper forms. Then mark it as sent.",
     "sentText": "Sent {time}.",
     "createdBy": "Created {time} by {name}.",
     "testFile": "This is a test file. The payer does not pay it, and its trips can still be billed.",
@@ -2230,6 +2232,37 @@
         "TAX_ID": "Tax ID (30)",
         "DUNS": "DUNS number (01)"
       }
+    },
+    "forms": {
+      "open": "Paper forms",
+      "back": "Back to the claims",
+      "title": "Paper forms for file {number}",
+      "count": "{payer}: {claims, plural, one {# claim} other {# claims}}, {sheets, plural, one {# sheet of paper here} other {# sheets of paper here}}",
+      "choose": "Choose claims",
+      "range": "Claims {from}–{to} of {total}",
+      "print": "Print",
+      "sheet": "Claim {number}, sheet {page} of {pages}",
+      "beforeTitle": "Before you print",
+      "before": {
+        "paper": "Put original red CMS-1500 (02/12) forms into the printer. Only the text is printed. Payers read the red form with a machine and usually refuse copies.",
+        "settings": "In the print window choose Letter paper and scale 100%, and turn off headers and footers.",
+        "sign": "Sign and date box 31 by hand.",
+        "accident": "Boxes 10a to 10c say that the trip is not because of work or an accident. Do not send the form when this is wrong."
+      },
+      "notes": {
+        "payer_address": "This payer has no mailing address yet. Add it to the payer, then open this page again.",
+        "medicare_box_11": "Medicare: write NONE in box 11 when you have checked that no other insurance pays first."
+      },
+      "byHand": "These values do not fit into their boxes. The boxes stay empty, so write them by hand or ask the payer:",
+      "byHandItem": "{number}, box {box}: {text}",
+      "alignTitle": "The text is not exactly in the boxes?",
+      "alignText": "Print the alignment page on plain paper and hold it against a red form in front of a window. Every X must be inside a box. If it is not, move the text and print the page again.",
+      "offset": {
+        "right": "Move right (mm)",
+        "down": "Move down (mm)"
+      },
+      "offsetHint": "Use a minus to move left or up. It is saved on this computer only, because every printer is different.",
+      "printAlign": "Print alignment page"
     }
   }
 }
