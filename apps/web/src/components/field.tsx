@@ -107,3 +107,20 @@ export function SearchInput({ label, value, onChange }: SearchInputProps) {
     </div>
   );
 }
+
+/** An on/off control. Put it inside a label that names it. */
+export function Switch({ className, ...props }: Omit<ComponentProps<'input'>, 'type'>) {
+  return (
+    <span className={classes('relative inline-flex shrink-0', className)}>
+      <input type="checkbox" role="switch" className="peer sr-only" {...props} />
+      <span
+        aria-hidden
+        className="bg-line peer-checked:bg-accent peer-focus-visible:outline-accent h-6 w-11 rounded-full transition-colors peer-disabled:opacity-55 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2"
+      />
+      <span
+        aria-hidden
+        className="bg-surface pointer-events-none absolute top-0.5 left-0.5 size-5 rounded-full shadow-sm transition-transform peer-checked:translate-x-5"
+      />
+    </span>
+  );
+}

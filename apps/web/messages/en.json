@@ -1099,7 +1099,29 @@
     "security": "Security",
     "securityText": "After the password, two-step login asks for a code from an app on the phone. Drivers are not affected.",
     "twoStepRequired": "Everybody in the office must use two-step login",
-    "toAccount": "Open your profile"
+    "toAccount": "Open your profile",
+    "tabs": {
+      "general": "General",
+      "alerts": "Alerts",
+      "driver": "Driver app",
+      "billing": "Invoices",
+      "security": "Security"
+    },
+    "hasProblem": "has a problem",
+    "cards": {
+      "regional": "Regional",
+      "regionalText": "Name, time zone, currency, units and the states you serve, for the whole company.",
+      "trips": "Trip defaults",
+      "tripsText": "Used when a trip or a payer does not say otherwise.",
+      "finished": "Finished trips",
+      "finishedText": "What may change on a trip once it is completed, a no-show or cancelled.",
+      "alerts": "Alerts",
+      "alertsText": "When dispatch is warned, and how long a driver waits. What each person hears is set on the Alerts page.",
+      "driver": "Driver app",
+      "driverText": "What the driver app asks for on the drivers' phones.",
+      "speed": "Speed monitoring",
+      "speedText": "The phone of the driver measures the speed during a shift. Dispatch gets an alert above the limit."
+    }
   },
   "audit": {
     "title": "Change history",
