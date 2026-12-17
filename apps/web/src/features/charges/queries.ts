@@ -1,7 +1,16 @@
-import { chargePageSchema, openedChargeSchema, type SaveChargeInput } from '@armoosa/contracts';
+import {
+  chargePageSchema,
+  openedChargeSchema,
+  readyChargesSchema,
+  type SaveChargeInput,
+  type SaveChargesInput,
+} from '@armoosa/contracts';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCompany } from '@/features/auth/session';
 import { api } from '@/lib/api-client';
+
+const queryOf = (filter: Readonly<Record<string, string>>) =>
+  new URLSearchParams(Object.entries(filter).filter(([, value]) => value !== '')).toString();
 
 export function useCharges(filter: Readonly<Record<string, string>>) {
   const { path, can } = useCompany();
@@ -9,11 +18,19 @@ export function useCharges(filter: Readonly<Record<string, string>>) {
   return useQuery({
     queryKey: [url, filter],
     enabled: can('invoices:view'),
-    queryFn: () => {
-      const filled = Object.entries(filter).filter(([, value]) => value !== '');
-      return api.get(`${url}?${new URLSearchParams(filled).toString()}`, chargePageSchema);
-    },
+    queryFn: () => api.get(`${url}?${queryOf(filter)}`, chargePageSchema),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** Trips that can get their first price together. */
+export function useReadyCharges(filter: Readonly<Record<string, string>>) {
+  const url = useCompany().path('charges/ready');
+  return useQuery({
+    queryKey: [url, filter],
+    queryFn: () => api.get(`${url}?${queryOf(filter)}`, readyChargesSchema),
+    staleTime: 0,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -42,6 +59,14 @@ export function useSaveCharge(tripId: string) {
   const { path } = useCompany();
   return useMutation({
     mutationFn: (input: SaveChargeInput) => api.send('PUT', path(`charges/${tripId}`), input),
+    onSettled: useRefresh(),
+  });
+}
+
+export function useSaveCharges() {
+  const { path } = useCompany();
+  return useMutation({
+    mutationFn: (items: SaveChargesInput['items']) => api.send('POST', path('charges'), { items }),
     onSettled: useRefresh(),
   });
 }

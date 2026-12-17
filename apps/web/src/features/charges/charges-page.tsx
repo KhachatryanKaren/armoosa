@@ -1,6 +1,7 @@
 'use client';
 
 import { CHARGE_STATES } from '@armoosa/contracts';
+import { ListChecks } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -16,6 +17,7 @@ import { addDays, lastMonth, useFormat } from '@/lib/format';
 import { useDebounced } from '@/lib/use-debounced';
 import { useErrorText } from '@/lib/use-error-text';
 import { ChargeSheet } from './charge-sheet';
+import { ManyCharges } from './many-charges';
 import { useCharges } from './queries';
 
 const PERIODS = ['all', 'thisMonth', 'lastMonth', 'week'] as const;
@@ -49,10 +51,13 @@ export function ChargesPage() {
   const [period, setPeriod] = useState<Period>('all');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [isMany, setIsMany] = useState(false);
+  const range = rangeOf(period, format.today);
+  const settledSearch = useDebounced(search);
   const charges = useCharges({
-    ...rangeOf(period, format.today),
+    ...range,
     state,
-    search: useDebounced(search),
+    search: settledSearch,
     page: String(page),
   });
 
@@ -72,7 +77,18 @@ export function ChargesPage() {
     .find(({ trip, charge }) => trip.id !== opened && (charge === null || charge.isOutdated));
 
   return (
-    <Page title={t('title')} text={t('text')}>
+    <Page
+      title={t('title')}
+      text={t('text')}
+      actions={
+        can('invoices:edit') && (
+          <Button variant="primary" onClick={() => setIsMany(true)}>
+            <ListChecks aria-hidden className="size-4" />
+            {t('many.open')}
+          </Button>
+        )
+      }
+    >
       <div className="flex flex-wrap items-center gap-2">
         <Input
           type="search"
@@ -223,6 +239,12 @@ export function ChargesPage() {
             {records('next')}
           </Button>
         </div>
+      )}
+      {isMany && (
+        <ManyCharges
+          filter={{ ...range, search: settledSearch }}
+          onClose={() => setIsMany(false)}
+        />
       )}
       {opened !== null && (
         <ChargeSheet

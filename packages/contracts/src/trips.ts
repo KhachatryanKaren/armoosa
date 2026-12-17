@@ -6,6 +6,7 @@ import {
   clockTime,
   date,
   optionalDayTime,
+  optionalMiles,
   optionalReference,
   optionalTime,
   pastDate,
@@ -29,6 +30,8 @@ export const tripFields = z.object({
   ...rideFields,
   /** The number that a broker or another payer gave to this trip. */
   payerTripNumber: optionalText(40),
+  /** Miles that the payer counts for this trip. */
+  payerMiles: optionalMiles,
   stops: z.array(stopSchema).max(MAX_STOPS),
   serviceDate: date,
   /** The clinic calls when the passenger is ready, so there is no pickup time yet. */
@@ -133,6 +136,7 @@ export const tripSchema = z.object({
   careAttendants: z.int(),
   payerName: z.string().nullable(),
   payerTripNumber: z.string().nullable(),
+  payerMiles: z.string().nullable(),
   runId: idSchema.nullable(),
   runName: z.string().nullable(),
   /** The repeating plan that created this trip. */
@@ -188,6 +192,7 @@ export const openedTripSchema = z.object({
     payerId: idSchema.nullable(),
     authorizationId: idSchema.nullable(),
     payerTripNumber: z.string().nullable(),
+    payerMiles: z.string().nullable(),
     escorts: z.int(),
     careAttendants: z.int(),
     notes: z.string().nullable(),

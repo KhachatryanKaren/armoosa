@@ -291,6 +291,7 @@ export class ScheduleService {
       payerId: order.payerId,
       authorizationId: order.authorizationId,
       payerTripNumber: null,
+      payerMiles: null,
       escorts: order.escorts,
       careAttendants: order.careAttendants,
       notes:

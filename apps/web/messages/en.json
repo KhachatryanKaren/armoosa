@@ -797,6 +797,7 @@
     "fullName": "Full name",
     "fullNameLastFirst": "Full name, last name first",
     "payerTripNumber": "Trip number of the payer",
+    "payerMiles": "Miles of the payer",
     "tripLeg": "Leg (A or B)",
     "listStatus": "Cancelled or not",
     "isCancelled": "Status in the list",
@@ -1282,6 +1283,7 @@
       "TIMED": "At a fixed time"
     },
     "windowHint": "Leave empty to use the company setting.",
+    "milesHint": "When the payer counts the miles itself. The price starts with them.",
     "labelHint": "Use a neutral name such as Home or Clinic.",
     "notesHint": "Saved encrypted.",
     "save": "Save trip",
@@ -1630,6 +1632,23 @@
       "waitMinutes": "Waiting (minutes)"
     },
     "milesFrom": "Taken from the same route on {day}.",
+    "milesOfPayer": "Miles of the payer.",
+    "many": {
+      "open": "Price many trips",
+      "title": "Prices for many trips",
+      "text": "Check the miles and save all prices together. Press Enter to go to the next trip. Take the mark off a trip that should wait.",
+      "others": "{count, plural, one {# more trip has to be opened alone, because its payer, its rate or an approval is missing.} other {# more trips have to be opened one by one, because the payer, the rate or an approval is missing.}}",
+      "later": "These are the first {shown} trips. {count, plural, one {# more comes after them.} other {# more come after them.}}",
+      "choose": "Save the price of {name}",
+      "milesOf": "Miles of {name}",
+      "waitOf": "Waiting minutes of {name}",
+      "milesMissing": "Enter the miles",
+      "wrong": "Check the numbers",
+      "save": "{count, plural, one {Save # price} other {Save # prices}}",
+      "saved": "{count, plural, one {# price was saved.} other {# prices were saved.}}",
+      "emptyTitle": "Nothing to price together",
+      "emptyText": "New finished trips will appear here."
+    },
     "freeWait": "{count, plural, =0 {Every minute is paid.} one {The first minute is free.} other {The first # minutes are free.}}",
     "useNewRates": "Use the prices of today. They have changed since this price was saved.",
     "outdated": "The trip was corrected after its price was saved ({amount}). Check the price and save it again.",
@@ -1648,7 +1667,7 @@
       "needs_approval": "Not billed yet: no arrival of the driver was saved. This payer pays only when a second person approves it.",
       "arrived_late": "Not billed: the driver arrived later than this payer allows.",
       "waited_too_short": "Not billed: the driver waited less than the payer or the company asks for.",
-      "proof_needed": "Not billed: this payer asks for proof of the location or of a call. That will come with the driver app.",
+      "proof_needed": "Not billed: this payer asks for proof of the location or of a call. The driver app saves both.",
       "cancelled": "The trip was corrected to cancelled, so it costs nothing. Save to remove the old price."
     },
     "lines": {

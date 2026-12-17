@@ -127,6 +127,7 @@ The items marked done were tested with an in-memory database. They start working
 
 - [x] Payers, rate schedules, authorizations
 - [x] Trip charges: miles by hand, the rest from the rate of the payer. The prices are saved with the trip, and a correction asks for a new check
+- [x] Miles of the payer on the trip, by hand or from the imported list. One page prices up to 100 finished trips together, with these miles or the miles of the last trip on the same route
 - [x] No-shows are charged by the rules of the payer
 - [x] Approval of a no-show without a recorded arrival by a second person, when the payer allows it
 - [x] Proof of a no-show: location and call attempt from the driver app

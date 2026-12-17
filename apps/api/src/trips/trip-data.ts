@@ -126,6 +126,7 @@ export function toReturnInput(
     dropoffAddress: there.pickupAddress,
     // Payers give every way its own number.
     payerTripNumber: null,
+    payerMiles: null,
     stops: [],
   };
 }
@@ -223,6 +224,7 @@ export function toTripInput(row: TripRow, timezone: string): OpenedTrip['input']
     payerId: row.payerId,
     authorizationId: row.authorizationId,
     payerTripNumber: row.payerTripNumber,
+    payerMiles: row.payerMiles?.toFixed(2) ?? null,
     escorts: row.escorts,
     careAttendants: row.careAttendants,
     notes: notesOf(row),
@@ -267,6 +269,7 @@ export function toTrip(row: TripRow): Trip {
     careAttendants: row.careAttendants,
     payerName: row.payer?.name ?? null,
     payerTripNumber: row.payerTripNumber,
+    payerMiles: row.payerMiles?.toFixed(2) ?? null,
     runId: row.runId,
     runName: row.run?.name ?? null,
     standingOrderId: row.standingOrderId,

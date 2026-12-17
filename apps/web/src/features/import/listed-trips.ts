@@ -38,6 +38,7 @@ export const LISTED_TRIPS: ImportShape = {
     ...spec('date', 'birthDate'),
     ...spec('text', 'phone', ...addressFields('pickup'), 'pickupLabel'),
     ...spec('text', ...addressFields('dropoff'), 'dropoffLabel', 'levelOfServiceId'),
+    ...spec('money', 'payerMiles'),
     ...spec('number', 'escorts', 'careAttendants'),
     ...spec('area', 'notes'),
   ],
@@ -116,6 +117,17 @@ export const LISTED_TRIPS: ImportShape = {
       'spacetype',
       'levelofcare',
     ],
+    payerMiles: [
+      'miles',
+      'mileage',
+      'distance',
+      'tripmiles',
+      'loadedmiles',
+      'estimatedmiles',
+      'estmiles',
+      'approvedmiles',
+      'authorizedmiles',
+    ],
     escorts: ['escort', 'companions', 'companion', 'additionalpassengers', 'numberofescorts'],
     careAttendants: ['attendant', 'attendants', 'pca', 'aide'],
     notes: [
@@ -175,6 +187,9 @@ const isWillCall = (time: unknown) =>
     ));
 
 const textOf = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+/** Two decimals are enough. Zero means that the payer has not counted them. */
+const milesOf = (text: string) =>
+  /^\d*\.?\d+$/.test(text) ? Number(Number(text).toFixed(2)).toString().replace(/^0$/, '') : text;
 const CLOCK = /^(\d\d):(\d\d)$/;
 
 /** The time some minutes earlier on the same day, or `null` when there is none. */
@@ -246,6 +261,7 @@ export function toListedTrip(
     dropoffLabel: values.dropoffLabel,
     dropoffAddress: address('dropoff'),
     levelOfServiceId: services[wordOf(row)] || null,
+    payerMiles: milesOf(textOf(values.payerMiles).replace(/mi(les)?\.?$/i, '')),
     escorts: values.escorts,
     careAttendants: values.careAttendants,
     notes: values.notes,

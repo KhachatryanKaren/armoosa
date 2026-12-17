@@ -81,6 +81,16 @@ export const chargeLineSchema = z.object({
   amount,
 });
 
+/** Helps to fill in a new charge. */
+const suggestionSchema = z.object({
+  /** Those of the payer, or of the last charged trip between the same two addresses. */
+  loadedMiles: amount.nullable(),
+  /** The day of that trip. `null`: the miles come from the payer. */
+  milesFrom: z.iso.date().nullable(),
+  /** From the saved arrival and pickup. */
+  waitMinutes: z.int().nullable(),
+});
+
 export const openedChargeSchema = z.object({
   trip: tripSchema,
   pickedUpAt: z.iso.datetime().nullable(),
@@ -122,14 +132,7 @@ export const openedChargeSchema = z.object({
     .nullable(),
   /** The insurance claim with this trip. */
   claim: z.object({ batchId: idSchema, number: z.string() }).nullable(),
-  /** Helps to fill in a new charge. */
-  suggestion: z.object({
-    /** Miles of the last charged trip between the same two addresses. */
-    loadedMiles: amount.nullable(),
-    milesFrom: z.iso.date().nullable(),
-    /** From the saved arrival and pickup. */
-    waitMinutes: z.int().nullable(),
-  }),
+  suggestion: suggestionSchema,
 });
 export type OpenedCharge = z.infer<typeof openedChargeSchema>;
 
@@ -143,6 +146,47 @@ export const saveChargeSchema = z.object({
   expectedTotal: amount,
 });
 export type SaveChargeInput = z.infer<typeof saveChargeSchema>;
+
+export const MAX_CHARGES_AT_ONCE = 100;
+
+export const readyChargeQuerySchema = chargeQuerySchema.pick({
+  from: true,
+  to: true,
+  search: true,
+});
+export type ReadyChargeQuery = z.infer<typeof readyChargeQuerySchema>;
+
+/** Trips without a price that can be priced together, because only the miles can be missing. */
+export const readyChargesSchema = z.object({
+  items: z.array(
+    z.object({
+      trip: tripSchema,
+      rates: ratesSchema,
+      notBilledReason: notBilledSchema.nullable(),
+      suggestion: suggestionSchema,
+    }),
+  ),
+  /** Of the same days, but somebody has to open each of them. */
+  others: z.int(),
+  /** They come when these are saved. */
+  later: z.int(),
+});
+export type ReadyCharges = z.infer<typeof readyChargesSchema>;
+
+export const saveChargesSchema = z.object({
+  items: z
+    .array(
+      saveChargeSchema
+        .pick({ loadedMiles: true, waitMinutes: true, expectedTotal: true })
+        .extend({ tripId: idSchema }),
+    )
+    .min(1)
+    .max(MAX_CHARGES_AT_ONCE)
+    .refine((items) => new Set(items.map(({ tripId }) => tripId)).size === items.length, {
+      message: 'invalid',
+    }),
+});
+export type SaveChargesInput = z.infer<typeof saveChargesSchema>;
 
 export const askApprovalSchema = z.object({ reason: textSchema(300) });
 

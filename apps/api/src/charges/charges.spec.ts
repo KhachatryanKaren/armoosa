@@ -2,6 +2,7 @@ import {
   chargePageSchema,
   createdInvitationSchema,
   openedChargeSchema,
+  readyChargesSchema,
   openedTripSchema,
   recordSchema,
   tripSchema,
@@ -564,5 +565,91 @@ describe('charges', () => {
 
     const used = await owner.delete(path(`records/rateSchedules/${ids.rate}`)).expect(409);
     expect(codeOf(used.body)).toBe('in_use');
+  });
+
+  describe('of many trips together', () => {
+    const ready = async (query = '') =>
+      readyChargesSchema.parse((await owner.get(path(`charges/ready?${query}`)).expect(200)).body);
+    const saveMany = (items: object[], by = owner) => by.post(path('charges')).send({ items });
+    const item = (tripId: string, loadedMiles: string, expectedTotal: string) => ({
+      tripId,
+      loadedMiles,
+      waitMinutes: 0,
+      expectedTotal,
+    });
+
+    it('suggests the miles of the payer, or of the same route', async () => {
+      const old = await finished();
+      await save(old, '87.74');
+      const listed = await finished({ payerMiles: '7.5' });
+      const same = await finished();
+      const unknown = await finished({ dropoffAddress: '9 New St' });
+      const noPayer = await finished({ payerId: null });
+      await finished({ serviceDate: '2026-02-20' });
+
+      const answer = await ready(`from=${DAY}&to=${DAY}`);
+      expect(
+        Object.fromEntries(answer.items.map(({ trip, suggestion }) => [trip.id, suggestion])),
+      ).toEqual({
+        [listed]: { loadedMiles: '7.50', milesFrom: null, waitMinutes: null },
+        [same]: { loadedMiles: '6.21', milesFrom: DAY, waitMinutes: null },
+        [unknown]: { loadedMiles: null, milesFrom: null, waitMinutes: null },
+      });
+      expect(answer).toMatchObject({ others: 1, later: 0 });
+      expect(answer.items.map(({ trip }) => trip.id)).not.toContain(noPayer);
+      expect((await open(listed)).suggestion).toMatchObject({ loadedMiles: '7.50' });
+    });
+
+    it('saves them line by line', async () => {
+      const first = await finished();
+      const second = await finished();
+      // 50.00 + 3.26 a mile + 10.00 for the escort.
+      await saveMany([item(first, '10', '92.60'), item(second, '1.5', '64.89')]).expect(204);
+      const { charge } = await open(second);
+      expect(charge).toMatchObject({
+        total: '64.89',
+        loadedMiles: '1.50',
+        deadheadMiles: '0.00',
+        lines: [{ type: 'BASE' }, { type: 'LOADED_MILES', amount: '4.89' }, { type: 'ESCORT' }],
+      });
+      expect(await list('state=CHARGED')).toMatchObject({ total: 2, sum: '157.49' });
+      const events = await api.client.auditEvent.findMany({
+        where: { companyId, entityType: 'trip_charge' },
+      });
+      expect(events).toHaveLength(2);
+    });
+
+    it('saves all or none', async () => {
+      const first = await finished();
+      const second = await finished();
+      const good = item(first, '10', '92.60');
+      const refused = async (other: object, status: number) => {
+        const response = await saveMany([good, other]);
+        expect(response.status).toBe(status);
+        expect((await list('state=CHARGED')).total).toBe(0);
+        return response.body as unknown;
+      };
+      expect(codeOf(await refused(item(second, '10', '1.00'), 409))).toBe('charge_changed');
+      await refused(item(second, '0', '60.00'), 400);
+      await refused(good, 400);
+      await refused(item(ids.member, '10', '92.60'), 404);
+
+      await saveMany([good]).expect(204);
+      expect(codeOf((await saveMany([good]).expect(409)).body)).toBe('charge_changed');
+    });
+
+    it('is only for people who bill, and only for their own company', async () => {
+      const tripId = await finished();
+      const reader = await employee(['invoices:view']);
+      await reader.get(path('charges/ready')).expect(403);
+      await saveMany([item(tripId, '10', '92.60')], reader).expect(403);
+
+      const other = await api.createCompany(`charges-foreign-${companyNumber}`);
+      const stranger = await api.join(other.token);
+      await stranger
+        .post(path('charges', other.companyId))
+        .send({ items: [item(tripId, '10', '92.60')] })
+        .expect(404);
+    });
   });
 });

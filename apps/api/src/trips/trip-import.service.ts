@@ -39,6 +39,7 @@ type SavedTrip = Pick<
   | 'appointmentAt'
   | 'pickupAddress'
   | 'dropoffAddress'
+  | 'payerMiles'
 >;
 
 interface Person {
@@ -327,6 +328,13 @@ export class TripImportService {
             listed.willCall ? true : undefined,
           );
           compare('appointmentTime', timeOf(trip.appointmentAt));
+          // Earlier lists of the same payer can be without miles.
+          const isUnknown = trip.payerMiles === null || listed.payerMiles === null;
+          compare(
+            'payerMiles',
+            null,
+            isUnknown || Number(trip.payerMiles) === Number(listed.payerMiles),
+          );
           compare('pickupAddress', null, plain(trip.pickupAddress) === from);
           compare(
             'dropoffAddress',
@@ -481,6 +489,7 @@ export class TripImportService {
         levelOfServiceId,
         ...coverageOf(trip),
         payerTripNumber: listed.payerTripNumber,
+        payerMiles: listed.payerMiles,
         escorts: listed.escorts,
         careAttendants: listed.careAttendants,
         notes: listed.notes,

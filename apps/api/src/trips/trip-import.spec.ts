@@ -265,6 +265,9 @@ describe('a list of trips from a broker', () => {
       row({ isCancelled: true, pickupTime: null }),
     ];
     const changed = 'changed_at_payer';
+    expect(await problemsOf([row({ payerMiles: '9' })])).toEqual([
+      { payerTripNumber: 'already_saved' },
+    ]);
     expect(await problemsOf(rows)).toEqual([
       { payerTripNumber: 'already_saved' },
       { payerTripNumber: 'already_saved' },
@@ -286,6 +289,18 @@ describe('a list of trips from a broker', () => {
     expect(await problemsOf([row({ pickupTime: '08:30' }), row({ isCancelled: true })])).toEqual([
       { payerTripNumber: 'already_saved' },
       { isCancelled: 'cancelled_in_list' },
+    ]);
+  });
+
+  it('keeps the miles of the payer', async () => {
+    await send([row({ payerMiles: '8.4' })]);
+    expect((await trips()).map(({ payerMiles }) => payerMiles)).toEqual(['8.40']);
+    expect(
+      await problemsOf([row({ payerMiles: '8.40' }), row({ payerMiles: '9' }), row()]),
+    ).toEqual([
+      { payerTripNumber: 'already_saved' },
+      { payerMiles: 'changed_at_payer' },
+      { payerTripNumber: 'already_saved' },
     ]);
   });
 

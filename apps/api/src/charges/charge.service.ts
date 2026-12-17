@@ -1,4 +1,5 @@
 import {
+  MAX_CHARGES_AT_ONCE,
   notBilledSchema,
   ratesSchema,
   type AnswerApprovalInput,
@@ -6,9 +7,12 @@ import {
   type ChargeQuery,
   type NotBilledReason,
   type OpenedCharge,
+  type ReadyChargeQuery,
+  type ReadyCharges,
   type SaveChargeInput,
+  type SaveChargesInput,
 } from '@armoosa/contracts';
-import { together, type Prisma, type Transaction } from '@armoosa/database';
+import { Prisma, together, type Transaction } from '@armoosa/database';
 import {
   calculateCharge,
   can,
@@ -18,11 +22,14 @@ import {
   noShowProblem,
   waitedMinutes,
   type ApprovalStatus,
+  type ChargeLine,
   type ChargeLineType,
   type MileRounding,
   type Rates,
+  type TripStatus,
 } from '@armoosa/domain';
 import { Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { AuditService, changedValues, type AuditValues } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
 import { conflict, invalid, notFound } from '../common/app-error.js';
@@ -64,6 +71,24 @@ const toRates = (row: RateRow): Rates => ({
   noShowCode: row.noShowCode,
 });
 
+type Milestone = Prisma.TripEventGetPayload<object>;
+/** What the prices of some trips depend on, loaded together. */
+interface Facts {
+  readonly arrivals: ReadonlyMap<string, Milestone>;
+  /** The driver left without the passenger. */
+  readonly departures: ReadonlyMap<string, Milestone>;
+  readonly noShowWaitMinutes: number;
+  readonly currency: string;
+}
+interface Route {
+  readonly pickupAddress: string;
+  readonly dropoffAddress: string;
+}
+interface LastRide extends Route {
+  readonly miles: string;
+  readonly day: string;
+}
+
 const toSummary = (charge: Omit<ChargeRow, 'lines' | 'invoice' | 'claim'>) => ({
   total: charge.total.toFixed(2),
   loadedMiles: charge.loadedMiles.toFixed(2),
@@ -90,6 +115,20 @@ const toValues = (charge: {
   notBilledReason: charge.notBilledReason,
 });
 
+const IN_ORDER: Prisma.TripOrderByWithRelationInput[] = [
+  { serviceDate: 'asc' },
+  { pickupAt: 'asc' },
+  { number: 'asc' },
+];
+
+const daysOf = (from: string | undefined, to: string | undefined) => ({
+  ...(from !== undefined && { gte: new Date(from) }),
+  ...(to !== undefined && { lte: new Date(to) }),
+});
+
+const toLineRows = (companyId: string, chargeId: string, lines: readonly ChargeLine[]) =>
+  lines.map((line, index) => ({ ...line, companyId, chargeId, position: index + 1 }));
+
 interface Pricing {
   readonly problem: OpenedCharge['problem'];
   readonly notBilledReason: NotBilledReason | null;
@@ -115,10 +154,7 @@ export class ChargeService {
     };
     const where: Prisma.TripWhereInput = {
       companyId,
-      serviceDate: {
-        ...(from !== undefined && { gte: new Date(from) }),
-        ...(to !== undefined && { lte: new Date(to) }),
-      },
+      serviceDate: daysOf(from, to),
       AND: searchFilter(search),
       OR: {
         TODO: [missing, { charge: { isOutdated: true } }],
@@ -135,7 +171,7 @@ export class ChargeService {
           tx.trip.findMany({
             where,
             include: { ...TRIP_INCLUDE, charge: true },
-            orderBy: [{ serviceDate: 'asc' }, { pickupAt: 'asc' }, { number: 'asc' }],
+            orderBy: IN_ORDER,
             skip: (page - 1) * PAGE_SIZE,
             take: PAGE_SIZE,
           }),
@@ -167,7 +203,10 @@ export class ChargeService {
   open(member: Member, tripId: string): Promise<OpenedCharge> {
     return member.run(async (tx) => {
       const row = await this.find(tx, member.companyId, tripId);
-      const { problem, notBilledReason, source, newRates, waited } = await this.price(tx, row);
+      const { problem, notBilledReason, source, newRates, waited } = this.price(
+        row,
+        await this.facts(tx, member.companyId, [tripId]),
+      );
       await this.audit.record(tx, member, {
         action: 'READ',
         entityType: 'trip',
@@ -175,7 +214,7 @@ export class ChargeService {
       });
       const { charge } = row;
       const approval = row.approvals[0];
-      const last = charge === null ? await this.lastOnSameRoute(tx, row) : null;
+      const lastRide = await this.lastRides(tx, member.companyId, charge === null ? [row] : []);
       return {
         trip: toTrip(row),
         pickedUpAt: isoOf(row.pickedUpAt),
@@ -222,11 +261,7 @@ export class ChargeService {
         claim: charge?.claim
           ? { batchId: charge.claim.batchId, number: charge.claim.number }
           : null,
-        suggestion: {
-          loadedMiles: last?.loadedMiles.toFixed(2) ?? null,
-          milesFrom: last?.trip.serviceDate.toISOString().slice(0, 10) ?? null,
-          waitMinutes: row.status === 'COMPLETED' ? waited : null,
-        },
+        suggestion: this.suggest(row, waited, lastRide),
       };
     });
   }
@@ -238,57 +273,18 @@ export class ChargeService {
       await tx.$queryRaw`SELECT id FROM "trip" WHERE id = ${tripId}::uuid FOR UPDATE`;
       await refuseBilled(tx, companyId, tripId);
       const row = await this.find(tx, companyId, tripId);
-      const { problem, notBilledReason, source, newRates } = await this.price(tx, row);
-      if (source === null) {
-        throw conflict(problem ?? 'no_rate', 'The trip has no price list');
-      }
-      const rates = input.useNewRates && newRates !== null ? newRates : source.rates;
-
-      const driven = row.status === 'COMPLETED';
-      if (driven && Number(rates.perLoadedMile) > 0 && Number(input.loadedMiles) === 0) {
-        throw invalid({ loadedMiles: 'missing' });
-      }
-      const facts = {
-        loadedMiles: driven ? input.loadedMiles : '0',
-        deadheadMiles: driven ? input.deadheadMiles : '0',
-        waitMinutes: driven ? input.waitMinutes : 0,
-      };
-      const { lines, total } = calculateCharge(
-        {
-          ...facts,
-          status: row.status,
-          escorts: row.escorts,
-          noShowProblem: notBilledReason === 'cancelled' ? null : notBilledReason,
-        },
-        rates,
-      );
-      if (total !== input.expectedTotal) {
-        throw conflict('charge_changed', 'The prices or the trip have just changed');
-      }
-
-      const { currency } = await tx.companySettings.findUniqueOrThrow({ where: { companyId } });
-      const data = {
-        ...facts,
-        payerId: source.payerId,
-        rateScheduleId: source.rateScheduleId,
-        rateName: source.rateName,
-        rates: { ...rates },
-        currency,
-        notBilledReason,
-        total,
-        isOutdated: false,
-        savedByName: member.actorName,
-      };
+      const facts = await this.facts(tx, companyId, [tripId]);
+      const { data, lines } = this.calculate(member, row, facts, input);
       const saved = row.charge;
       const draft = saved?.invoice;
       // A draft is for one payer, one period and one currency, and has no free trips.
       const leavesDraft =
         draft != null &&
         (draft.payerId !== data.payerId ||
-          draft.currency !== currency ||
+          draft.currency !== data.currency ||
           row.serviceDate < draft.periodFrom ||
           row.serviceDate > draft.periodTo ||
-          Number(total) === 0);
+          Number(data.total) === 0);
       const { id } = await tx.tripCharge.upsert({
         where: { companyId_tripId: { companyId, tripId } },
         create: { ...data, companyId, tripId },
@@ -296,12 +292,7 @@ export class ChargeService {
       });
       await tx.tripChargeLine.deleteMany({ where: { companyId, chargeId: id } });
       await tx.tripChargeLine.createMany({
-        data: lines.map((line, index) => ({
-          ...line,
-          companyId,
-          chargeId: id,
-          position: index + 1,
-        })),
+        data: toLineRows(companyId, id, lines),
       });
 
       const after = toValues(data);
@@ -317,12 +308,105 @@ export class ChargeService {
     });
   }
 
+  /** Trips without a price that need nothing but the miles. The rest has to be opened. */
+  ready(member: Member, { from, to, search }: ReadyChargeQuery): Promise<ReadyCharges> {
+    const { companyId } = member;
+    const where: Prisma.TripWhereInput = {
+      companyId,
+      status: { in: [...CHARGED_STATUSES] },
+      charge: { is: null },
+      serviceDate: daysOf(from, to),
+      AND: searchFilter(search),
+    };
+    return member.run(async (tx) => {
+      const [total, rows] = await together(
+        () => tx.trip.count({ where }),
+        () =>
+          tx.trip.findMany({
+            where,
+            include: CHARGED_INCLUDE,
+            orderBy: IN_ORDER,
+            take: MAX_CHARGES_AT_ONCE,
+          }),
+      );
+      const facts = await this.facts(
+        tx,
+        companyId,
+        rows.map(({ id }) => id),
+      );
+      const lastRide = await this.lastRides(tx, companyId, rows);
+      const items = rows.flatMap((row) => {
+        const { source, notBilledReason, waited } = this.price(row, facts);
+        // Somebody can still ask for an approval, and a saved price of zero would hide that.
+        return source === null || notBilledReason === 'needs_approval'
+          ? []
+          : [
+              {
+                trip: toTrip(row),
+                rates: source.rates,
+                notBilledReason,
+                suggestion: this.suggest(row, waited, lastRide),
+              },
+            ];
+      });
+      return { items, others: rows.length - items.length, later: total - rows.length };
+    });
+  }
+
+  /** Saves the first prices of many trips. One change by somebody else stops all of them. */
+  saveMany(member: Member, { items }: SaveChargesInput): Promise<void> {
+    const { companyId } = member;
+    const ids = items.map(({ tripId }) => tripId);
+    return member.run(async (tx) => {
+      // Always in the same order, so two people never wait for each other.
+      await tx.$queryRaw`
+        SELECT id FROM "trip" WHERE id = ANY(${ids}::uuid[]) ORDER BY id FOR UPDATE`;
+      const found = await tx.trip.findMany({
+        where: { companyId, id: { in: ids } },
+        include: CHARGED_INCLUDE,
+      });
+      const rows = new Map(found.map((row) => [row.id, row]));
+      const facts = await this.facts(tx, companyId, ids);
+      const charges = items.map(({ tripId, ...input }) => {
+        const row = rows.get(tripId);
+        if (row === undefined) {
+          throw notFound();
+        }
+        if (row.charge !== null || !isCharged(row.status)) {
+          throw conflict('charge_changed', 'One of the trips has just changed');
+        }
+        const values = { ...input, deadheadMiles: '0', useNewRates: false };
+        const charge = this.calculate(member, row, facts, values);
+        if (charge.data.notBilledReason === 'needs_approval') {
+          throw conflict('charge_changed', 'One of the trips waits for an approval now');
+        }
+        return { id: randomUUID(), tripId, ...charge };
+      });
+      await tx.tripCharge.createMany({
+        data: charges.map(({ id, tripId, data }) => ({ ...data, id, companyId, tripId })),
+      });
+      await tx.tripChargeLine.createMany({
+        data: charges.flatMap(({ id, lines }) => toLineRows(companyId, id, lines)),
+      });
+      await this.audit.recordMany(
+        tx,
+        member,
+        charges.map(({ id, data }) => ({
+          action: 'CREATE',
+          entityType: 'trip_charge',
+          entityId: id,
+          after: toValues(data),
+        })),
+      );
+    });
+  }
+
   /** Only for a payer that pays with an approval when no arrival was saved. */
   askApproval(member: Member, tripId: string, reason: string): Promise<void> {
     const { companyId } = member;
     return member.run(async (tx) => {
       const row = await this.lock(tx, companyId, tripId);
-      const { notBilledReason } = await this.price(tx, row);
+      const { notBilledReason } = this.price(row, await this.facts(tx, companyId, [tripId]));
       if (notBilledReason !== 'needs_approval') {
         throw conflict('approval_not_needed', 'This no-show does not wait for an approval');
       }
@@ -413,7 +497,7 @@ export class ChargeService {
   }
 
   /** Which prices count for the trip, and whether it can be billed at all. */
-  private async price(tx: Transaction, row: ChargedRow): Promise<Pricing> {
+  private price(row: ChargedRow, facts: Facts): Pricing {
     const { charge, payer } = row;
     const saved = charge && {
       payerId: charge.payerId,
@@ -432,7 +516,7 @@ export class ChargeService {
       };
     }
 
-    const { waited, notBilledReason } = await this.waiting(tx, row);
+    const { waited, notBilledReason } = this.waiting(row, facts);
     const special = payer?.levelRates.find(
       ({ levelOfServiceId }) => levelOfServiceId === row.levelOfServiceId,
     );
@@ -463,57 +547,160 @@ export class ChargeService {
     };
   }
 
-  private async waiting(
-    tx: Transaction,
+  private waiting(
     row: ChargedRow,
-  ): Promise<Pick<Pricing, 'waited' | 'notBilledReason'>> {
-    const { companyId, id: tripId, payer, pickupAt, pickupUntil } = row;
-    const lastStep = (where: Prisma.TripEventWhereInput) =>
-      tx.tripEvent.findFirst({ where: { companyId, tripId, ...where }, orderBy: { id: 'desc' } });
-    // The same status twice is a change of the driver and not an arrival.
-    const arrival = await lastStep({ toStatus: 'ARRIVED', fromStatus: { not: 'ARRIVED' } });
-    const arrivedAt = arrival && momentOf(arrival);
+    { arrivals, departures, noShowWaitMinutes }: Facts,
+  ): Pick<Pricing, 'waited' | 'notBilledReason'> {
+    const { payer, pickupAt, pickupUntil } = row;
+    const arrival = arrivals.get(row.id);
+    const arrivedAt = arrival === undefined ? null : momentOf(arrival);
     if (row.status !== 'NO_SHOW' || payer === null) {
       return {
         waited: waitedMinutes(arrivedAt, pickupAt, row.pickedUpAt),
         notBilledReason: null,
       };
     }
-    const left = await lastStep({ fromStatus: 'ARRIVED', toStatus: 'NO_SHOW' });
-    const settings = await tx.companySettings.findUniqueOrThrow({ where: { companyId } });
+    const left = departures.get(row.id);
     return {
       waited: null,
       notBilledReason: noShowProblem(
         {
           paysNoShow: payer.paysNoShow,
           reasonBillable: row.noShowReason?.billable ?? false,
-          minWaitMinutes: payer.noShowMinWaitMinutes ?? settings.noShowWaitMinutes,
+          minWaitMinutes: payer.noShowMinWaitMinutes ?? noShowWaitMinutes,
           waitFrom: payer.noShowWaitFrom,
           lateGraceMinutes: payer.noShowLateGraceMinutes,
           evidence: payer.noShowEvidence,
           withoutArrival: payer.noShowWithoutArrival,
           isApproved: row.approvals[0]?.status === 'APPROVED',
         },
-        { arrivedAt, leftAt: left && momentOf(left), pickupAt, pickupUntil },
+        { arrivedAt, leftAt: left === undefined ? null : momentOf(left), pickupAt, pickupUntil },
         { hasLocation: arrival?.latitude != null, hasCall: left?.calledAt != null },
       ),
     };
   }
 
-  /** The last charged trip between the same two addresses. Stops would make it longer. */
-  private lastOnSameRoute(tx: Transaction, row: ChargedRow) {
-    const { companyId, pickupAddress, dropoffAddress, stops } = row;
-    if (row.status !== 'COMPLETED' || stops.length > 0) {
-      return null;
+  /** The price with these miles and minutes. Refused when the person saw another one. */
+  private calculate(member: Member, row: ChargedRow, facts: Facts, input: SaveChargeInput) {
+    const { problem, notBilledReason, source, newRates } = this.price(row, facts);
+    if (source === null) {
+      throw conflict(problem ?? 'no_rate', 'The trip has no price list');
     }
-    return tx.tripCharge.findFirst({
-      where: {
-        companyId,
-        loadedMiles: { gt: 0 },
-        trip: { pickupAddress, dropoffAddress, stops: { none: {} } },
+    const rates = input.useNewRates && newRates !== null ? newRates : source.rates;
+
+    const driven = row.status === 'COMPLETED';
+    if (driven && Number(rates.perLoadedMile) > 0 && Number(input.loadedMiles) === 0) {
+      throw invalid({ loadedMiles: 'missing' });
+    }
+    const ride = {
+      loadedMiles: driven ? input.loadedMiles : '0',
+      deadheadMiles: driven ? input.deadheadMiles : '0',
+      waitMinutes: driven ? input.waitMinutes : 0,
+    };
+    const { lines, total } = calculateCharge(
+      {
+        ...ride,
+        status: row.status,
+        escorts: row.escorts,
+        noShowProblem: notBilledReason === 'cancelled' ? null : notBilledReason,
       },
-      include: { trip: true },
-      orderBy: { updatedAt: 'desc' },
-    });
+      rates,
+    );
+    if (total !== input.expectedTotal) {
+      throw conflict('charge_changed', 'The prices or the trip have just changed');
+    }
+    const data = {
+      ...ride,
+      payerId: source.payerId,
+      rateScheduleId: source.rateScheduleId,
+      rateName: source.rateName,
+      rates: { ...rates },
+      currency: facts.currency,
+      notBilledReason,
+      total,
+      isOutdated: false,
+      savedByName: member.actorName,
+    };
+    return { data, lines };
+  }
+
+  private async facts(
+    tx: Transaction,
+    companyId: string,
+    tripIds: readonly string[],
+  ): Promise<Facts> {
+    const [{ noShowWaitMinutes, currency }, steps] = await together(
+      () => tx.companySettings.findUniqueOrThrow({ where: { companyId } }),
+      () =>
+        tx.tripEvent.findMany({
+          where: {
+            companyId,
+            tripId: { in: [...tripIds] },
+            OR: [
+              // The same status twice is a change of the driver and not an arrival.
+              { toStatus: 'ARRIVED', fromStatus: { not: 'ARRIVED' } },
+              { toStatus: 'NO_SHOW', fromStatus: 'ARRIVED' },
+            ],
+          },
+          orderBy: { id: 'asc' },
+        }),
+    );
+    // Of each trip the last one counts.
+    const last = (status: TripStatus) =>
+      new Map(
+        steps.filter(({ toStatus }) => toStatus === status).map((step) => [step.tripId, step]),
+      );
+    return {
+      arrivals: last('ARRIVED'),
+      departures: last('NO_SHOW'),
+      noShowWaitMinutes,
+      currency,
+    };
+  }
+
+  private suggest(
+    row: ChargedRow,
+    waited: number | null,
+    lastRide: (route: Route) => LastRide | undefined,
+  ): OpenedCharge['suggestion'] {
+    if (row.status !== 'COMPLETED') {
+      return { loadedMiles: null, milesFrom: null, waitMinutes: null };
+    }
+    const ownMiles = row.payerMiles?.toFixed(2) ?? null;
+    const last = ownMiles === null && row.stops.length === 0 ? lastRide(row) : undefined;
+    return {
+      loadedMiles: ownMiles ?? last?.miles ?? null,
+      milesFrom: last?.day ?? null,
+      waitMinutes: waited,
+    };
+  }
+
+  /** The last charged trips between the same two addresses. Stops would make them longer. */
+  private async lastRides(tx: Transaction, companyId: string, routes: readonly Route[]) {
+    const keyOf = (route: Route) => JSON.stringify([route.pickupAddress, route.dropoffAddress]);
+    const asked = [...new Map(routes.map((route) => [keyOf(route), route])).values()].map(
+      ({ pickupAddress, dropoffAddress }) => Prisma.sql`(${pickupAddress}, ${dropoffAddress})`,
+    );
+    const rides =
+      asked.length === 0
+        ? []
+        : await tx.$queryRaw<LastRide[]>`
+          SELECT DISTINCT ON (t."pickup_address", t."dropoff_address")
+            t."pickup_address" AS "pickupAddress",
+            t."dropoff_address" AS "dropoffAddress",
+            c."loaded_miles"::text AS "miles",
+            t."service_date"::text AS "day"
+          FROM "trip_charge" c
+          JOIN "trip" t ON t."company_id" = c."company_id" AND t."id" = c."trip_id"
+          WHERE c."company_id" = ${companyId}::uuid
+            AND c."loaded_miles" > 0
+            AND (t."pickup_address", t."dropoff_address") IN (${Prisma.join(asked)})
+            AND NOT EXISTS (
+              SELECT 1 FROM "trip_stop" s
+              WHERE s."company_id" = t."company_id" AND s."trip_id" = t."id"
+            )
+          ORDER BY t."pickup_address", t."dropoff_address", c."updated_at" DESC`;
+    const byRoute = new Map(rides.map((ride) => [keyOf(ride), ride]));
+    return (route: Route) => byRoute.get(keyOf(route));
   }
 }

@@ -18,6 +18,11 @@ export const miles = decimalText(4, 2).refine((value) => Number(value) <= 2000, 
   message: 'unlikely_miles',
 });
 
+export const optionalMiles = z
+  .union([z.literal(''), miles])
+  .nullish()
+  .transform((value) => value || null);
+
 export const optionalEmail = z
   .union([z.literal(''), z.string().trim().toLowerCase().pipe(z.email())])
   .nullish()

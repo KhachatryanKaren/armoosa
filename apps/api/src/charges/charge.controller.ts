@@ -3,12 +3,17 @@ import {
   askApprovalSchema,
   chargeQuerySchema,
   idSchema,
+  readyChargeQuerySchema,
   saveChargeSchema,
+  saveChargesSchema,
   type AnswerApprovalInput,
   type ChargePage,
   type ChargeQuery,
   type OpenedCharge,
+  type ReadyChargeQuery,
+  type ReadyCharges,
   type SaveChargeInput,
+  type SaveChargesInput,
 } from '@armoosa/contracts';
 import {
   Body,
@@ -35,6 +40,25 @@ export class ChargeController {
     @Query({ schema: chargeQuerySchema }) query: ChargeQuery,
   ): Promise<ChargePage> {
     return this.charges.list(member, query);
+  }
+
+  @Get('charges/ready')
+  @Requires('invoices:edit')
+  ready(
+    @CurrentMember() member: Member,
+    @Query({ schema: readyChargeQuerySchema }) query: ReadyChargeQuery,
+  ): Promise<ReadyCharges> {
+    return this.charges.ready(member, query);
+  }
+
+  @Post('charges')
+  @Requires('invoices:edit')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  saveMany(
+    @CurrentMember() member: Member,
+    @Body({ schema: saveChargesSchema }) input: SaveChargesInput,
+  ): Promise<void> {
+    return this.charges.saveMany(member, input);
   }
 
   @Get('charges/:tripId')

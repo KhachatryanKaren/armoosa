@@ -70,7 +70,7 @@ interface ChargeFormProps {
 }
 
 /** Without the zeros that nobody types: `6.20` is `6.2`, and `0.00` is empty. */
-const toTyped = (value: string | null | undefined) =>
+export const toTyped = (value: string | null | undefined) =>
   value == null || Number(value) === 0 ? '' : String(Number(value));
 
 function ChargeForm({
@@ -267,9 +267,11 @@ function ChargeForm({
               'loadedMiles',
               loadedMiles,
               setLoadedMiles,
-              charge === null && suggestion.milesFrom !== null
-                ? t('milesFrom', { day: format.day(suggestion.milesFrom) })
-                : undefined,
+              charge !== null || suggestion.loadedMiles === null
+                ? undefined
+                : suggestion.milesFrom === null
+                  ? t('milesOfPayer')
+                  : t('milesFrom', { day: format.day(suggestion.milesFrom) }),
             )}
             {number('deadheadMiles', deadheadMiles, setDeadheadMiles)}
             {number(

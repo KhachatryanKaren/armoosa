@@ -100,6 +100,7 @@ export function TripDetails({
     ],
     [t('payer'), trip.payerName],
     [text.field('payerTripNumber'), trip.payerTripNumber],
+    [text.field('payerMiles'), trip.payerMiles && format.number(Number(trip.payerMiles))],
     [text.field('authorizationId'), authorization],
     [t('phone'), trip.memberPhone && phoneText(trip.memberPhone)],
     [t('run'), trip.runName ?? (trip.isOutside ? t('outside.short') : t('noRun'))],

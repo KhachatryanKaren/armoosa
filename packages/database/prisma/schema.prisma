@@ -962,6 +962,8 @@ model Trip {
   authorizationId   String?    @map("authorization_id") @db.Uuid
   /// The number that a broker or another payer gave to this trip.
   payerTripNumber   String?    @map("payer_trip_number")
+  /// Miles that the payer counts for this trip. The price can use them.
+  payerMiles        Decimal?   @map("payer_miles") @db.Decimal(6, 2)
   escorts           Int
   careAttendants    Int        @map("care_attendants")
   notes             String?

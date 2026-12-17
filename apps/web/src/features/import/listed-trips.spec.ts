@@ -92,6 +92,7 @@ describe('a list of trips', () => {
       memberNumber: 'M-77',
       birthDate: '1950-02-03',
       phone: null,
+      payerMiles: null,
       pickupLabel: null,
       pickupAddress: '1 Main St, Glendale, CA 91203',
       dropoffLabel: null,
@@ -122,6 +123,17 @@ describe('a list of trips', () => {
     expect(countAppointmentOnly(rows)).toBe(
       pickup === '' && /^(10|00:3)/.test(appointment) ? 1 : 0,
     );
+  });
+
+  it.each([
+    ['7.456', '7.46'],
+    ['12', '12'],
+    ['0', ''],
+    ['', ''],
+    ['far', 'far'],
+  ])('with the miles %j', (miles, expected) => {
+    const { rows } = read(['Date', 'Name', 'Mileage'], ['1/20/2035', 'Mary Stone', miles]);
+    expect(rows[0] && toListedTrip(rows[0], RULES)).toMatchObject({ payerMiles: expected });
   });
 
   it('never invents an address or hides a cancelled trip', () => {

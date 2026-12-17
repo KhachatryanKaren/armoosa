@@ -47,6 +47,7 @@ const TEXT_FIELDS = [
   'payerId',
   'authorizationId',
   'payerTripNumber',
+  'payerMiles',
   'escorts',
   'careAttendants',
   'notes',
@@ -159,6 +160,7 @@ export function TripForm({
       // A hidden old time must not be saved with a will-call.
       pickupTime: values.willCall ? '' : values.pickupTime,
       windowMinutes: numberOf(values.windowMinutes),
+      payerMiles: values.payerMiles.trim().replace(',', '.'),
       escorts: numberOf(values.escorts),
       careAttendants: numberOf(values.careAttendants),
     }),
@@ -369,6 +371,7 @@ export function TripForm({
             />
           </div>
           {input('payerTripNumber')}
+          {input('payerMiles', 'text', { hint: t('milesHint') })}
           {input('escorts', 'number')}
           {input('careAttendants', 'number')}
           <Field
