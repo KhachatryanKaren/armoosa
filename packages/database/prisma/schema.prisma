@@ -1021,6 +1021,7 @@ model Trip {
   approvals       NoShowApproval[]
   adjustments     ReportAdjustment[]
   signatures      TripSignature[]
+  messages        DriverMessage[]
 
   @@unique([companyId, id])
   @@unique([companyId, number])
@@ -1681,6 +1682,8 @@ model DriverMessage {
   id         String    @id @default(uuid(7)) @db.Uuid
   companyId  String    @map("company_id") @db.Uuid
   driverId   String    @map("driver_id") @db.Uuid
+  /// Only for a message about one trip. The driver stays, also when the trip moves to another one.
+  tripId     String?   @map("trip_id") @db.Uuid
   /// Otherwise it is from the office.
   byDriver   Boolean   @map("by_driver")
   authorId   String    @map("author_id") @db.Uuid
@@ -1696,9 +1699,11 @@ model DriverMessage {
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
   driver  Driver  @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  trip    Trip?   @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([companyId, driverId, requestId])
   @@index([companyId, driverId, id])
+  @@index([companyId, tripId, id])
   @@map("driver_message")
 }
 

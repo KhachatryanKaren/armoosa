@@ -59,6 +59,8 @@ interface FrameProps {
     readonly error: unknown;
   };
   readonly messages: readonly ShownMessage[];
+  /** Instead of the messages while there are none. */
+  readonly empty?: string;
   readonly hasMore: boolean;
   readonly count: number;
   readonly onCount: (count: number) => void;
@@ -74,6 +76,7 @@ export function Frame({
   aside,
   query,
   messages,
+  empty,
   hasMore,
   count,
   onCount,
@@ -111,7 +114,7 @@ export function Frame({
         {query.error !== null && <Notice tone="danger">{errorText(query.error)}</Notice>}
         {query.isPending && <Skeleton />}
         {!query.isPending && query.error === null && messages.length === 0 && (
-          <p className="text-muted m-auto">{t('none')}</p>
+          <p className="text-muted m-auto text-center">{empty ?? t('none')}</p>
         )}
         {hasMore && count < MOST_MESSAGES && (
           <Button

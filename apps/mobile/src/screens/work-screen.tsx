@@ -16,7 +16,7 @@ import { useWork, type WatchOffice } from '../work/use-work';
 import type { WorkSnapshot, WorkStore } from '../work/work-store';
 import { FinishForm } from './finish-form';
 import { InspectionForm } from './inspection-form';
-import { MessageNotice, MessagesScreen } from './messages-screen';
+import { MessageNotice, MessagesScreen, type TripPlace } from './messages-screen';
 import { PlanNotice } from './plan-notice';
 import { RunCard } from './run-card';
 import { TripScreen } from './trip-screen';
@@ -39,7 +39,7 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
   } | null>(null);
   const [finishingId, setFinishingId] = useState<string | null>(null);
   const { work } = snapshot;
-  const [readsMessages, setReadsMessages] = useState(false);
+  const [messages, setMessages] = useState<'all' | TripPlace | null>(null);
   const notices = work !== null && (
     <>
       <PlanNotice
@@ -47,11 +47,11 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
         timezone={work.timezone}
         onRead={() => store.confirmPlan()}
       />
-      <MessageNotice unread={work.unreadMessages} onOpen={() => setReadsMessages(true)} />
+      <MessageNotice unread={work.unreadMessages} onOpen={() => setMessages('all')} />
     </>
   );
   const isInside =
-    openedId !== null || inspecting !== null || finishingId !== null || readsMessages;
+    openedId !== null || inspecting !== null || finishingId !== null || messages !== null;
 
   // The back button of Android goes to the list and does not close the app.
   useEffect(() => {
@@ -62,21 +62,22 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
       setOpenedId(null);
       setInspecting(null);
       setFinishingId(null);
-      setReadsMessages(false);
+      setMessages(null);
       return true;
     });
     return () => listener.remove();
   }, [isInside]);
 
   // Above an opened trip, which is still there afterwards.
-  if (work !== null && readsMessages) {
+  if (work !== null && messages !== null) {
     return (
       <MessagesScreen
         account={account}
         timezone={work.timezone}
         version={work}
+        trip={messages === 'all' ? null : messages}
         onRead={() => void store.sync()}
-        onBack={() => setReadsMessages(false)}
+        onBack={() => setMessages(null)}
       />
     );
   }
@@ -97,6 +98,7 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
         following={run.trips.find(({ status }) => driverSteps(status).length > 0) ?? null}
         onOpen={setOpenedId}
         onBack={() => setOpenedId(null)}
+        onMessage={() => setMessages({ id: trip.id, number: trip.number })}
         onStep={(step: Omit<StepAction, 'id' | 'kind' | 'runId' | 'tripId'>) =>
           store.add({ ...step, id: randomId(), kind: 'step', runId: run.id, tripId: trip.id })
         }
@@ -149,9 +151,7 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
       {notices}
       <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 40 }}>
         <Header account={account} snapshot={snapshot} store={store} onSignOut={onSignOut} />
-        {work !== null && (
-          <Button title={texts.messages.open} onPress={() => setReadsMessages(true)} />
-        )}
+        {work !== null && <Button title={texts.messages.open} onPress={() => setMessages('all')} />}
         {recording !== null && <RecordingNotice status={recording} />}
         {snapshot.problem !== null && <Notice tone="danger">{errorText(snapshot.problem)}</Notice>}
         {snapshot.refusals.map(({ action, code }) => (

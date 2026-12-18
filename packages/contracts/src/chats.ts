@@ -47,6 +47,8 @@ export const chatsSchema = z.array(chatSchema);
 export const driverChatsSchema = z.object({
   /** Messages of the office to this driver alone. */
   officeUnread: z.int(),
+  /** Trips with messages, the newest first. */
+  trips: z.array(z.object({ tripId: idSchema, number: z.int(), unread: z.int() })),
   chats: chatsSchema,
 });
 export type DriverChats = z.infer<typeof driverChatsSchema>;

@@ -5,9 +5,12 @@ import {
   createdChatSchema,
   messageThreadsSchema,
   openedChatSchema,
+  openedTripChatSchema,
+  tripChatsSchema,
   type ChatTextInput,
   type GroupInput,
   type OfficeMessageInput,
+  type TripMessageInput,
 } from '@armoosa/contracts';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCompany } from '@/features/auth/session';
@@ -38,11 +41,24 @@ export function useChats() {
   });
 }
 
+/** The trips about which the office or a driver wrote. */
+export function useTripChats() {
+  const { can, path } = useCompany();
+  const url = path('trip-chats');
+  return useQuery({
+    queryKey: [url],
+    enabled: can('dispatch:view'),
+    queryFn: () => api.get(url, tripChatsSchema),
+    refetchInterval: REFRESH_MS,
+  });
+}
+
 /** How many messages wait for this person. */
 export function useUnread(): number {
   const threads = useThreads().data ?? [];
+  const trips = useTripChats().data ?? [];
   const chats = useChats().data ?? [];
-  return [...threads, ...chats].reduce((sum, { unread }) => sum + unread, 0);
+  return [...threads, ...trips, ...chats].reduce((sum, { unread }) => sum + unread, 0);
 }
 
 export function useConversation(driverId: string, count: number) {
@@ -68,6 +84,19 @@ export function useOpenedChat(id: string, count: number) {
   });
 }
 
+/** Also for a trip about which nobody wrote yet. */
+export function useOpenedTripChat(tripId: string | null, count: number) {
+  const { can, path } = useCompany();
+  const url = path('trip-chats');
+  return useQuery({
+    queryKey: [url, tripId, count],
+    enabled: tripId !== null && can('dispatch:view'),
+    queryFn: () => api.get(`${url}/${tripId}?count=${count}`, openedTripChatSchema),
+    placeholderData: keepPreviousData,
+    refetchInterval: REFRESH_MS,
+  });
+}
+
 /** Everybody who can be in a group. */
 export function usePeople() {
   const url = useCompany().path('chats/people');
@@ -76,7 +105,7 @@ export function usePeople() {
 
 /** Refreshes the list and what is open in it. */
 function useChange<Input, Result>(
-  list: 'messages' | 'chats',
+  list: 'messages' | 'trip-chats' | 'chats',
   change: (url: string, input: Input) => Promise<Result>,
 ) {
   const url = useCompany().path(list);
@@ -93,6 +122,16 @@ export const useSendToDrivers = () =>
 export const useReadDriver = (driverId: string) =>
   useChange('messages', (url, lastId: string) =>
     api.send('POST', `${url}/${driverId}/read`, { lastId }),
+  );
+
+export const useSendToTripChat = (tripId: string) =>
+  useChange('trip-chats', (url, input: TripMessageInput) =>
+    api.send('POST', `${url}/${tripId}`, input),
+  );
+
+export const useReadTripChat = (tripId: string) =>
+  useChange('trip-chats', (url, lastId: string) =>
+    api.send('POST', `${url}/${tripId}/read`, { lastId }),
   );
 
 export const useSendToChat = (id: string) =>

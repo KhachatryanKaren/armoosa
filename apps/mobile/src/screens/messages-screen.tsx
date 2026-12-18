@@ -1,8 +1,10 @@
 import {
   conversationSchema,
   driverChatsSchema,
+  driverTripChatSchema,
   MOST_MESSAGE_LETTERS,
   openedChatSchema,
+  type Conversation,
   type DriverChats,
 } from '@armoosa/contracts';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
@@ -42,8 +44,15 @@ interface MessagesScreenProps {
   readonly timezone: string;
   /** Changes whenever the office may have written something. */
   readonly version: unknown;
+  /** Opened from this trip, and back leads to it again. */
+  readonly trip: TripPlace | null;
   readonly onRead: () => void;
   readonly onBack: () => void;
+}
+
+export interface TripPlace {
+  readonly id: string;
+  readonly number: number;
 }
 
 /** One conversation as the screen shows it. */
@@ -57,6 +66,7 @@ interface Shown {
   }[];
   /** The newest message that the driver has not seen yet. */
   readonly unreadId: string | null;
+  readonly mayWrite: boolean;
 }
 
 /** Where a conversation is on the server. */
@@ -67,8 +77,7 @@ interface Place {
   readonly read: (path: string, timezone: string) => Promise<Shown>;
 }
 
-async function readOffice(path: string, timezone: string): Promise<Shown> {
-  const { messages } = await api.get(path, conversationSchema);
+function showOffice({ messages }: Conversation, timezone: string, mayWrite: boolean): Shown {
   const last = messages.findLast(({ byDriver }) => !byDriver);
   return {
     messages: messages.map(({ id, byDriver, text, authorName, sentAt, readAt }) => ({
@@ -83,7 +92,16 @@ async function readOffice(path: string, timezone: string): Promise<Shown> {
       ],
     })),
     unreadId: last?.readAt === null ? last.id : null,
+    mayWrite,
   };
+}
+
+const readOffice = async (path: string, timezone: string): Promise<Shown> =>
+  showOffice(await api.get(path, conversationSchema), timezone, true);
+
+async function readTrip(path: string, timezone: string): Promise<Shown> {
+  const chat = await api.get(path, driverTripChatSchema);
+  return showOffice(chat, timezone, chat.mayWrite);
 }
 
 /** `hasUnread` comes from the list, because a group does not say it for each message. */
@@ -105,6 +123,7 @@ const readChat =
       unreadId: hasUnread
         ? (messages.findLast(({ isOwn, event }) => !isOwn && event === null)?.id ?? null)
         : null,
+      mayWrite: true,
     };
   };
 
@@ -112,13 +131,14 @@ const problemOf = (error: unknown): string =>
   error instanceof RefusedError ? error.code : 'unreachable';
 
 /**
- * The messages with the office, and the groups of the driver. They need internet, so nothing is
+ * The messages with the office, also about trips, and the groups of the driver. They need internet, so nothing is
  * saved on the phone.
  */
 export function MessagesScreen({
   account,
   timezone,
   version,
+  trip,
   onRead,
   onBack,
 }: MessagesScreenProps) {
@@ -153,8 +173,15 @@ export function MessagesScreen({
     sendPath: `${path}/messages`,
     read: readOffice,
   };
+  const placeOfTrip = ({ id, number }: TripPlace): Place => ({
+    title: texts.messages.trip(number),
+    path: `${path}/trip-chats/${id}`,
+    sendPath: `${path}/trip-chats/${id}`,
+    read: readTrip,
+  });
   const chat = found?.chats.find(({ id }) => id === openedId);
-  const hasGroups = (found?.chats.length ?? 0) > 0;
+  const tripChat = found?.trips.find(({ tripId }) => tripId === openedId);
+  const hasMore = found !== null && found.chats.length + found.trips.length > 0;
   const place =
     chat !== undefined
       ? {
@@ -163,10 +190,24 @@ export function MessagesScreen({
           sendPath: `${path}/chats/${chat.id}/messages`,
           read: readChat(chat.unread > 0),
         }
-      : openedId === OFFICE || (openedId === null && found !== null && !hasGroups)
-        ? office
-        : null;
+      : tripChat !== undefined
+        ? placeOfTrip({ id: tripChat.tripId, number: tripChat.number })
+        : openedId === OFFICE || (openedId === null && found !== null && !hasMore)
+          ? office
+          : null;
 
+  if (trip !== null) {
+    return (
+      <ConversationScreen
+        place={placeOfTrip(trip)}
+        timezone={timezone}
+        version={version}
+        onRead={onRead}
+        backTitle={texts.back}
+        onBack={onBack}
+      />
+    );
+  }
   if (place !== null) {
     return (
       <ConversationScreen
@@ -175,8 +216,8 @@ export function MessagesScreen({
         timezone={timezone}
         version={found}
         onRead={onRead}
-        backTitle={hasGroups ? texts.messages.all : texts.back}
-        onBack={hasGroups ? () => setOpenedId(null) : onBack}
+        backTitle={hasMore ? texts.messages.all : texts.back}
+        onBack={hasMore ? () => setOpenedId(null) : onBack}
       />
     );
   }
@@ -209,6 +250,11 @@ function ChatList({ found, problem, isGone, onOpen, onBack }: ChatListProps) {
       ? []
       : [
           { id: OFFICE, name: texts.messages.office, unread: found.officeUnread },
+          ...found.trips.map(({ tripId, number, unread }) => ({
+            id: tripId,
+            name: texts.messages.trip(number),
+            unread,
+          })),
           ...found.chats.map(({ id, name, unread }) => ({
             id,
             name: name ?? texts.messages.title,
@@ -354,24 +400,30 @@ function ConversationScreen({
         );
       })}
       {problem !== null && <ProblemNotice problem={problem} />}
-      <Input
-        label={texts.messages.write}
-        value={text}
-        onChangeText={(value) => {
-          setText(value);
-          // Another text is another message.
-          requestId.current = null;
-        }}
-        maxLength={MOST_MESSAGE_LETTERS}
-        multiline
-      />
-      <Button
-        kind="primary"
-        title={texts.messages.send}
-        busy={isSending}
-        disabled={text.trim() === ''}
-        onPress={() => void send()}
-      />
+      {shown?.mayWrite === false ? (
+        <Label tone="muted">{texts.messages.tripMoved}</Label>
+      ) : (
+        <>
+          <Input
+            label={texts.messages.write}
+            value={text}
+            onChangeText={(value) => {
+              setText(value);
+              // Another text is another message.
+              requestId.current = null;
+            }}
+            maxLength={MOST_MESSAGE_LETTERS}
+            multiline
+          />
+          <Button
+            kind="primary"
+            title={texts.messages.send}
+            busy={isSending}
+            disabled={text.trim() === ''}
+            onPress={() => void send()}
+          />
+        </>
+      )}
       <Button title={backTitle} onPress={onBack} />
     </ScrollView>
   );

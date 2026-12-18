@@ -18,6 +18,7 @@ import type { Member } from '../auth/access.js';
 import { conflict, invalid, notFound } from '../common/app-error.js';
 import { decrypt, encrypt } from '../common/encryption.js';
 import { unreadByDriver } from '../messages/message.service.js';
+import { tripChats } from '../messages/trip-chat.service.js';
 import { personName } from '../trips/trip-data.js';
 
 /** People write about passengers here, so the text is encrypted like a note. */
@@ -82,8 +83,14 @@ export class ChatService {
   }
 
   listForDriver(member: Member, driverId: string): Promise<DriverChats> {
+    const { companyId } = member;
     return member.run(async (tx) => ({
-      officeUnread: await unreadByDriver(tx, member.companyId, driverId),
+      officeUnread: await unreadByDriver(tx, companyId, driverId, { tripId: null }),
+      trips: (await tripChats(tx, companyId, driverId)).map(({ tripId, number, unread }) => ({
+        tripId,
+        number,
+        unread,
+      })),
       chats: await this.chatsOf(tx, member),
     }));
   }

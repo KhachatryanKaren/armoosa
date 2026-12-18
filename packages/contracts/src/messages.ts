@@ -43,6 +43,43 @@ export const messageThreadSchema = z.object({
 export type MessageThread = z.infer<typeof messageThreadSchema>;
 export const messageThreadsSchema = z.array(messageThreadSchema);
 
+/** The chat of one trip in the list of the office. Only trips about which somebody wrote. */
+export const tripChatSchema = z.object({
+  tripId: idSchema,
+  number: z.int(),
+  driverName: z.string().nullable(),
+  unread: z.int(),
+  last: messageSchema.pick({ authorName: true, text: true, sentAt: true }),
+});
+export type TripChat = z.infer<typeof tripChatSchema>;
+export const tripChatsSchema = z.array(tripChatSchema);
+
+export const openedTripChatSchema = z.object({
+  number: z.int(),
+  /** Who has the trip now and gets the next message. */
+  driver: z
+    .object({
+      id: idSchema,
+      name: z.string(),
+      phone: z.string().nullable(),
+      hasLogin: z.boolean(),
+    })
+    .nullable(),
+  messages: z.array(
+    /** The trip may have moved, so each message says whose it is. */
+    messageSchema.extend({ driverId: idSchema, driverName: z.string() }),
+  ),
+  hasMore: z.boolean(),
+});
+export type OpenedTripChat = z.infer<typeof openedTripChatSchema>;
+
+/** For the driver: only the own messages with the office. */
+export const driverTripChatSchema = conversationSchema.extend({
+  /** Not when the trip has moved to another driver. */
+  mayWrite: z.boolean(),
+});
+export type DriverTripChat = z.infer<typeof driverTripChatSchema>;
+
 export const conversationQuerySchema = z.object({
   count: z.coerce.number().int().min(1).max(MOST_MESSAGES).default(FIRST_MESSAGES),
 });
@@ -61,6 +98,10 @@ export const officeMessageSchema = driverMessageSchema.extend({
     .refine((ids) => new Set(ids).size === ids.length, { message: 'invalid_value' }),
 });
 export type OfficeMessageInput = z.infer<typeof officeMessageSchema>;
+
+/** To the driver whom the office sees on the page. Refused when the trip has moved. */
+export const tripMessageSchema = driverMessageSchema.extend({ driverId: idSchema });
+export type TripMessageInput = z.infer<typeof tripMessageSchema>;
 
 /** Up to this message. A newer one may have come that nobody has seen yet. */
 export const readMessagesSchema = z.object({ lastId: idSchema });

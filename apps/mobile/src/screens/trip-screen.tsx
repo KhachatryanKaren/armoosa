@@ -25,6 +25,7 @@ interface TripScreenProps {
   readonly following: DriverTrip | null;
   readonly onOpen: (tripId: string) => void;
   readonly onBack: () => void;
+  readonly onMessage: () => void;
   readonly onStep: (step: NewStep) => void;
 }
 
@@ -49,6 +50,7 @@ export function TripScreen({
   following,
   onOpen,
   onBack,
+  onMessage,
   onStep,
 }: TripScreenProps) {
   const { timezone, noShowWaitMinutes, noShowReasons, asksOdometer } = work;
@@ -193,6 +195,7 @@ export function TripScreen({
           {passengerPhone !== null && (
             <Button title={texts.trip.call} onPress={() => call(passengerPhone)} />
           )}
+          <Button title={texts.messages.aboutTrip} onPress={onMessage} />
         </Card>
       </ScrollView>
       <View style={{ padding: 16, gap: 10 }}>

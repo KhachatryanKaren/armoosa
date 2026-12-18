@@ -62,6 +62,8 @@ import { TeamController } from './team/team.controller.js';
 import { TeamService } from './team/team.service.js';
 import { DriverMessageController, MessageController } from './messages/message.controller.js';
 import { MessageService } from './messages/message.service.js';
+import { DriverTripChatController, TripChatController } from './messages/trip-chat.controller.js';
+import { TripChatService } from './messages/trip-chat.service.js';
 import { OdometerController } from './vehicles/odometer.controller.js';
 import { TripController } from './trips/trip.controller.js';
 import { PassengerService } from './trips/passenger.service.js';
@@ -104,6 +106,8 @@ import { TripService } from './trips/trip.service.js';
     AlertController,
     MessageController,
     DriverMessageController,
+    TripChatController,
+    DriverTripChatController,
     ChatController,
     DriverChatController,
     ChangeController,
@@ -148,6 +152,7 @@ import { TripService } from './trips/trip.service.js';
     DriverService,
     AlertService,
     MessageService,
+    TripChatService,
     ChatService,
   ],
 })

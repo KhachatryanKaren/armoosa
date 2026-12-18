@@ -73,7 +73,10 @@ export const texts = {
     newInChat: (count: number) => (count === 1 ? '1 new message' : `${count} new messages`),
     you: 'You',
     write: 'Message',
-    gone: 'You are not in this group any more.',
+    gone: 'This conversation is not open for you any more.',
+    trip: (number: number) => `Trip ${number}`,
+    aboutTrip: 'Message the office about this trip',
+    tripMoved: 'This trip is not yours any more. You can only read your messages about it.',
     all: 'All messages',
     events: {
       CREATED: (author: string, text: string) => `${author} created the group “${text}”`,

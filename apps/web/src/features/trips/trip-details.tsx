@@ -2,10 +2,11 @@
 
 import type { OpenedTrip } from '@armoosa/contracts';
 import { canEditTrip, isCharged, isFinished, nextSteps, type TripStatus } from '@armoosa/domain';
+import { MessageSquare } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
-import { Button } from '@/components/button';
+import { Button, buttonClasses } from '@/components/button';
 import { Badge, Notice } from '@/components/feedback';
 import { Field, fieldAria, Input } from '@/components/field';
 import { Drawing } from '@/components/drawing';
@@ -123,6 +124,15 @@ export function TripDetails({
           <span className="flex items-center gap-2">
             {trip.isCorrected && <Badge>{t('corrected')}</Badge>}
             <TripStatusBadge status={trip.status} />
+            {can('dispatch:view') && (trip.runName !== null || done.driverName !== null) && (
+              <Link
+                href={`/${company.slug}/messages?trip=${trip.id}`}
+                className={buttonClasses('secondary', 'min-h-9 px-3')}
+              >
+                <MessageSquare aria-hidden className="size-4" />
+                {t('chat')}
+              </Link>
+            )}
           </span>
         </div>
         {trip.memberAlert !== null && <Notice tone="warning">{trip.memberAlert}</Notice>}

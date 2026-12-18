@@ -13,47 +13,81 @@ import { Page, Panel } from '@/components/layout';
 import { useCompany } from '@/features/auth/session';
 import { todayIn, useFormat } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
-import { Avatar } from './avatar';
+import { Avatar, type AvatarKind } from './avatar';
 import { ChatConversation } from './chat-conversation';
 import { ComposeSheet } from './compose-sheet';
 import { DriverConversation } from './driver-conversation';
+import { FIRST_COUNT } from './frame';
 import { GroupSheet } from './group-sheet';
-import { useChats, useThreads } from './queries';
+import { useChats, useOpenedTripChat, useThreads, useTripChats } from './queries';
+import { TripConversation } from './trip-conversation';
 import { useChatText } from './use-chat-text';
 
 interface Row {
   /** The end of the address that opens it. */
   readonly query: string;
   readonly title: string;
-  readonly isGroup: boolean;
+  readonly kind: AvatarKind;
+  /** More words that find it. */
+  readonly words?: string;
   readonly preview: string;
   readonly sentAt: string | null;
   readonly unread: number;
 }
 
-/** The opened conversation is in the address, so the board can lead to it. */
+/** The opened conversation is in the address, so the board and a trip can lead to it. */
 export function MessagesPage() {
   const t = useTranslations('messages');
   const errorText = useErrorText();
   const { can } = useCompany();
   const params = useSearchParams();
   const threads = useThreads();
+  const trips = useTripChats();
   const chats = useChats();
+  const tripId = params.get('trip');
+  // The same question as the one of the opened conversation, so it is sent once.
+  const openedTrip = useOpenedTripChat(tripId, FIRST_COUNT);
   const { titleOf, previewOf } = useChatText();
   const [search, setSearch] = useState('');
   const [sheet, setSheet] = useState<'compose' | 'group' | null>(null);
 
   const thread = threads.data?.find(({ driverId }) => driverId === params.get('driver'));
   const chat = chats.data?.find(({ id }) => id === params.get('chat'));
-  const opened = thread ?? chat;
-  const isPending = chats.isPending || (threads.isPending && can('dispatch:view'));
-  const error = chats.error ?? threads.error;
+  const showsTrip = tripId !== null && can('dispatch:view');
+  const isOpen = showsTrip || thread !== undefined || chat !== undefined;
+  const isPending =
+    chats.isPending || ((threads.isPending || trips.isPending) && can('dispatch:view'));
+  const error = chats.error ?? threads.error ?? trips.error;
 
+  const isNewTrip =
+    openedTrip.data !== undefined && trips.data?.every((trip) => trip.tripId !== tripId) === true;
   const rows: readonly Row[] = [
+    ...(isNewTrip
+      ? [
+          {
+            query: `trip=${tripId}`,
+            title: t('trip', { number: openedTrip.data.number }),
+            kind: 'trip' as const,
+            words: openedTrip.data.driver?.name ?? '',
+            preview: t('tripWaits'),
+            sentAt: null,
+            unread: 0,
+          },
+        ]
+      : []),
+    ...(trips.data ?? []).map(({ tripId: id, number, driverName, last, unread }) => ({
+      query: `trip=${id}`,
+      title: t('trip', { number }),
+      kind: 'trip' as const,
+      words: driverName ?? '',
+      preview: t('lastOf', { author: last.authorName.split(' ')[0] ?? '', text: last.text }),
+      sentAt: last.sentAt,
+      unread,
+    })),
     ...(threads.data ?? []).map(({ driverId, driverName, last, unread }) => ({
       query: `driver=${driverId}`,
       title: driverName,
-      isGroup: false,
+      kind: 'person' as const,
       preview:
         last === null
           ? t('none')
@@ -69,14 +103,14 @@ export function MessagesPage() {
       .map((one) => ({
         query: `chat=${one.id}`,
         title: titleOf(one),
-        isGroup: one.name !== null,
+        kind: one.name === null ? ('person' as const) : ('group' as const),
         preview: previewOf(one),
         sentAt: one.last?.sentAt ?? null,
         unread: one.unread,
       })),
   ].sort((one, other) => (other.sentAt ?? '').localeCompare(one.sentAt ?? ''));
-  const shown = rows.filter(({ title }) =>
-    title.toLowerCase().includes(search.trim().toLowerCase()),
+  const shown = rows.filter(({ title, words = '' }) =>
+    `${title} ${words}`.toLowerCase().includes(search.trim().toLowerCase()),
   );
 
   return (
@@ -87,7 +121,7 @@ export function MessagesPage() {
           <div
             className={classes(
               'border-line flex min-h-0 flex-col md:border-r',
-              opened !== undefined && 'max-md:hidden',
+              isOpen && 'max-md:hidden',
             )}
           >
             <header className="flex items-center gap-1 px-3 pt-3 pb-2">
@@ -130,8 +164,10 @@ export function MessagesPage() {
               <ConversationList rows={shown} current={params.toString()} />
             </div>
           </div>
-          <div className={classes('min-h-0 min-w-0', opened === undefined && 'max-md:hidden')}>
-            {thread !== undefined ? (
+          <div className={classes('min-h-0 min-w-0', !isOpen && 'max-md:hidden')}>
+            {showsTrip ? (
+              <TripConversation key={tripId} tripId={tripId} />
+            ) : thread !== undefined ? (
               <DriverConversation key={thread.driverId} thread={thread} />
             ) : chat !== undefined ? (
               <ChatConversation key={chat.id} chat={chat} />
@@ -170,7 +206,7 @@ function ConversationList({ rows, current }: { rows: readonly Row[]; current: st
 
   return (
     <ul className="flex flex-col gap-0.5">
-      {rows.map(({ query, title, isGroup, preview, sentAt, unread }) => (
+      {rows.map(({ query, title, kind, preview, sentAt, unread }) => (
         <li key={query}>
           <Link
             href={`${pathname}?${query}`}
@@ -182,7 +218,7 @@ function ConversationList({ rows, current }: { rows: readonly Row[]; current: st
               query === current ? 'bg-accent-soft' : 'hover:bg-canvas',
             )}
           >
-            <Avatar name={title} isGroup={isGroup} />
+            <Avatar name={title} kind={kind} />
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline justify-between gap-3">
                 <span className="truncate font-semibold">{title}</span>

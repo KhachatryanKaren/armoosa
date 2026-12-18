@@ -2,6 +2,7 @@ import type {
   Conversation,
   ConversationQuery,
   DriverMessageInput,
+  Message,
   MessageThread,
   OfficeMessageInput,
   ReadMessagesInput,
@@ -12,6 +13,12 @@ import type { Member } from '../auth/access.js';
 import { conflict, notFound } from '../common/app-error.js';
 import { decrypt, encrypt } from '../common/encryption.js';
 import { personName } from '../trips/trip-data.js';
+
+/** One driver, one trip, or one driver on one trip. `tripId: null` leaves out all trips. */
+export interface MessagesOf {
+  readonly driverId?: string;
+  readonly tripId: string | null;
+}
 
 /** People write about passengers here, so the text is encrypted like a note. */
 const textPlace = (companyId: string) => `${companyId}:driver_message:text`;
@@ -30,19 +37,91 @@ const lastMessages = (tx: Transaction, companyId: string) =>
     FROM "driver" d
     CROSS JOIN LATERAL (
       SELECT * FROM "driver_message"
-      WHERE company_id = d.company_id AND driver_id = d.id
+      WHERE company_id = d.company_id AND driver_id = d.id AND trip_id IS NULL
       ORDER BY id DESC
       LIMIT 1
     ) m
     WHERE d.company_id = ${companyId}::uuid`;
 
-/** How many messages of the office this driver has not read. */
+/** How many messages of the office this driver has not read. Also those about trips. */
 export const unreadByDriver = (
   tx: Transaction,
   companyId: string,
   driverId: string,
+  trips: { readonly tripId?: null } = {},
 ): Promise<number> =>
-  tx.driverMessage.count({ where: { companyId, driverId, byDriver: false, readAt: null } });
+  tx.driverMessage.count({
+    where: { companyId, driverId, byDriver: false, readAt: null, ...trips },
+  });
+
+export const decryptMessage = (companyId: string, text: string): string =>
+  decrypt(text, textPlace(companyId));
+
+/** The newest messages, the oldest of them first. */
+export async function readMessages(
+  tx: Transaction,
+  companyId: string,
+  of: MessagesOf,
+  { count }: ConversationQuery,
+) {
+  const rows = await tx.driverMessage.findMany({
+    where: { companyId, ...of },
+    orderBy: { id: 'desc' },
+    take: count + 1,
+  });
+  return {
+    rows: rows.slice(0, count).reverse(),
+    hasMore: rows.length > count,
+  };
+}
+
+export const toMessage = (
+  companyId: string,
+  row: Awaited<ReturnType<typeof readMessages>>['rows'][number],
+): Message => ({
+  id: row.id,
+  byDriver: row.byDriver,
+  authorName: row.authorName,
+  text: decryptMessage(companyId, row.text),
+  sentAt: row.createdAt.toISOString(),
+  readAt: row.readAt?.toISOString() ?? null,
+  readByName: row.readByName,
+});
+
+export async function saveMessages(
+  tx: Transaction,
+  { companyId, userId, actorName }: Member,
+  to: readonly { readonly driverId: string; readonly tripId: string | null }[],
+  byDriver: boolean,
+  { requestId, text }: DriverMessageInput,
+): Promise<void> {
+  await tx.driverMessage.createMany({
+    data: to.map((place) => ({
+      ...place,
+      companyId,
+      byDriver,
+      authorId: userId,
+      authorName: actorName,
+      text: encrypt(text, textPlace(companyId)),
+      requestId,
+    })),
+    skipDuplicates: true,
+  });
+}
+
+/** `byDriver`: whose messages were read, and not who reads them. */
+export async function markRead(
+  tx: Transaction,
+  { companyId, actorName }: Member,
+  of: MessagesOf,
+  byDriver: boolean,
+  { lastId }: ReadMessagesInput,
+): Promise<void> {
+  await tx.driverMessage.updateMany({
+    where: { companyId, ...of, byDriver, readAt: null, id: { lte: lastId } },
+    data: { readAt: new Date(), readByName: actorName },
+  });
+}
 
 /** Messages between the office and one driver. The whole office shares them. */
 @Injectable()
@@ -54,7 +133,10 @@ export class MessageService {
           tx.driver.findMany({
             where: {
               companyId,
-              OR: [{ status: 'ACTIVE', membership: { isNot: null } }, { messages: { some: {} } }],
+              OR: [
+                { status: 'ACTIVE', membership: { isNot: null } },
+                { messages: { some: { tripId: null } } },
+              ],
             },
             include: { membership: { select: { id: true } } },
             orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
@@ -63,7 +145,7 @@ export class MessageService {
         () =>
           tx.driverMessage.groupBy({
             by: ['driverId'],
-            where: { companyId, byDriver: true, readAt: null },
+            where: { companyId, tripId: null, byDriver: true, readAt: null },
             _count: true,
           }),
       );
@@ -83,7 +165,7 @@ export class MessageService {
                 ? null
                 : {
                     byDriver: message.byDriver,
-                    text: decrypt(message.text, textPlace(companyId)),
+                    text: decryptMessage(companyId, message.text),
                     sentAt: message.createdAt.toISOString(),
                   },
           };
@@ -95,30 +177,19 @@ export class MessageService {
   conversation(
     { companyId, run }: Member,
     driverId: string,
-    { count }: ConversationQuery,
+    query: ConversationQuery,
   ): Promise<Conversation> {
     return run(async (tx) => {
-      await this.checkDriver(tx, companyId, driverId);
-      const rows = await tx.driverMessage.findMany({
-        where: { companyId, driverId },
-        orderBy: { id: 'desc' },
-        take: count + 1,
-      });
-      return {
-        messages: rows
-          .slice(0, count)
-          .reverse()
-          .map((row) => ({
-            id: row.id,
-            byDriver: row.byDriver,
-            authorName: row.authorName,
-            text: decrypt(row.text, textPlace(companyId)),
-            sentAt: row.createdAt.toISOString(),
-            readAt: row.readAt?.toISOString() ?? null,
-            readByName: row.readByName,
-          })),
-        hasMore: rows.length > count,
-      };
+      if ((await tx.driver.count({ where: { companyId, id: driverId } })) === 0) {
+        throw notFound();
+      }
+      const { rows, hasMore } = await readMessages(
+        tx,
+        companyId,
+        { driverId, tripId: null },
+        query,
+      );
+      return { messages: rows.map((row) => toMessage(companyId, row)), hasMore };
     });
   }
 
@@ -135,53 +206,21 @@ export class MessageService {
       if (drivers.some(({ membership }) => membership === null)) {
         throw conflict('driver_without_login', 'A driver has no login and cannot read messages');
       }
-      await this.save(tx, member, driverIds, false, { requestId, text });
+      const to = driverIds.map((driverId) => ({ driverId, tripId: null }));
+      await saveMessages(tx, member, to, false, { requestId, text });
     });
   }
 
   sendToOffice(member: Member, driverId: string, input: DriverMessageInput): Promise<void> {
-    return member.run((tx) => this.save(tx, member, [driverId], true, input));
+    return member.run((tx) => saveMessages(tx, member, [{ driverId, tripId: null }], true, input));
   }
 
-  /** `byDriver`: whose messages were read, and not who reads them. */
-  async read(
-    { companyId, actorName, run }: Member,
+  read(
+    member: Member,
     driverId: string,
     byDriver: boolean,
-    { lastId }: ReadMessagesInput,
+    input: ReadMessagesInput,
   ): Promise<void> {
-    await run((tx) =>
-      tx.driverMessage.updateMany({
-        where: { companyId, driverId, byDriver, readAt: null, id: { lte: lastId } },
-        data: { readAt: new Date(), readByName: actorName },
-      }),
-    );
-  }
-
-  private async save(
-    tx: Transaction,
-    { companyId, userId, actorName }: Member,
-    driverIds: readonly string[],
-    byDriver: boolean,
-    { requestId, text }: DriverMessageInput,
-  ): Promise<void> {
-    await tx.driverMessage.createMany({
-      data: driverIds.map((driverId) => ({
-        companyId,
-        driverId,
-        byDriver,
-        authorId: userId,
-        authorName: actorName,
-        text: encrypt(text, textPlace(companyId)),
-        requestId,
-      })),
-      skipDuplicates: true,
-    });
-  }
-
-  private async checkDriver(tx: Transaction, companyId: string, id: string): Promise<void> {
-    if ((await tx.driver.count({ where: { companyId, id } })) === 0) {
-      throw notFound();
-    }
+    return member.run((tx) => markRead(tx, member, { driverId, tripId: null }, byDriver, input));
   }
 }

@@ -114,7 +114,7 @@ describe('groups and messages between colleagues', () => {
     expect(await chats(cleo)).toMatchObject([{ id, unread: 2 }]);
     expect(await unreadInApp(dan)).toBe(1);
     expect(await driverChats(dan)).toMatchObject({ officeUnread: 0, chats: [{ id, unread: 1 }] });
-    expect(await driverChats(eva)).toEqual({ officeUnread: 0, chats: [] });
+    expect(await driverChats(eva)).toEqual({ officeUnread: 0, trips: [], chats: [] });
     expect(await unreadInApp(eva)).toBe(0);
     await eva.get(path(`driver/chats/${id}`)).expect(404);
     await write(eva, `driver/chats/${id}`, 'Hello').expect(404);
