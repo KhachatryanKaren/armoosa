@@ -39,6 +39,8 @@ type NumberName = Extract<
   | 'noShowWaitMinutes'
   | 'pickupSoonMinutes'
   | 'appointmentRiskMinutes'
+  | 'lateRepeatMinutes'
+  | 'willCallWaitMinutes'
   | 'speedLimit'
   | 'runDaysAhead'
 >;
@@ -59,7 +61,13 @@ const TABS = {
     'runDaysAhead',
     'allowFinishedTripCorrection',
   ],
-  alerts: ['pickupSoonMinutes', 'appointmentRiskMinutes', 'noShowWaitMinutes'],
+  alerts: [
+    'pickupSoonMinutes',
+    'appointmentRiskMinutes',
+    'lateRepeatMinutes',
+    'willCallWaitMinutes',
+    'noShowWaitMinutes',
+  ],
   driver: ['tripOdometer', 'speedLimit'],
   billing: ['billingAddress', 'paymentInstructions', 'billingPhone', 'billingEmail', 'taxId'],
   security: ['twoStepRequired'],
@@ -255,9 +263,7 @@ function SettingsForm({ url, saved }: { url: string; saved: CompanySettings }) {
         </div>
         <div hidden={tab !== 'alerts'} className="flex flex-col gap-5">
           <Card title={t('cards.alerts')} text={t('cards.alertsText')}>
-            {(['pickupSoonMinutes', 'appointmentRiskMinutes', 'noShowWaitMinutes'] as const).map(
-              numberRow,
-            )}
+            {TABS.alerts.map(numberRow)}
           </Card>
         </div>
         <div hidden={tab !== 'driver'} className="flex flex-col gap-5">

@@ -4,8 +4,10 @@ import { isLate, type TripStatus } from './trips.js';
 /** The most urgent first. */
 export const ALERT_KINDS = [
   'PROBLEM',
+  'STILL_LATE',
   'LATE',
   'APPOINTMENT_RISK',
+  'READY_WAIT',
   'SPEED',
   'NOT_READ',
   'PICKUP_SOON',
@@ -20,6 +22,9 @@ export interface AlertRules {
   /** Zero turns the warning off, like for the appointment. */
   readonly pickupSoonMinutes: number;
   readonly appointmentRiskMinutes: number;
+  /** After the first alert of a late trip. Also zero: no second alert. */
+  readonly lateRepeatMinutes: number;
+  readonly willCallWaitMinutes: number;
   readonly willCallExpiryHours: number;
 }
 
@@ -30,6 +35,9 @@ interface WatchedTrip {
   readonly appointmentAt: Date | null;
   /** When the passenger of a will-call was brought there. */
   readonly broughtAt: Date | null;
+  /** When the passenger of a will-call said that they are ready. */
+  readonly releasedAt: Date | null;
+  readonly hasDriver: boolean;
   /** Only for a way back: when the passenger should have been taken there, but was not. */
   readonly missedAt: Date | null;
 }
@@ -45,12 +53,24 @@ const BEFORE_BOARDING: readonly TripStatus[] = [...BEFORE_LEAVING, 'EN_ROUTE', '
 
 /** What needs attention on one trip right now. */
 export function tripAlerts(trip: WatchedTrip, rules: AlertRules, now: Date): TripAlert[] {
-  const { status, pickupAt, pickupUntil, appointmentAt, broughtAt, missedAt } = trip;
+  const { status, pickupAt, pickupUntil, appointmentAt, broughtAt, releasedAt, missedAt } = trip;
+  const tolerance = rules.onTimeToleranceMinutes;
   const isSoon = (moment: Date, minutes: number) =>
     minutes > 0 && addMinutes(moment, -minutes) <= now;
   const alerts: TripAlert[] = [];
-  if (pickupUntil !== null && isLate(trip, rules.onTimeToleranceMinutes, now)) {
-    alerts.push({ kind: 'LATE', moment: pickupUntil });
+  if (pickupUntil !== null && isLate(trip, tolerance, now)) {
+    // Another kind, so it also warns when somebody takes care of the first one already.
+    const isRepeated =
+      rules.lateRepeatMinutes > 0 && isLate(trip, tolerance + rules.lateRepeatMinutes, now);
+    alerts.push({ kind: isRepeated ? 'STILL_LATE' : 'LATE', moment: pickupUntil });
+  } else if (
+    releasedAt !== null &&
+    !trip.hasDriver &&
+    BEFORE_LEAVING.includes(status) &&
+    rules.willCallWaitMinutes > 0 &&
+    addMinutes(releasedAt, rules.willCallWaitMinutes) <= now
+  ) {
+    alerts.push({ kind: 'READY_WAIT', moment: releasedAt });
   } else if (
     pickupAt !== null &&
     BEFORE_LEAVING.includes(status) &&

@@ -151,8 +151,8 @@ describe('alerts', () => {
     const late = await addTrip({
       status: 'ASSIGNED',
       runId,
-      pickupAt: fromNow(-60),
-      pickupUntil: fromNow(-45),
+      pickupAt: fromNow(-35),
+      pickupUntil: fromNow(-20),
       appointmentAt: fromNow(10),
     });
     expect(await alerts()).toMatchObject([
@@ -169,12 +169,68 @@ describe('alerts', () => {
     ]);
 
     const settings = (await owner.get(path('settings')).expect(200)).body as object;
-    expect(settings).toMatchObject({ pickupSoonMinutes: 30, appointmentRiskMinutes: 30 });
+    expect(settings).toMatchObject({
+      pickupSoonMinutes: 30,
+      appointmentRiskMinutes: 30,
+      lateRepeatMinutes: 15,
+      willCallWaitMinutes: 45,
+    });
     await owner
       .put(path('settings'))
       .send({ ...settings, pickupSoonMinutes: 90, appointmentRiskMinutes: 0 })
       .expect(200);
     expect(await kinds()).toEqual(['LATE', 'PICKUP_SOON', 'PICKUP_SOON']);
+  });
+
+  it('warn once more about a late trip, also when somebody takes care of it', async () => {
+    const id = await addTrip({
+      status: 'ASSIGNED',
+      runId,
+      pickupAt: fromNow(-35),
+      pickupUntil: fromNow(-20),
+    });
+    const [late] = await alerts();
+    await handle(late ?? expect.fail('no alert')).expect(204);
+    expect((await alerts())[0]?.handled).not.toBeNull();
+
+    await api.client.trip.update({ where: { id }, data: { pickupUntil: fromNow(-31) } });
+    expect(await alerts()).toMatchObject([{ kind: 'STILL_LATE', subjectId: id, handled: null }]);
+  });
+
+  it('warn when a will-call passenger is ready and nobody has the trip', async () => {
+    const release = async (id: string, minutes: number) => {
+      await api.client.tripEvent.create({
+        data: {
+          companyId,
+          tripId: id,
+          fromStatus: 'WILL_CALL',
+          toStatus: 'SCHEDULED',
+          actorName: 'Dana',
+          createdAt: fromNow(minutes),
+        },
+      });
+      await api.client.trip.update({
+        where: { id },
+        data: { status: 'SCHEDULED', pickupAt: fromNow(60), pickupUntil: fromNow(75) },
+      });
+    };
+    const there = await addTrip({
+      status: 'COMPLETED',
+      pickupAt: fromNow(-150),
+      droppedOffAt: fromNow(-120),
+    });
+    const back = await addTrip({ outboundTripId: there });
+    await release(back, -50);
+    expect(await alerts()).toMatchObject([{ kind: 'READY_WAIT', subjectId: back, run: null }]);
+
+    // The office gave it a time before the passenger was even there.
+    await api.client.trip.update({ where: { id: there }, data: { droppedOffAt: fromNow(-40) } });
+    expect(await kinds()).toEqual([]);
+    await api.client.trip.update({ where: { id: there }, data: { droppedOffAt: fromNow(-120) } });
+    expect(await kinds()).toEqual(['READY_WAIT']);
+
+    await api.client.trip.update({ where: { id: back }, data: { status: 'ASSIGNED', runId } });
+    expect(await kinds()).toEqual([]);
   });
 
   it('remind of a will-call after the passenger was brought there', async () => {

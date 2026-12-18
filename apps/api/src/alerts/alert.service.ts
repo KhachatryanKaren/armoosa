@@ -112,13 +112,25 @@ export class AlertService {
         // Night trips belong to yesterday, and the first ones of tomorrow are near at midnight.
         serviceDate: { gte: new Date(today - DAY_MS), lte: new Date(today + DAY_MS) },
       },
-      include: { ...TRIP_INCLUDE, outboundTrip: true },
+      include: {
+        ...TRIP_INCLUDE,
+        outboundTrip: true,
+        // The last time when the passenger of a will-call was ready.
+        events: {
+          where: { fromStatus: 'WILL_CALL', toStatus: { in: ['SCHEDULED', 'ASSIGNED'] } },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
+      },
     });
     return rows.flatMap((row) => {
       const there = row.outboundTrip;
+      const [released] = row.events;
       const watched = {
         ...row,
         broughtAt: there?.droppedOffAt ?? null,
+        releasedAt: released ? readySince(row, released.createdAt, rules.timezone) : null,
+        hasDriver: row.run?.driver != null,
         missedAt:
           there !== null && (there.status === 'NO_SHOW' || isCancelled(there.status))
             ? (there.pickupAt ?? there.serviceDate)
@@ -299,6 +311,22 @@ export class AlertService {
           ],
     );
   }
+}
+
+/**
+ * A will-call also gets a time when the office plans it ahead. The passenger is ready only after
+ * they were brought there, or without a trip there on the day itself.
+ */
+function readySince(
+  trip: { serviceDate: Date; outboundTrip: { droppedOffAt: Date | null } | null },
+  released: Date,
+  timezone: string,
+): Date | null {
+  const isReady =
+    trip.outboundTrip === null
+      ? toLocal(released, timezone).day >= dayOf(trip.serviceDate)
+      : trip.outboundTrip.droppedOffAt !== null && trip.outboundTrip.droppedOffAt <= released;
+  return isReady ? released : null;
 }
 
 const runOf = (run: RunRow | null) => ({

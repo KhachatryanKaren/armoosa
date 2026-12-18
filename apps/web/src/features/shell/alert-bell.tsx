@@ -6,7 +6,9 @@ import {
   CalendarClock,
   CheckCheck,
   Clock,
+  ClockAlert,
   Gauge,
+  Hourglass,
   MailWarning,
   MapPinOff,
   Settings,
@@ -35,8 +37,10 @@ import { usePopover } from './use-popover';
 
 const ICONS: Readonly<Record<AlertKind, LucideIcon>> = {
   PROBLEM: ShieldAlert,
+  STILL_LATE: ClockAlert,
   LATE: Clock,
   APPOINTMENT_RISK: CalendarClock,
+  READY_WAIT: Hourglass,
   SPEED: Gauge,
   NOT_READ: MailWarning,
   PICKUP_SOON: Timer,

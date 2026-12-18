@@ -16,8 +16,8 @@ import { setAlertSound, useAlertSound } from './alert-sound';
 import { alertKey, useAlerts, useHandleAlert, useMyOpenAlerts } from './queries';
 import { useAlertText } from './use-alert-text';
 
-export const toneOf = ({ kind }: Alert): Tone =>
-  kind === 'PROBLEM' || kind === 'LATE' || kind === 'APPOINTMENT_RISK' ? 'danger' : 'warning';
+const DANGERS: readonly Alert['kind'][] = ['PROBLEM', 'STILL_LATE', 'LATE', 'APPOINTMENT_RISK'];
+export const toneOf = ({ kind }: Alert): Tone => (DANGERS.includes(kind) ? 'danger' : 'warning');
 
 export function AlertsPage() {
   const t = useTranslations('alerts');
