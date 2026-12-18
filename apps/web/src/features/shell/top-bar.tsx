@@ -2,7 +2,6 @@
 
 import {
   ArrowLeftRight,
-  Bell,
   Check,
   LogOut,
   Menu,
@@ -11,21 +10,19 @@ import {
   Settings,
   Sun,
   UserRound,
-  type LucideIcon,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
-import { useMyOpenAlerts } from '@/features/alerts/queries';
+import { useEffect, useState } from 'react';
 import { useCompany, useSession, useSignOut } from '@/features/auth/session';
 import { useUnread } from '@/features/messages/queries';
 import { setTheme, useTheme } from '@/lib/display';
 import { useFormat } from '@/lib/format';
+import { AlertBell } from './alert-bell';
+import { Count, iconButton } from './icon-button';
 import { TopBarSlot } from './top-bar-action';
-
-const iconButton =
-  'text-muted hover:bg-canvas hover:text-ink relative grid size-9 shrink-0 place-items-center rounded-lg transition-colors';
+import { usePopover } from './use-popover';
 
 /** For example `Los Angeles` from `America/Los_Angeles`. */
 const cityOf = (timezone: string): string => timezone.split('/').at(-1)?.replaceAll('_', ' ') ?? '';
@@ -48,38 +45,23 @@ function Clock() {
   );
 }
 
-interface CountedLinkProps {
-  readonly page: 'alerts' | 'messages';
-  readonly icon: LucideIcon;
-  readonly count: number;
-}
-
-function CountedLink({ page, icon: Icon, count }: CountedLinkProps) {
-  const t = useTranslations('shell');
-  const href = `/${useCompany().company.slug}/${page}`;
+function MessageBubble() {
+  const t = useTranslations('messages');
+  const href = `/${useCompany().company.slug}/messages`;
   const isHere = usePathname() === href;
   return (
     <Link
       href={href}
-      title={t(page)}
-      aria-label={t(page)}
+      title={t('title')}
+      aria-label={t('title')}
       aria-current={isHere ? 'page' : undefined}
       className={`${iconButton} aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent`}
     >
-      <Icon aria-hidden className="size-5" />
-      {count > 0 && (
-        <span className="bg-danger text-surface absolute -top-0.5 -right-1 min-w-5 rounded-full px-1 text-center text-[0.6875rem] leading-5 font-bold tabular-nums">
-          {count > 9 ? '9+' : count}
-        </span>
-      )}
+      <MessageSquare aria-hidden className="size-5" />
+      <Count count={useUnread()} label={t('waiting')} />
     </Link>
   );
 }
-
-const AlertBell = () => <CountedLink page="alerts" icon={Bell} count={useMyOpenAlerts().length} />;
-const MessageBubble = () => (
-  <CountedLink page="messages" icon={MessageSquare} count={useUnread()} />
-);
 
 function Account() {
   const t = useTranslations('account');
@@ -89,29 +71,7 @@ function Account() {
   const theme = useTheme();
   const { user, company, can } = useCompany();
   const severalCompanies = (useSession().data?.companies.length ?? 0) > 1;
-  const [isOpen, setIsOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-    const close = (event: Event) => {
-      if (
-        event instanceof KeyboardEvent
-          ? event.key === 'Escape'
-          : !box.current?.contains(event.target as Node)
-      ) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener('pointerdown', close);
-    document.addEventListener('keydown', close);
-    return () => {
-      document.removeEventListener('pointerdown', close);
-      document.removeEventListener('keydown', close);
-    };
-  }, [isOpen]);
+  const { box, isOpen, toggle, close } = usePopover();
 
   const row = 'hover:bg-canvas flex min-h-10 w-full items-center gap-3 rounded-lg px-3 font-medium';
   return (
@@ -121,7 +81,7 @@ function Account() {
         aria-label={shell('account')}
         title={shell('account')}
         aria-expanded={isOpen}
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={toggle}
         className="bg-accent text-accent-ink grid size-9 place-items-center rounded-full text-sm font-semibold"
       >
         {`${user.firstName.charAt(0)}${user.lastName.charAt(0)}`.toUpperCase()}
@@ -133,16 +93,12 @@ function Account() {
             {company.jobTitle !== null && <p className="truncate text-xs">{company.jobTitle}</p>}
             <p className="text-muted truncate text-xs">{user.email}</p>
           </div>
-          <Link href={`/${company.slug}/account`} className={row} onClick={() => setIsOpen(false)}>
+          <Link href={`/${company.slug}/account`} className={row} onClick={close}>
             <UserRound aria-hidden className="text-muted size-4.5" />
             {t('profile')}
           </Link>
           {can('settings:view') && (
-            <Link
-              href={`/${company.slug}/settings`}
-              className={row}
-              onClick={() => setIsOpen(false)}
-            >
+            <Link href={`/${company.slug}/settings`} className={row} onClick={close}>
               <Settings aria-hidden className="text-muted size-4.5" />
               {items('settings')}
             </Link>

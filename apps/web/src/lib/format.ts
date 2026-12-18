@@ -30,6 +30,17 @@ export const toDecimal = (value: string): string => value.trim().replace(',', '.
 export const phoneText = (phone: string): string =>
   phone.replace(/^(?:\+?1)?(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
 
+/** For example `5 minutes ago`, or `in 20 minutes` for a planned time. */
+export function agoText(locale: string, moment: string, now = Date.now()): string {
+  const minutes = Math.round((Date.parse(moment) - now) / 60_000);
+  const text = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  if (Math.abs(minutes) < 60) return text.format(minutes, 'minute');
+  const hours = Math.round(minutes / 60);
+  return Math.abs(hours) < 24
+    ? text.format(hours, 'hour')
+    : text.format(Math.round(hours / 24), 'day');
+}
+
 /** Dates, times and money in the way of the open company. */
 export function useFormat() {
   const locale = useLocale();

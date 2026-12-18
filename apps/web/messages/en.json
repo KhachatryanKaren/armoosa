@@ -70,9 +70,7 @@
       "text": "The address is wrong, or your access was removed."
     },
     "time": "Time of the company",
-    "alerts": "Alerts",
-    "account": "Your account",
-    "messages": "Messages"
+    "account": "Your account"
   },
   "navigation": {
     "label": "Main menu",
@@ -2255,6 +2253,13 @@
       "onTheWay": "The driver is on the way.",
       "atPickup": "The driver is at the pickup."
     },
+    "soundOn": "Sound on",
+    "soundOff": "Sound off",
+    "readAll": "Mark all as read",
+    "unread": "not read yet",
+    "settings": "Settings for alerts",
+    "all": "View all alerts",
+    "line": "{name}: {text}",
     "sound": "Play a sound for new alerts on this computer",
     "soundHint": "Keep this website open, another tab may be in front. After opening or reloading the page, click on it once: browsers allow no sound before that."
   },
