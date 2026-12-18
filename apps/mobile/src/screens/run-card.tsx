@@ -1,5 +1,5 @@
 import type { DriverRun, DriverTrip } from '@armoosa/contracts';
-import { isOpenForDriver, type InspectionPhase } from '@armoosa/domain';
+import { isOpenForDriver, startProblem, type InspectionPhase } from '@armoosa/domain';
 import { Platform, Pressable, View } from 'react-native';
 import { formatClock, formatTime } from '../lib/format';
 import { useColors } from '../theme';
@@ -9,6 +9,8 @@ import { useOdometer } from './odometer-field';
 
 interface RunCardProps {
   readonly run: DriverRun;
+  /** The checks that the company wants. */
+  readonly phases: readonly InspectionPhase[];
   readonly timezone: string;
   /** False for the runs of the next days. */
   readonly canStart: boolean;
@@ -21,12 +23,23 @@ interface RunCardProps {
 }
 
 export function RunCard(props: RunCardProps) {
-  const { run, timezone, canStart, hasOtherShift, onOpen, onInspect, onStart, onFinish } = props;
-  const { shift, trips, vehicleName } = run;
+  const { run, phases, timezone, canStart, hasOtherShift } = props;
+  const { onOpen, onInspect, onStart, onFinish } = props;
+  const { shift, trips, vehicleName, inspected } = run;
   const hasOpenTrips = trips.some(({ status }) => isOpenForDriver(status));
   // After the last trip it is too late for the first check.
   const phase: InspectionPhase = hasOpenTrips || trips.length === 0 ? 'BEFORE' : 'AFTER';
   const isOnShift = shift !== null && shift.endedAt === null;
+  const problem = startProblem({ ...run, isChecked: inspected.includes('BEFORE') });
+  const check = (which: InspectionPhase) =>
+    phases.includes(which) &&
+    !inspected.includes(which) && (
+      <Button
+        kind={problem === 'inspection_missing' && !isOnShift ? 'primary' : 'secondary'}
+        title={texts.inspection.title[which]}
+        onPress={() => onInspect(which)}
+      />
+    );
 
   return (
     <Card>
@@ -55,15 +68,23 @@ export function RunCard(props: RunCardProps) {
       )}
       {shift === null && canStart && vehicleName !== null && !hasOtherShift && (
         <>
+          {problem !== null && (
+            <Label tone={problem === 'vehicle_unsafe' ? 'danger' : 'muted'}>
+              {texts.inspection.startProblem[problem]}
+            </Label>
+          )}
+          {check('BEFORE')}
+        </>
+      )}
+      {shift === null && canStart && vehicleName !== null && !hasOtherShift && problem === null && (
+        <>
           <Label size="small" tone="muted">
             {Platform.OS === 'web' ? texts.runs.whyLocationWeb : texts.runs.whyLocation}
           </Label>
           <StartShift onStart={onStart} />
         </>
       )}
-      {isOnShift && !shift.inspected.includes(phase) && (
-        <Button title={texts.inspection.title[phase]} onPress={() => onInspect(phase)} />
-      )}
+      {isOnShift && check(phase)}
       {trips.length === 0 && <Label tone="muted">{texts.runs.noTrips}</Label>}
       {trips.map((trip) => (
         <TripRow key={trip.id} trip={trip} timezone={timezone} onOpen={onOpen} />

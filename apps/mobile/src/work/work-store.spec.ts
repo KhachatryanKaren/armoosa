@@ -12,6 +12,7 @@ const emptyWork: DriverWork = {
   asksOdometer: true,
   unreadMessages: 0,
   noShowReasons: [],
+  forms: [],
   runs: [],
 };
 const action = (number: number, runId = RUN): Action => ({
@@ -115,6 +116,10 @@ describe('work store', () => {
           endTime: '16:00',
           vehicleName,
           vehicleHasLift: false,
+          vehicleId: null,
+          inspected: [],
+          needsCheck: false,
+          isUnsafe: false,
           version: vehicleName,
           readVersion: null,
           notes: null,

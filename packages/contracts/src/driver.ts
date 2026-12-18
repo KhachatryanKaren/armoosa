@@ -8,6 +8,7 @@ import {
 } from '@armoosa/domain';
 import { z } from 'zod';
 import { idSchema, optionalTextSchema } from './common.js';
+import { MOST_QUESTIONS, questionSchema } from './inspections.js';
 import { optionalOdometer, optionalReference } from './records/fields.js';
 import { drawingSchema, signatureSchema } from './signatures.js';
 import { tripStatusSchema } from './trips.js';
@@ -100,16 +101,22 @@ export const inspectVehicleSchema = z
     phase: z.enum(INSPECTION_PHASES),
     secondsAgo,
     defects: z.array(z.enum(INSPECTION_ITEMS)).max(INSPECTION_ITEMS.length),
+    /** Own questions of the company. Older apps know none, and not the vehicle. */
+    ownDefects: z.array(questionSchema).max(MOST_QUESTIONS).default([]),
+    /** The vehicle that the driver looked at. The office can change it meanwhile. */
+    vehicleId: idSchema.nullable().default(null),
     note: optionalTextSchema(1000),
     /** The driver decides. A small defect does not stop the vehicle. */
     isSafe: z.boolean(),
   })
-  .superRefine(({ defects, note, isSafe }, context) => {
+  .superRefine(({ defects, ownDefects, note, isSafe }, context) => {
+    const count = defects.length + ownDefects.length;
     const refuse = (path: string, message: string) =>
       context.addIssue({ code: 'custom', path: [path], message });
     if (new Set(defects).size !== defects.length) refuse('defects', 'invalid_value');
-    if (defects.length > 0 && note === null) refuse('note', 'missing');
-    if (defects.length === 0 && !isSafe) refuse('defects', 'missing');
+    if (new Set(ownDefects).size !== ownDefects.length) refuse('ownDefects', 'invalid_value');
+    if (count > 0 && note === null) refuse('note', 'missing');
+    if (count === 0 && !isSafe) refuse('defects', 'missing');
   });
 export type InspectVehicleInput = z.infer<typeof inspectVehicleSchema>;
 
@@ -165,12 +172,19 @@ export const driverRunSchema = z.object({
   endTime: z.string(),
   vehicleName: z.string().nullable(),
   vehicleHasLift: z.boolean(),
+  /** The vehicle that the driver checks: of the shift, or of the plan before it. */
+  vehicleId: idSchema.nullable().default(null),
+  /** The checks of this vehicle that are done. */
+  inspected: z.array(z.enum(INSPECTION_PHASES)).default([]),
+  needsCheck: z.boolean().default(false),
+  isUnsafe: z.boolean().default(false),
   notes: z.string().nullable(),
   shift: z
     .object({
       startedAt: moment,
       endedAt: moment.nullable(),
       startOdometer: z.int().nullable(),
+      /** For older apps. The same as `inspected` of the run. */
       inspected: z.array(z.enum(INSPECTION_PHASES)),
     })
     .nullable(),
@@ -190,6 +204,18 @@ export const driverWorkSchema = z.object({
   asksOdometer: z.boolean().default(false),
   noShowReasons: z.array(z.object({ id: idSchema, label: z.string() })),
   runs: z.array(driverRunSchema),
+  /** What the driver checks. A check that the company does not want is missing. */
+  forms: z
+    .array(
+      z.object({
+        phase: z.enum(INSPECTION_PHASES),
+        items: z.array(z.enum(INSPECTION_ITEMS)),
+        questions: z.array(z.string()),
+      }),
+    )
+    .default(() =>
+      INSPECTION_PHASES.map((phase) => ({ phase, items: [...INSPECTION_ITEMS], questions: [] })),
+    ),
   /** Messages of the office and of groups that the driver has not read. */
   unreadMessages: z.int().default(0),
 });

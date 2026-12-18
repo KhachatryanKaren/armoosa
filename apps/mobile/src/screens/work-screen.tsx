@@ -107,10 +107,14 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
   }
 
   const inspected = work?.runs.find(({ id }) => id === inspecting?.runId);
-  if (inspecting !== null && inspected !== undefined) {
+  const form = work?.forms.find(({ phase }) => phase === inspecting?.phase);
+  if (inspecting !== null && inspected !== undefined && form !== undefined) {
     return (
       <InspectionForm
-        phase={inspecting.phase}
+        // Another vehicle needs a new look.
+        key={inspected.vehicleId}
+        form={form}
+        vehicleName={inspected.vehicleName}
         hasLift={inspected.vehicleHasLift}
         onBack={() => setInspecting(null)}
         onSave={(result) => {
@@ -120,6 +124,7 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
             kind: 'inspect',
             runId: inspecting.runId,
             phase: inspecting.phase,
+            vehicleId: inspected.vehicleId,
             at: Date.now(),
           });
           setInspecting(null);
@@ -187,6 +192,7 @@ export function WorkScreen({ account, watchOffice, onEnded, onSignOut }: WorkScr
                   <RunCard
                     key={run.id}
                     run={run}
+                    phases={work.forms.map(({ phase }) => phase)}
                     timezone={work.timezone}
                     canStart={day <= work.today}
                     hasOtherShift={openShift !== undefined && openShift.id !== run.id}

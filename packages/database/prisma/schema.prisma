@@ -162,6 +162,7 @@ model Company {
   claimAnswers    ClaimAnswer[]
 
   vehicleInspections VehicleInspection[]
+  inspectionForms    InspectionForm[]
   driverShifts       DriverShift[]
   runReadings        RunReading[]
   driverPositions    DriverPosition[]
@@ -551,6 +552,7 @@ model Driver {
   membership  Membership?
   invitations Invitation[]
   readings    RunReading[]
+  inspections VehicleInspection[]
   messages    DriverMessage[]
   shifts      DriverShift[]
 
@@ -918,19 +920,22 @@ model Run {
   attendants    Int
   notes         String?
   status        String
+  /// The name of who let the driver start without the check of the vehicle.
+  uncheckedBy   String?  @map("unchecked_by")
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company     Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  driver      Driver?            @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  vehicle     Vehicle?           @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  unit        Unit?              @relation(fields: [companyId, unitId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  runSchedule RunSchedule?       @relation(fields: [companyId, runScheduleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  company     Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  driver      Driver?             @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle     Vehicle?            @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  unit        Unit?               @relation(fields: [companyId, unitId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  runSchedule RunSchedule?        @relation(fields: [companyId, runScheduleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   trips       Trip[]
   incidents   Incident[]
   adjustments ReportAdjustment[]
   readings    RunReading[]
   shifts      DriverShift[]
+  inspections VehicleInspection[]
 
   @@unique([companyId, id])
   @@unique([companyId, id, serviceDate])
@@ -1806,10 +1811,15 @@ model TripSignature {
 model VehicleInspection {
   id          String    @id @default(uuid(7)) @db.Uuid
   companyId   String    @map("company_id") @db.Uuid
-  shiftId     String    @map("shift_id") @db.Uuid
+  runId       String    @map("run_id") @db.Uuid
+  driverId    String    @map("driver_id") @db.Uuid
   vehicleId   String    @map("vehicle_id") @db.Uuid
+  /// Empty when the vehicle was checked before the start.
+  shiftId     String?   @map("shift_id") @db.Uuid
   phase       String
   defects     String[]
+  /// Own questions of the company, as they were asked.
+  ownDefects  String[]  @default([]) @map("own_defects")
   note        String?
   isSafe      Boolean   @map("is_safe")
   inspectedAt DateTime  @map("inspected_at") @db.Timestamptz(3)
@@ -1819,13 +1829,37 @@ model VehicleInspection {
   resolvedAt  DateTime? @map("resolved_at") @db.Timestamptz(3)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  company Company     @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  shift   DriverShift @relation(fields: [companyId, shiftId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  vehicle Vehicle     @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  company Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  run     Run          @relation(fields: [companyId, runId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  driver  Driver       @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  shift   DriverShift? @relation(fields: [companyId, shiftId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle Vehicle      @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([companyId, id])
-  @@unique([companyId, shiftId, phase])
+  @@unique([companyId, runId, driverId, vehicleId, phase])
   @@index([companyId, inspectedAt])
   @@index([companyId, vehicleId])
+  @@index([companyId, driverId])
+  @@index([companyId, shiftId])
   @@map("vehicle_inspection")
+}
+
+/// What drivers check before and after a shift. Without a row the usual form is used.
+model InspectionForm {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  phase      String
+  isActive   Boolean  @map("is_active")
+  /// A driver cannot start the shift without the check.
+  isRequired Boolean  @map("is_required")
+  items      String[]
+  questions  String[]
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, phase])
+  @@map("inspection_form")
 }

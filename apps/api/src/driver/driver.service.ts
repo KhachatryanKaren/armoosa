@@ -18,11 +18,13 @@ import {
 } from '@armoosa/database';
 import {
   driverSteps,
+  INSPECTION_PHASES,
   isDuringShift,
   OPEN_DRIVER_STATUSES,
   PROBLEM_SEVERITY,
+  startProblem,
   toLocal,
-  type InspectionPhase,
+  type InspectionForm,
 } from '@armoosa/domain';
 import { Injectable } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
@@ -38,6 +40,7 @@ import {
   signaturePlace,
   vehicleName,
 } from '../trips/trip-data.js';
+import { checkedPhases, formsOf, startCheckOf, vehicleToCheck } from '../inspections/run-checks.js';
 import { unreadInChats } from '../chats/chat.service.js';
 import { unreadByDriver } from '../messages/message.service.js';
 import { planVersion } from './plan-version.js';
@@ -53,7 +56,8 @@ const ago = (seconds: number) => new Date(Date.now() - seconds * 1000);
 const workInclude = (driverId: string) =>
   ({
     vehicle: true,
-    shifts: { where: { driverId }, include: { inspections: true } },
+    shifts: { where: { driverId } },
+    inspections: { where: { driverId } },
     readings: { where: { driverId } },
     trips: {
       include: {
@@ -77,7 +81,8 @@ export class DriverService {
     return member.run(async (tx) => {
       const { timezone, noShowWaitMinutes, tripOdometer } = await this.settings(tx, companyId);
       const today = toLocal(new Date(), timezone).day;
-      const [fromOffice, inChats, noShowReasons, runs] = await together(
+      const [forms, fromOffice, inChats, noShowReasons, runs] = await together(
+        () => formsOf(tx, companyId),
         () => unreadByDriver(tx, companyId, driverId),
         () => unreadInChats(tx, member),
         () =>
@@ -113,7 +118,14 @@ export class DriverService {
         noShowWaitMinutes,
         asksOdometer: tripOdometer,
         noShowReasons,
-        runs: runs.map(toDriverRun),
+        runs: runs.map((run) => toDriverRun(run, forms.BEFORE)),
+        forms: INSPECTION_PHASES.map((phase) => forms[phase])
+          .filter(({ isActive }) => isActive)
+          .map(({ phase, items, questions }) => ({
+            phase,
+            items: [...items],
+            questions: [...questions],
+          })),
         unreadMessages: inChats.reduce((sum, { count }) => sum + count, fromOffice),
       };
     });
@@ -154,17 +166,11 @@ export class DriverService {
         if (run.shifts.length > 0) {
           return;
         }
-        if (run.status !== 'PLANNED' && run.status !== 'ACTIVE') {
-          throw conflict('run_closed', 'The run is finished or cancelled');
-        }
-        const { timezone } = await this.settings(tx, companyId);
-        // Until the end of the next day, for night runs and drivers who start late.
-        const day = Date.parse(toLocal(startedAt, timezone).day);
-        if (![0, DAY_MS].includes(day - run.serviceDate.getTime())) {
-          throw conflict('run_other_day', 'The run is not today');
-        }
-        if (run.vehicleId === null) {
-          throw conflict('run_without_vehicle', 'The run has no vehicle');
+        const vehicleId = await this.vehicleToStart(tx, run, startedAt);
+        const forms = await formsOf(tx, companyId);
+        const problem = startProblem(startCheckOf(run, forms.BEFORE));
+        if (problem !== null) {
+          throw conflict(problem, 'The vehicle has to be checked and safe first');
         }
         // Shifts of runs that the office finished, cancelled or gave to another driver.
         await tx.driverShift.updateMany({
@@ -187,7 +193,7 @@ export class DriverService {
             companyId,
             driverId,
             runId,
-            vehicleId: run.vehicleId,
+            vehicleId,
             startedAt,
             startOdometer: input.odometer,
           },
@@ -197,7 +203,7 @@ export class DriverService {
           action: 'CREATE',
           entityType: 'driver_shift',
           entityId: shift.id,
-          after: { runId, vehicleId: run.vehicleId, startOdometer: input.odometer },
+          after: { runId, vehicleId, startOdometer: input.odometer },
         });
       }),
     );
@@ -264,31 +270,42 @@ export class DriverService {
     input: InspectVehicleInput,
   ): Promise<void> {
     const { companyId } = member;
-    const { phase, defects, note, isSafe } = input;
+    const { phase, defects, ownDefects, note, isSafe } = input;
+    const inspectedAt = ago(input.secondsAgo);
     return member.run(async (tx) => {
       const run = await this.lockRun(tx, companyId, driverId, runId);
       const [shift] = run.shifts;
-      if (shift === undefined) {
+      if (shift === undefined && phase === 'AFTER') {
         throw conflict('shift_not_started', 'Start the shift first');
       }
-      const where = { companyId, shiftId: shift.id, phase };
-      if ((await tx.vehicleInspection.count({ where })) > 0) {
+      // Sent again: the first one counts, also when the office has changed the run since then.
+      const checkedId = input.vehicleId ?? vehicleToCheck(run);
+      const isSaved = run.inspections.some(
+        (check) => check.phase === phase && check.vehicleId === checkedId,
+      );
+      if (isSaved) {
         return;
       }
-      const values = { vehicleId: shift.vehicleId, phase, defects, note, isSafe };
+      const vehicleId = shift?.vehicleId ?? (await this.vehicleToStart(tx, run, inspectedAt));
+      if (vehicleId !== checkedId) {
+        throw conflict('vehicle_changed', 'The run has another vehicle now');
+      }
+      const values = { vehicleId, phase, defects, ownDefects, note, isSafe };
       const { id } = await tx.vehicleInspection.create({
         data: {
           companyId,
-          shiftId: shift.id,
+          runId,
+          driverId,
+          shiftId: shift?.id ?? null,
           ...values,
-          inspectedAt: this.stepTime(ago(input.secondsAgo), [shift.startedAt]),
+          inspectedAt: this.stepTime(inspectedAt, shift === undefined ? [] : [shift.startedAt]),
         },
       });
       await this.audit.record(tx, member, {
         action: 'CREATE',
         entityType: 'vehicle_inspection',
         entityId: id,
-        after: { ...values, defects: defects.join(', ') },
+        after: { ...values, defects: defects.join(', '), ownDefects: ownDefects.join(', ') },
       });
       if (!isSafe) {
         const { timezone } = await this.settings(tx, companyId);
@@ -299,9 +316,9 @@ export class DriverService {
           status: 'OPEN',
           runId,
           driverId,
-          vehicleId: shift.vehicleId,
+          vehicleId,
         };
-        const happenedOn = toLocal(ago(input.secondsAgo), timezone).day;
+        const happenedOn = toLocal(inspectedAt, timezone).day;
         const incident = await tx.incident.create({
           data: { companyId, happenedOn: new Date(happenedOn), ...problem },
         });
@@ -434,12 +451,33 @@ export class DriverService {
     await tx.$queryRaw`SELECT id FROM "run" WHERE id = ${runId}::uuid FOR UPDATE`;
     const run = await tx.run.findFirst({
       where: { id: runId, companyId, driverId },
-      include: { shifts: { where: { driverId } } },
+      include: { shifts: { where: { driverId } }, inspections: { where: { driverId } } },
     });
     if (run === null) {
       throw notFound();
     }
     return run;
+  }
+
+  /** The vehicle of a run that the driver can check and start at this moment. */
+  private async vehicleToStart(
+    tx: Transaction,
+    run: Prisma.RunGetPayload<object>,
+    moment: Date,
+  ): Promise<string> {
+    if (run.status !== 'PLANNED' && run.status !== 'ACTIVE') {
+      throw conflict('run_closed', 'The run is finished or cancelled');
+    }
+    const { timezone } = await this.settings(tx, run.companyId);
+    // Until the end of the next day, for night runs and drivers who start late.
+    const day = Date.parse(toLocal(moment, timezone).day);
+    if (![0, DAY_MS].includes(day - run.serviceDate.getTime())) {
+      throw conflict('run_other_day', 'The run is not today');
+    }
+    if (run.vehicleId === null) {
+      throw conflict('run_without_vehicle', 'The run has no vehicle');
+    }
+    return run.vehicleId;
   }
 
   private settings(tx: Transaction, companyId: string) {
@@ -462,8 +500,10 @@ export class DriverService {
   }
 }
 
-function toDriverRun(row: WorkRow): DriverRun {
+function toDriverRun(row: WorkRow, before: InspectionForm): DriverRun {
   const [shift] = row.shifts;
+  const inspected = checkedPhases(row);
+  const { needsCheck, isUnsafe } = startCheckOf(row, before);
   return {
     id: row.id,
     name: row.name,
@@ -472,6 +512,10 @@ function toDriverRun(row: WorkRow): DriverRun {
     endTime: row.endTime,
     vehicleName: row.vehicle && vehicleName(row.vehicle),
     vehicleHasLift: row.vehicle?.hasLift ?? false,
+    vehicleId: vehicleToCheck(row),
+    inspected,
+    needsCheck,
+    isUnsafe,
     notes: row.notes,
     shift: shift
       ? {
@@ -479,7 +523,7 @@ function toDriverRun(row: WorkRow): DriverRun {
           endedAt: isoOf(shift.endedAt),
           // The app compares the last reading with it, so it must be from the same vehicle.
           startOdometer: row.vehicleId === shift.vehicleId ? shift.startOdometer : null,
-          inspected: shift.inspections.map(({ phase }) => phase as InspectionPhase),
+          inspected,
         }
       : null,
     trips: row.trips.map(toDriverTrip),

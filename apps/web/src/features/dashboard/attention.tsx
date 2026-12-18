@@ -105,7 +105,11 @@ export function Attention({ overview }: { overview: Overview }) {
             tone: 'warning',
             href: can('dispatch:view') ? 'dispatch' : 'trips',
           })}
-          {line('defects', openDefects, { icon: Wrench, tone: 'warning', href: 'inspections' })}
+          {line('defects', openDefects, {
+            icon: Wrench,
+            tone: 'warning',
+            href: 'inspections?tab=reports',
+          })}
           {deadlines.length > 0 && (
             <li>
               <OpenRow

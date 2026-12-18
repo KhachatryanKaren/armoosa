@@ -163,6 +163,11 @@ export const texts = {
     unsafe: 'Do not drive. The office sees this at once, but call them now.',
     allGood: 'Everything is in order',
     save: 'Save check',
+    startProblem: {
+      inspection_missing: 'Check the vehicle first. Then you can start the shift.',
+      vehicle_unsafe:
+        'You said that this vehicle is not safe. Call the office. You can start when it is repaired, or with another vehicle.',
+    },
   },
   trip: {
     number: (number: number) => `Trip ${number}`,
@@ -246,6 +251,9 @@ export const texts = {
     changed_meanwhile: 'The office has changed this trip. Call the office.',
     not_found: 'This run or trip is not yours any more. Call the office.',
     run_closed: 'The office has closed this run. Call the office.',
+    inspection_missing: 'The vehicle was not checked before the start. Check it and start again.',
+    vehicle_unsafe: 'The vehicle is not safe to drive. Call the office.',
+    vehicle_changed: 'The office has changed the vehicle. Check the new one.',
     shift_not_started: 'The shift was not started.',
     shift_open: 'Another shift is still open.',
     trips_open: 'Some trips are not finished.',

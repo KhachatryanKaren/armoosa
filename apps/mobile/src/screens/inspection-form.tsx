@@ -1,4 +1,5 @@
-import { inspectionItems, type InspectionItem, type InspectionPhase } from '@armoosa/domain';
+import type { DriverWork } from '@armoosa/contracts';
+import { inspectionItems, type InspectionItem } from '@armoosa/domain';
 import { useState } from 'react';
 import { Pressable, ScrollView } from 'react-native';
 import { useColors } from '../theme';
@@ -7,23 +8,25 @@ import { Button, Choice, Input, Label, Notice } from '../ui';
 import type { InspectAction } from '../work/actions';
 
 interface InspectionFormProps {
-  readonly phase: InspectionPhase;
+  readonly form: DriverWork['forms'][number];
+  readonly vehicleName: string | null;
   readonly hasLift: boolean;
   readonly onBack: () => void;
-  readonly onSave: (result: Pick<InspectAction, 'defects' | 'note' | 'isSafe'>) => void;
+  readonly onSave: (
+    result: Pick<InspectAction, 'defects' | 'ownDefects' | 'note' | 'isSafe'>,
+  ) => void;
 }
 
-export function InspectionForm({ phase, hasLift, onBack, onSave }: InspectionFormProps) {
-  const colors = useColors();
+const toggled = <T,>(all: readonly T[], item: T): readonly T[] =>
+  all.includes(item) ? all.filter((other) => other !== item) : [...all, item];
+
+export function InspectionForm(props: InspectionFormProps) {
+  const { form, vehicleName, hasLift, onBack, onSave } = props;
   const [defects, setDefects] = useState<readonly InspectionItem[]>([]);
+  const [ownDefects, setOwnDefects] = useState<readonly string[]>([]);
   const [note, setNote] = useState('');
   const [safety, setSafety] = useState<'yes' | 'no' | null>(null);
-  const isGood = defects.length === 0;
-
-  const toggle = (item: InspectionItem) =>
-    setDefects((all) =>
-      all.includes(item) ? all.filter((other) => other !== item) : [...all, item],
-    );
+  const isGood = defects.length + ownDefects.length === 0;
 
   return (
     <ScrollView
@@ -31,41 +34,26 @@ export function InspectionForm({ phase, hasLift, onBack, onSave }: InspectionFor
       contentContainerStyle={{ padding: 16, gap: 12 }}
     >
       <Label size="title" strong accessibilityRole="header">
-        {texts.inspection.title[phase]}
+        {texts.inspection.title[form.phase]}
       </Label>
+      {vehicleName !== null && <Label strong>{vehicleName}</Label>}
       <Label tone="muted">{texts.inspection.text}</Label>
-      {inspectionItems(hasLift).map((item) => {
-        const isBad = defects.includes(item);
-        return (
-          <Pressable
-            key={item}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: isBad }}
-            accessibilityLabel={`${texts.inspection.items[item]}: ${texts.inspection.notOk}`}
-            onPress={() => toggle(item)}
-            style={{
-              minHeight: 50,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 12,
-              paddingHorizontal: 14,
-              borderRadius: 12,
-              borderWidth: isBad ? 2 : 1,
-              borderColor: isBad ? colors.danger : colors.line,
-              backgroundColor: isBad ? colors.dangerSoft : colors.surface,
-            }}
-          >
-            <Label strong={isBad} style={{ flex: 1 }}>
-              {texts.inspection.items[item]}
-            </Label>
-            {isBad && (
-              <Label size="small" strong tone="danger">
-                {texts.inspection.notOk}
-              </Label>
-            )}
-          </Pressable>
-        );
-      })}
+      {inspectionItems(hasLift, form.items).map((item) => (
+        <CheckItem
+          key={item}
+          label={texts.inspection.items[item]}
+          isBad={defects.includes(item)}
+          onToggle={() => setDefects((all) => toggled(all, item))}
+        />
+      ))}
+      {form.questions.map((question) => (
+        <CheckItem
+          key={question}
+          label={question}
+          isBad={ownDefects.includes(question)}
+          onToggle={() => setOwnDefects((all) => toggled(all, question))}
+        />
+      ))}
       {!isGood && (
         <>
           <Input
@@ -94,6 +82,7 @@ export function InspectionForm({ phase, hasLift, onBack, onSave }: InspectionFor
         onPress={() =>
           onSave({
             defects: [...defects],
+            ownDefects: [...ownDefects],
             note: isGood ? null : note.trim(),
             isSafe: isGood || safety === 'yes',
           })
@@ -101,5 +90,44 @@ export function InspectionForm({ phase, hasLift, onBack, onSave }: InspectionFor
       />
       <Button kind="quiet" title={texts.back} onPress={onBack} />
     </ScrollView>
+  );
+}
+
+interface CheckItemProps {
+  readonly label: string;
+  readonly isBad: boolean;
+  readonly onToggle: () => void;
+}
+
+function CheckItem({ label, isBad, onToggle }: CheckItemProps) {
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: isBad }}
+      accessibilityLabel={`${label}: ${texts.inspection.notOk}`}
+      onPress={onToggle}
+      style={{
+        minHeight: 50,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        borderRadius: 12,
+        borderWidth: isBad ? 2 : 1,
+        borderColor: isBad ? colors.danger : colors.line,
+        backgroundColor: isBad ? colors.dangerSoft : colors.surface,
+      }}
+    >
+      <Label strong={isBad} style={{ flex: 1 }}>
+        {label}
+      </Label>
+      {isBad && (
+        <Label size="small" strong tone="danger">
+          {texts.inspection.notOk}
+        </Label>
+      )}
+    </Pressable>
   );
 }

@@ -3,6 +3,8 @@ import {
   boardSchema,
   createdInvitationSchema,
   driverWorkSchema,
+  inspectionDaySchema,
+  inspectionFormsSchema,
   inspectionPageSchema,
   openedChargeSchema,
   openedTripSchema,
@@ -713,6 +715,162 @@ describe('driver app', () => {
     expect(await reasonFor({ location: HERE, calledSecondsAgo: 60 })).toBeNull();
   });
 
+  describe('the check before the shift', () => {
+    const inspect = (change: object = {}) =>
+      phone.post(`driver/runs/${ids.run}/inspection`, {
+        phase: 'BEFORE',
+        secondsAgo: 0,
+        defects: [],
+        note: null,
+        isSafe: true,
+        ...change,
+      });
+    const saveForm = (phase: string, change: object = {}) =>
+      owner.put(path(`inspections/forms/${phase}`)).send({
+        isActive: true,
+        isRequired: true,
+        items: ['BRAKES', 'LIFT'],
+        questions: ['Is the oxygen holder fixed?'],
+        ...change,
+      });
+    const day = async () =>
+      inspectionDaySchema.parse(
+        (await owner.get(path(`inspections/day?day=${TODAY}`)).expect(200)).body,
+      );
+    const changeVehicle = async (vehicleId: string) => {
+      await api.client.run.update({ where: { id: ids.run }, data: { vehicleId } });
+    };
+    const addVehicle = () =>
+      add('vehicles', {
+        fleetNumber: 'V-2',
+        plate: 'XYZ789',
+        ambulatorySeats: 4,
+        wheelchairPositions: 0,
+        stretcherPositions: 0,
+        hasLift: false,
+        fuelType: 'GASOLINE',
+        status: 'ACTIVE',
+      });
+
+    it('is possible before the start, and the start waits only when the company wants it', async () => {
+      expect((await phone.work()).runs[0]).toMatchObject({
+        vehicleId: ids.vehicle,
+        inspected: [],
+        needsCheck: false,
+      });
+      await saveForm('BEFORE').expect(204);
+      const work = await phone.work();
+      expect(work.runs[0]?.needsCheck).toBe(true);
+      expect(work.forms[0]).toEqual({
+        phase: 'BEFORE',
+        items: ['BRAKES', 'LIFT'],
+        questions: ['Is the oxygen holder fixed?'],
+      });
+      expect(codeOf(await phone.shift('start').expect(409))).toBe('inspection_missing');
+      expect((await day()).runs).toMatchObject([
+        { name: expect.any(String) as string, hasStarted: false, BEFORE: null, AFTER: null },
+      ]);
+
+      await inspect({ vehicleId: ids.vehicle }).expect(204);
+      expect((await phone.work()).runs[0]).toMatchObject({ inspected: ['BEFORE'], shift: null });
+      await phone.shift('start').expect(204);
+      const { isRequired, phases, runs } = await day();
+      expect({ isRequired, phases }).toEqual({ isRequired: true, phases: ['BEFORE', 'AFTER'] });
+      expect(runs).toMatchObject([
+        { hasStarted: true, BEFORE: { defects: 0, isSafe: true }, AFTER: null },
+      ]);
+    });
+
+    it('keeps an unsafe vehicle from starting until it is repaired', async () => {
+      await saveForm('BEFORE').expect(204);
+      await inspect({
+        ownDefects: ['Is the oxygen holder fixed?'],
+        note: 'It is loose',
+        isSafe: false,
+      }).expect(204);
+      expect((await phone.work()).runs[0]?.isUnsafe).toBe(true);
+      await owner
+        .post(path(`inspections/day/${ids.run}/start-without`))
+        .send({ allowed: true })
+        .expect(204);
+      expect(codeOf(await phone.shift('start').expect(409))).toBe('vehicle_unsafe');
+
+      const open = inspectionPageSchema.parse(
+        (await owner.get(path('inspections?show=OPEN')).expect(200)).body,
+      );
+      expect(open.items).toMatchObject([
+        { defects: [], ownDefects: ['Is the oxygen holder fixed?'], note: 'It is loose' },
+      ]);
+      await owner
+        .post(path(`inspections/${open.items[0]?.id}/resolve`))
+        .send({ resolution: 'New holder' })
+        .expect(204);
+      expect((await phone.work()).runs[0]?.isUnsafe).toBe(false);
+      await phone.shift('start').expect(204);
+    });
+
+    it('belongs to the vehicle, so another one needs a new check', async () => {
+      await saveForm('BEFORE').expect(204);
+      await inspect().expect(204);
+      const second = await addVehicle();
+      await changeVehicle(second);
+      expect((await phone.work()).runs[0]?.inspected).toEqual([]);
+      expect(codeOf(await phone.shift('start').expect(409))).toBe('inspection_missing');
+      // Sent again by the phone: it is saved already.
+      await inspect({ vehicleId: ids.vehicle }).expect(204);
+      expect(codeOf(await inspect({ vehicleId: randomUUID() }).expect(409))).toBe(
+        'vehicle_changed',
+      );
+      await inspect({ vehicleId: second }).expect(204);
+      await phone.shift('start').expect(204);
+    });
+
+    it('is not needed when the office lets the driver start without it', async () => {
+      await saveForm('BEFORE').expect(204);
+      const allow = (allowed: boolean, by = owner) =>
+        by.post(path(`inspections/day/${ids.run}/start-without`)).send({ allowed });
+      await phone.post(`inspections/day/${ids.run}/start-without`, { allowed: true }).expect(403);
+      await allow(true).expect(204);
+      expect((await day()).runs[0]?.uncheckedBy).not.toBeNull();
+      expect((await phone.work()).runs[0]?.needsCheck).toBe(false);
+      await allow(false).expect(204);
+      expect(codeOf(await phone.shift('start').expect(409))).toBe('inspection_missing');
+      await allow(true).expect(204);
+      await phone.shift('start').expect(204);
+    });
+
+    it('follows the forms of the company', async () => {
+      await saveForm('BEFORE', { items: [], questions: [] }).expect(400);
+      await saveForm('BEFORE', { questions: ['Same', 'Same'] }).expect(400);
+      await saveForm('NEVER').expect(400);
+      await phone.get('inspections/forms').expect(403);
+      // Only the check before the shift can be required.
+      await saveForm('AFTER').expect(204);
+      await saveForm('BEFORE', { isActive: false }).expect(204);
+      const forms = inspectionFormsSchema.parse(
+        (await owner.get(path('inspections/forms')).expect(200)).body,
+      );
+      expect(forms).toMatchObject([
+        { phase: 'BEFORE', isActive: false, isRequired: false },
+        { phase: 'AFTER', isActive: true, isRequired: false },
+      ]);
+      expect((await phone.work()).forms.map(({ phase }) => phase)).toEqual(['AFTER']);
+      expect((await day()).phases).toEqual(['AFTER']);
+      await phone.shift('start').expect(204);
+    });
+
+    it('shows the day only to people who may see runs and vehicles', async () => {
+      const response = await owner
+        .post(path('team/invitations'))
+        .send(invitation(null, { role: 'EMPLOYEE', permissions: ['vehicles:view'] }))
+        .expect(201);
+      const mechanic = await api.join(createdInvitationSchema.parse(response.body).token);
+      await mechanic.get(path(`inspections/day?day=${TODAY}`)).expect(403);
+      await mechanic.get(path('inspections/forms')).expect(200);
+      await mechanic.put(path('inspections/forms/BEFORE')).send({}).expect(403);
+    });
+  });
+
   it('saves the check of the vehicle, and an unsafe one is a problem on the board', async () => {
     const inspect = (change: object = {}) =>
       phone.post(`driver/runs/${ids.run}/inspection`, {
@@ -723,7 +881,7 @@ describe('driver app', () => {
         isSafe: true,
         ...change,
       });
-    expect(codeOf(await inspect().expect(409))).toBe('shift_not_started');
+    expect(codeOf(await inspect({ phase: 'AFTER' }).expect(409))).toBe('shift_not_started');
     await phone.shift('start').expect(204);
     await inspect({ isSafe: false }).expect(400);
     await inspect({ defects: ['BRAKES'] }).expect(400);

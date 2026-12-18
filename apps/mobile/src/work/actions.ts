@@ -33,6 +33,9 @@ const inspectActionSchema = z.object({
   kind: z.literal('inspect'),
   phase: z.enum(INSPECTION_PHASES),
   defects: z.array(z.enum(INSPECTION_ITEMS)),
+  // Missing in what an older version has saved.
+  ownDefects: z.array(z.string()).default([]),
+  vehicleId: z.uuid().nullable().default(null),
   note: z.string().nullable(),
   isSafe: z.boolean(),
 });
@@ -74,10 +77,10 @@ export function toRequest(action: Action, now: number): { path: string; body: ob
     Math.min(Math.max(Math.round((now - moment) / 1000), 0), MOST_SECONDS_AGO);
   const secondsAgo = ago(action.at);
   if (action.kind === 'inspect') {
-    const { runId, phase, defects, note, isSafe } = action;
+    const { runId, phase, defects, ownDefects, vehicleId, note, isSafe } = action;
     return {
       path: `driver/runs/${runId}/inspection`,
-      body: { phase, secondsAgo, defects, note, isSafe },
+      body: { phase, secondsAgo, defects, ownDefects, vehicleId, note, isSafe },
     };
   }
   if (action.kind !== 'step') {
@@ -119,14 +122,25 @@ function applyToRun(run: DriverRun, action: Action): DriverRun {
       startedAt: iso(action.at),
       endedAt: null,
       startOdometer: action.odometer,
-      inspected: [],
+      inspected: run.inspected,
     };
     return { ...run, shift: run.shift ?? shift };
   }
   if (action.kind === 'inspect') {
-    const { shift } = run;
-    const inspected = [...new Set([...(shift?.inspected ?? []), action.phase])];
-    return { ...run, shift: shift && { ...shift, inspected } };
+    const { shift, inspected: known } = run;
+    const { phase, vehicleId, isSafe } = action;
+    // The office has changed the vehicle, so this check is not for the new one.
+    const isOther = vehicleId !== null && vehicleId !== run.vehicleId;
+    if (isOther || known.includes(phase)) {
+      return run;
+    }
+    const inspected = [...known, phase];
+    return {
+      ...run,
+      inspected,
+      isUnsafe: phase === 'BEFORE' ? !isSafe : run.isUnsafe,
+      shift: shift && { ...shift, inspected },
+    };
   }
   if (action.kind !== 'step') {
     return { ...run, shift: run.shift && { ...run.shift, endedAt: iso(action.at) } };

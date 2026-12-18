@@ -18,6 +18,7 @@ import {
 const id = (number: number) => `01980000-0000-7000-8000-${String(number).padStart(12, '0')}`;
 const RUN = id(1);
 const TRIP = id(2);
+const VAN = id(5);
 const AT = Date.parse('2027-01-20T17:00:00Z');
 
 const work: DriverWork = {
@@ -27,6 +28,7 @@ const work: DriverWork = {
   asksOdometer: true,
   unreadMessages: 0,
   noShowReasons: [],
+  forms: [],
   runs: [
     {
       id: RUN,
@@ -36,6 +38,10 @@ const work: DriverWork = {
       endTime: '16:00',
       vehicleName: 'V-1',
       vehicleHasLift: true,
+      vehicleId: VAN,
+      inspected: [],
+      needsCheck: true,
+      isUnsafe: false,
       version: 'first',
       readVersion: null,
       notes: null,
@@ -131,6 +137,8 @@ describe('work without internet', () => {
       at: AT,
       phase: 'BEFORE',
       defects: ['HORN'],
+      ownDefects: [],
+      vehicleId: VAN,
       note: 'Silent',
       isSafe: true,
     };
@@ -140,6 +148,29 @@ describe('work without internet', () => {
     expect(path).toBe(`driver/runs/${RUN}/inspection`);
     expect(inspectVehicleSchema.parse(body)).toMatchObject({ secondsAgo: 5, defects: ['HORN'] });
     expect(refuse([inspect, step(11)], inspect, 'x').waiting).toEqual([step(11)]);
+  });
+
+  it('checks the vehicle before the start, and only the planned one counts', () => {
+    // Saved by an older version of the app.
+    const old = actionSchema.parse({
+      id: id(15),
+      runId: RUN,
+      kind: 'inspect',
+      at: AT,
+      phase: 'BEFORE',
+      defects: [],
+      note: null,
+      isSafe: true,
+    });
+    const [checked] = withActions(work, [old]).runs;
+    expect(checked).toMatchObject({ inspected: ['BEFORE'], isUnsafe: false, shift: null });
+    const [started] = withActions(work, [old, shift(10, 'start')]).runs;
+    expect(started?.shift?.inspected).toEqual(['BEFORE']);
+
+    const unsafe = { ...old, vehicleId: VAN, isSafe: false, ownDefects: ['Oxygen'] } as Action;
+    expect(withActions(work, [unsafe]).runs[0]?.isUnsafe).toBe(true);
+    const other = { ...unsafe, vehicleId: id(6) } as Action;
+    expect(withActions(work, [other]).runs).toEqual(work.runs);
   });
 
   it('sends the odometer and the signatures, and shows the readings at once', () => {

@@ -40,6 +40,10 @@ const run = (
   endTime: '16:00',
   vehicleName: 'Van 1',
   vehicleHasLift: true,
+  vehicleId: null,
+  inspected: [],
+  needsCheck: false,
+  isUnsafe: false,
   version: 'first',
   readVersion: null,
   notes: null,
@@ -54,6 +58,7 @@ const work = (...runs: DriverRun[]): DriverWork => ({
   asksOdometer: true,
   unreadMessages: 0,
   noShowReasons: [],
+  forms: [],
   runs,
 });
 const shift = { startedAt: '', endedAt: null, startOdometer: null, inspected: [] };
