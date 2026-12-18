@@ -151,6 +151,11 @@ function DifferenceRow({ item, checked, onChange }: DifferenceRowProps) {
     if (value === null || value === '') {
       return '–';
     }
+    if (field === 'breaks') {
+      // They are in the order of the shift already.
+      const breaks = String(value).split(', ');
+      return breaks.map((one) => format.breaks('00:00', [one])).join(', ');
+    }
     return field === 'startTime' || field === 'endTime'
       ? format.clockTime(String(value))
       : String(value);

@@ -8,6 +8,7 @@ import type {
 import type { Prisma } from '@armoosa/database';
 import {
   addMinutes,
+  breaksInOrder,
   FINISHED_STATUSES,
   toLocal,
   toLocalText,
@@ -46,6 +47,8 @@ export const RUN_INCLUDE = {
   unit: true,
   driver: true,
   vehicle: true,
+  vehicleGroup: true,
+  garage: true,
 } as const satisfies Prisma.RunInclude;
 export type RunRow = Prisma.RunGetPayload<{ include: typeof RUN_INCLUDE }>;
 
@@ -335,6 +338,11 @@ export function toRunFacts(run: RunRow, timezone: string): RunFacts {
   const serviceDate = dayOf(run.serviceDate);
   const startsAt = toMoment(serviceDate, run.startTime, timezone);
   const endsAt = toMoment(serviceDate, run.endTime, timezone);
+  // Everything before the start of the run is on the next day.
+  const during = (time: string) => {
+    const moment = toMoment(serviceDate, time, timezone);
+    return moment < startsAt ? addMinutes(moment, 24 * 60) : moment;
+  };
   return {
     serviceDate,
     status: run.status,
@@ -342,6 +350,10 @@ export function toRunFacts(run: RunRow, timezone: string): RunFacts {
     startsAt,
     // A night run ends on the next day.
     endsAt: endsAt > startsAt ? endsAt : addMinutes(endsAt, 24 * 60),
+    breaks: breaksInOrder(run.startTime, run.breaks).map(({ from, to }) => ({
+      startsAt: during(from),
+      endsAt: during(to),
+    })),
     driver: driver && {
       status: driver.status,
       licenseExpiresOn: optionalDayOf(driver.licenseExpiresOn),

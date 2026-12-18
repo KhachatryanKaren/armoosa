@@ -32,6 +32,7 @@ const run: RunFacts = {
   attendants: 0,
   startsAt: at('08:00'),
   endsAt: at('16:00'),
+  breaks: [],
   vehicle,
   driver: { status: 'ACTIVE', licenseExpiresOn: '2027-01-01' },
 };
@@ -140,6 +141,11 @@ describe('assignment', () => {
     expect(
       runWarnings({ ...run, vehicle: { ...vehicle, hasLift: false } }, [trip(wheelchair)]),
     ).toEqual(['needs_lift']);
+    const lunch = { ...run, breaks: [{ startsAt: at('12:00'), endsAt: at('12:30') }] };
+    const warningsAt = (time: string) => runWarnings(lunch, [trip({ pickupAt: at(time) })]);
+    expect(warningsAt('11:59')).toEqual([]);
+    expect(warningsAt('12:00')).toEqual(['trip_in_break']);
+    expect(warningsAt('12:30')).toEqual([]);
     expect(runWarnings({ ...run, vehicle: null, driver: null }, [])).toEqual([
       'no_driver',
       'no_vehicle',

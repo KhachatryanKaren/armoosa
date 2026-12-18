@@ -3,7 +3,7 @@ import { isCancelled } from '@armoosa/domain';
 import { createHash } from 'node:crypto';
 import { notesOf, personName, vehicleName } from '../trips/trip-data.js';
 
-type PlannedRun = Prisma.RunGetPayload<{ include: { vehicle: true } }>;
+type PlannedRun = Prisma.RunGetPayload<{ include: { vehicle: true; garage: true } }>;
 type PlannedTrip = Prisma.TripGetPayload<{
   include: { member: true; levelOfService: true; stops: true };
 }>;
@@ -17,6 +17,8 @@ type Reading = Prisma.RunReadingGetPayload<object>;
 export function planVersion(run: PlannedRun, trips: readonly PlannedTrip[]): string {
   const plan = [
     [run.startTime, run.endTime, run.vehicle && vehicleName(run.vehicle), run.notes],
+    // Runs without them keep the version that their drivers have already read.
+    ...(run.breaks.length > 0 || run.garage !== null ? [[run.breaks, run.garage?.name]] : []),
     ...trips
       .filter(({ status }) => !isCancelled(status))
       .sort((one, other) => (one.id < other.id ? -1 : 1))
@@ -46,7 +48,7 @@ export function planChangedAt(
   trips: readonly PlannedTrip[],
   { tripLeftAt }: Reading,
 ): Date {
-  const rows = [run, run.vehicle, ...trips.flatMap((trip) => [trip, trip.member])];
+  const rows = [run, run.vehicle, run.garage, ...trips.flatMap((trip) => [trip, trip.member])];
   const times = [tripLeftAt, ...rows.map((row) => row?.updatedAt)];
   return new Date(Math.max(...times.map((time) => time?.getTime() ?? 0)));
 }

@@ -160,10 +160,13 @@ export class ScheduleService {
             name: schedule.name,
             startTime: schedule.startTime,
             endTime: schedule.endTime,
+            breaks: schedule.breaks,
             unitId: schedule.unitId,
             driverId: schedule.driverId,
             vehicleId: schedule.vehicleId,
             attendants: schedule.attendants,
+            vehicleGroupId: schedule.vehicleGroupId,
+            garageId: schedule.garageId,
             notes: schedule.notes,
             status: 'PLANNED',
           }));

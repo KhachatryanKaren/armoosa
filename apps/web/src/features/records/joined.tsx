@@ -104,12 +104,18 @@ function WorkHours({ item }: ValueProps) {
   if (from === '' || to === '') {
     return nothing;
   }
+  const breaks = Array.isArray(item.breaks) ? item.breaks.map(String) : [];
   return (
     <span className="whitespace-nowrap tabular-nums">
       {t(to <= from ? 'hoursOverNight' : 'hours', {
         from: format.clockTime(from),
         to: format.clockTime(to),
       })}
+      {breaks.length > 0 && (
+        <span className="text-muted block text-xs">
+          {t('breaks.list', { count: breaks.length, times: format.breaks(from, breaks) })}
+        </span>
+      )}
     </span>
   );
 }
@@ -198,7 +204,7 @@ export const JOINED: Readonly<Record<string, JoinedColumn>> = {
     Value: Capacity,
   },
   runDate: { label: 'runDate', fields: ['serviceDate'], Value: RunDate },
-  workHours: { label: 'workHours', fields: ['startTime', 'endTime'], Value: WorkHours },
+  workHours: { label: 'workHours', fields: ['startTime', 'endTime', 'breaks'], Value: WorkHours },
   destination: {
     label: 'destination',
     fields: ['dropoffLabel', 'dropoffAddress'],

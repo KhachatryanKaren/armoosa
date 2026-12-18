@@ -416,10 +416,12 @@ model Garage {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company  Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  vehicles Vehicle[]
-  units    Unit[]
-  drivers  Driver[]
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  vehicles     Vehicle[]
+  units        Unit[]
+  drivers      Driver[]
+  runs         Run[]
+  runSchedules RunSchedule[]
 
   @@unique([companyId, id])
   @@unique([companyId, name])
@@ -435,8 +437,10 @@ model VehicleGroup {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company  Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  vehicles Vehicle[]
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  vehicles     Vehicle[]
+  runs         Run[]
+  runSchedules RunSchedule[]
 
   @@unique([companyId, id])
   @@unique([companyId, name])
@@ -907,35 +911,41 @@ model Expense {
 
 /// Start and end are clock times of the company. An end before the start means the next day.
 model Run {
-  id            String   @id @default(uuid(7)) @db.Uuid
-  companyId     String   @map("company_id") @db.Uuid
-  name          String
-  serviceDate   DateTime @map("service_date") @db.Date
-  startTime     String   @map("start_time")
-  endTime       String   @map("end_time")
-  unitId        String?  @map("unit_id") @db.Uuid
-  runScheduleId String?  @map("run_schedule_id") @db.Uuid
-  driverId      String?  @map("driver_id") @db.Uuid
-  vehicleId     String?  @map("vehicle_id") @db.Uuid
-  attendants    Int
-  notes         String?
-  status        String
+  id             String   @id @default(uuid(7)) @db.Uuid
+  companyId      String   @map("company_id") @db.Uuid
+  name           String
+  serviceDate    DateTime @map("service_date") @db.Date
+  startTime      String   @map("start_time")
+  endTime        String   @map("end_time")
+  unitId         String?  @map("unit_id") @db.Uuid
+  runScheduleId  String?  @map("run_schedule_id") @db.Uuid
+  driverId       String?  @map("driver_id") @db.Uuid
+  vehicleId      String?  @map("vehicle_id") @db.Uuid
+  attendants     Int
+  /// Each one like `12:00-12:30`.
+  breaks         String[] @default([])
+  vehicleGroupId String?  @map("vehicle_group_id") @db.Uuid
+  garageId       String?  @map("garage_id") @db.Uuid
+  notes          String?
+  status         String
   /// The name of who let the driver start without the check of the vehicle.
-  uncheckedBy   String?  @map("unchecked_by")
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  uncheckedBy    String?  @map("unchecked_by")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company     Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  driver      Driver?             @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  vehicle     Vehicle?            @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  unit        Unit?               @relation(fields: [companyId, unitId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  runSchedule RunSchedule?        @relation(fields: [companyId, runScheduleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  trips       Trip[]
-  incidents   Incident[]
-  adjustments ReportAdjustment[]
-  readings    RunReading[]
-  shifts      DriverShift[]
-  inspections VehicleInspection[]
+  company      Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  driver       Driver?             @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle      Vehicle?            @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  unit         Unit?               @relation(fields: [companyId, unitId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicleGroup VehicleGroup?       @relation(fields: [companyId, vehicleGroupId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  garage       Garage?             @relation(fields: [companyId, garageId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  runSchedule  RunSchedule?        @relation(fields: [companyId, runScheduleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  trips        Trip[]
+  incidents    Incident[]
+  adjustments  ReportAdjustment[]
+  readings     RunReading[]
+  shifts       DriverShift[]
+  inspections  VehicleInspection[]
 
   @@unique([companyId, id])
   @@unique([companyId, id, serviceDate])
@@ -944,6 +954,8 @@ model Run {
   @@index([companyId, runScheduleId])
   @@index([companyId, driverId])
   @@index([companyId, vehicleId])
+  @@index([companyId, vehicleGroupId])
+  @@index([companyId, garageId])
   @@map("run")
 }
 
@@ -1491,37 +1503,44 @@ model Unit {
 
 /// A repeating run. People call it a run template.
 model RunSchedule {
-  id         String    @id @default(uuid(7)) @db.Uuid
-  companyId  String    @map("company_id") @db.Uuid
-  name       String
+  id             String    @id @default(uuid(7)) @db.Uuid
+  companyId      String    @map("company_id") @db.Uuid
+  name           String
   /// AUTOMATIC: its runs are created every night. MANUAL: only when somebody asks for them.
-  creation   String    @default("AUTOMATIC")
-  weekdays   String[]
-  startTime  String    @map("start_time")
-  endTime    String    @map("end_time")
-  validFrom  DateTime  @map("valid_from") @db.Date
-  validTo    DateTime? @map("valid_to") @db.Date
-  unitId     String?   @map("unit_id") @db.Uuid
-  driverId   String?   @map("driver_id") @db.Uuid
-  vehicleId  String?   @map("vehicle_id") @db.Uuid
-  attendants Int
-  notes      String?
-  status     String
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  creation       String    @default("AUTOMATIC")
+  weekdays       String[]
+  startTime      String    @map("start_time")
+  endTime        String    @map("end_time")
+  validFrom      DateTime  @map("valid_from") @db.Date
+  validTo        DateTime? @map("valid_to") @db.Date
+  unitId         String?   @map("unit_id") @db.Uuid
+  driverId       String?   @map("driver_id") @db.Uuid
+  vehicleId      String?   @map("vehicle_id") @db.Uuid
+  attendants     Int
+  breaks         String[]  @default([])
+  vehicleGroupId String?   @map("vehicle_group_id") @db.Uuid
+  garageId       String?   @map("garage_id") @db.Uuid
+  notes          String?
+  status         String
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  unit    Unit?            @relation(fields: [companyId, unitId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  driver  Driver?          @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  vehicle Vehicle?         @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
-  days    RunScheduleDay[]
-  runs    Run[]
+  company      Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  unit         Unit?            @relation(fields: [companyId, unitId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  driver       Driver?          @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle      Vehicle?         @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicleGroup VehicleGroup?    @relation(fields: [companyId, vehicleGroupId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  garage       Garage?          @relation(fields: [companyId, garageId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  days         RunScheduleDay[]
+  runs         Run[]
 
   @@unique([companyId, id])
   @@unique([companyId, name])
   @@index([companyId, unitId])
   @@index([companyId, driverId])
   @@index([companyId, vehicleId])
+  @@index([companyId, vehicleGroupId])
+  @@index([companyId, garageId])
   @@map("run_schedule")
 }
 

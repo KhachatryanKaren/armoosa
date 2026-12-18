@@ -172,6 +172,7 @@ export interface RunFacts {
   readonly attendants: number;
   readonly startsAt: Date;
   readonly endsAt: Date;
+  readonly breaks: readonly { readonly startsAt: Date; readonly endsAt: Date }[];
   readonly vehicle: VehicleFacts | null;
   readonly driver: {
     readonly status: string;
@@ -253,7 +254,8 @@ export type RunWarning =
   | 'vehicle_document_expired'
   | 'needs_lift'
   | 'too_many_at_once'
-  | 'trip_outside_hours';
+  | 'trip_outside_hours'
+  | 'trip_in_break';
 
 /** Things a dispatcher should see on a run. They do not stop the work. */
 export function runWarnings(run: RunFacts, trips: readonly PlannedTrip[]): RunWarning[] {
@@ -279,6 +281,11 @@ export function runWarnings(run: RunFacts, trips: readonly PlannedTrip[]): RunWa
   }
   if (trips.some(({ pickupAt }) => pickupAt < run.startsAt || pickupAt > run.endsAt)) {
     warnings.push('trip_outside_hours');
+  }
+  const isInBreak = ({ pickupAt }: PlannedTrip) =>
+    run.breaks.some(({ startsAt, endsAt }) => pickupAt >= startsAt && pickupAt < endsAt);
+  if (trips.some(isInBreak)) {
+    warnings.push('trip_in_break');
   }
   return warnings;
 }

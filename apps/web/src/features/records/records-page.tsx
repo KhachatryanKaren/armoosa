@@ -21,27 +21,22 @@ import { SearchInput, Select, Switch } from '@/components/field';
 import { Page } from '@/components/layout';
 import { ACTIONS_CELL } from '@/components/row-menu';
 import { ChoiceHead, useRowChoice } from '@/components/row-choice';
-import { Sheet } from '@/components/sheet';
 import { Pager, TablePanel } from '@/components/table-panel';
 import { Tabs } from '@/components/tabs';
 import { useCompany } from '@/features/auth/session';
-import { DriverDispatchers } from '@/features/dispatchers/dispatcher-form';
 import { ImportRecords } from '@/features/import/import-records';
-import { CancelPlanned } from '@/features/schedules/cancel-planned';
 import { CreatePlanned, isPlanKind } from '@/features/schedules/create-planned';
-import { UpdateRuns, useHasDifferences } from '@/features/schedules/update-runs';
 import { RunChoice } from '@/features/runs/run-choice';
 import { RunGroupRows, useRunGroups } from '@/features/runs/run-groups';
 import { PAGE_ICONS } from '@/features/shell/page-icons';
-import { OdometerHistory } from '@/features/vehicles/odometer-history';
 import { useDebounced } from '@/lib/use-debounced';
 import { useErrorText } from '@/lib/use-error-text';
 import { DriverChoice, useCanChooseDrivers } from './driver-choice';
 import { fieldsOf, RECORD_FORMS } from './forms';
 import { JOINED } from './joined';
-import { useRecord, useRecords } from './queries';
-import { RecordForm } from './record-form';
-import { RecordRow, TASK_ICONS, useTasks, type Column, type Task } from './record-row';
+import { useRecords } from './queries';
+import { RecordRow, useTasks, type Column, type Task } from './record-row';
+import { RecordSheet } from './record-sheet';
 import { RecordValue } from './record-value';
 import { SECTIONS, viewPermission, type Section } from './sections';
 import { useRecordText } from './use-record-text';
@@ -148,7 +143,7 @@ export function RecordsPage({ section }: { section: Section }) {
           key={`schedule-${schedule}`}
           kind="runSchedules"
           id={schedule === NEW ? null : schedule}
-          startsWith={null}
+          newTitle={runs('newSchedule')}
           onClose={() => router.push(address(), { scroll: false })}
         />
       )}
@@ -382,99 +377,5 @@ function RecordList(props: RecordListProps) {
       {canChoose && <DriverChoice choice={choice} />}
       {hasDays && mayEdit && <RunChoice choice={runChoice} />}
     </div>
-  );
-}
-
-interface RecordSheetProps {
-  readonly kind: RecordKind;
-  readonly id: string | null;
-  /** A task that was chosen in the list. */
-  readonly startsWith: Task | null;
-  readonly onClose: () => void;
-}
-
-function RecordSheet({ kind, id, startsWith, onClose }: RecordSheetProps) {
-  const t = useTranslations('records');
-  const kinds = useTranslations('recordKinds');
-  const errorText = useErrorText();
-  const { tasks, names } = useTasks(kind);
-  const record = useRecord(kind, id);
-  const [dirty, setDirty] = useState(false);
-  const [asksToDiscard, setAsksToDiscard] = useState(false);
-  /** Something else than the form is open. */
-  const [task, setTask] = useState<Exclude<Task, 'delete'> | 'updateRunsAfterSave' | null>(
-    startsWith === 'delete' ? null : startsWith,
-  );
-  const endTask = () => setTask(null);
-  const ready = id === null || record.data !== undefined;
-  const hasDifferences = useHasDifferences(id ?? '');
-  // The form has its own button to delete.
-  const others = tasks.filter((name) => name !== 'delete');
-
-  return (
-    <Sheet
-      title={id === null ? kinds(`${kind}.add`) : kinds(`${kind}.one`)}
-      closeLabel={t('close')}
-      size={RECORD_FORMS[kind].isWide === true ? 'large' : 'small'}
-      onClose={() => (dirty ? setAsksToDiscard(true) : onClose())}
-    >
-      {record.isError && (
-        <div className="p-5">
-          <Notice tone="danger">{errorText(record.error)}</Notice>
-        </div>
-      )}
-      {!ready && !record.isError && <Skeleton rows={8} />}
-      {task === 'cancelTrips' && id !== null && <CancelPlanned orderId={id} onBack={endTask} />}
-      {task === 'dispatchers' && id !== null && (
-        <DriverDispatchers driverId={id} onDone={endTask} />
-      )}
-      {task === 'odometer' && id !== null && <OdometerHistory vehicleId={id} onBack={endTask} />}
-      {(task === 'updateRuns' || task === 'updateRunsAfterSave') && id !== null && (
-        // The form still has the values from before saving, so it is not shown again.
-        <UpdateRuns
-          scheduleId={id}
-          afterSave={task === 'updateRunsAfterSave'}
-          onBack={task === 'updateRuns' ? endTask : onClose}
-        />
-      )}
-      {others.length > 0 && id !== null && ready && task === null && (
-        // Leaving the form would lose what was typed.
-        <div className="border-line flex flex-wrap gap-2 border-b px-5 py-2.5">
-          {others.map((name) => {
-            const Icon = TASK_ICONS[name];
-            return (
-              <Button key={name} disabled={dirty} onClick={() => setTask(name)}>
-                <Icon aria-hidden className="size-4" />
-                {names[name]}
-              </Button>
-            );
-          })}
-        </div>
-      )}
-      {ready && task === null && (
-        <RecordForm
-          // A newer version starts the form again with its values.
-          key={record.data?.version}
-          kind={kind}
-          opened={record.data ?? null}
-          onClose={onClose}
-          onReload={() => void record.refetch().then(() => setDirty(false))}
-          onSaved={
-            tasks.includes('updateRuns') && id !== null
-              ? () => {
-                  setDirty(false);
-                  void hasDifferences().then((found) =>
-                    found ? setTask('updateRunsAfterSave') : onClose(),
-                  );
-                }
-              : undefined
-          }
-          startsWithDelete={startsWith === 'delete'}
-          asksToDiscard={asksToDiscard}
-          onKeepEditing={() => setAsksToDiscard(false)}
-          onDirtyChange={setDirty}
-        />
-      )}
-    </Sheet>
   );
 }

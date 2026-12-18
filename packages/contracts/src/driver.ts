@@ -170,6 +170,9 @@ export const driverRunSchema = z.object({
   serviceDate: z.iso.date(),
   startTime: z.string(),
   endTime: z.string(),
+  breaks: z.array(z.string()).default([]),
+  /** Where the run starts. */
+  garageName: z.string().nullable().default(null),
   vehicleName: z.string().nullable(),
   vehicleHasLift: z.boolean(),
   /** The vehicle that the driver checks: of the shift, or of the plan before it. */

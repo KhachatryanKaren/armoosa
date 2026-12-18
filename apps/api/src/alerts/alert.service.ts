@@ -243,6 +243,7 @@ export class AlertService {
           include: {
             ...RUN_INCLUDE,
             vehicle: true,
+            garage: true,
             readings: true,
             shifts: { where: { endedAt: null } },
           },

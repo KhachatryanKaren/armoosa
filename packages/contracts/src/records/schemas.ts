@@ -1,5 +1,6 @@
 import {
   AMBULANCE_REASONS,
+  breakProblem,
   CLAIM_TYPES,
   isNpi,
   MILE_ROUNDINGS,
@@ -12,6 +13,7 @@ import { z } from 'zod';
 import { optionalTextSchema as optionalText, textSchema as text } from '../common.js';
 import {
   birthDate,
+  breaks,
   choice,
   clockTime,
   date,
@@ -409,19 +411,38 @@ export const incidentSchema = z.object({
   status: choice(['OPEN', 'RESOLVED']),
 });
 
-/** One working day of one driver and vehicle. An end before the start means the next day. */
-export const runSchema = z.object({
+/** What a run has in common with its template. An end before the start means the next day. */
+const runFields = {
   name: text(60),
-  serviceDate: date,
   startTime: clockTime,
   endTime: clockTime,
+  breaks,
   unitId: optionalReference,
   driverId: optionalReference,
   vehicleId: optionalReference,
   attendants: wholeNumber(0, 5),
+  vehicleGroupId: optionalReference,
+  garageId: optionalReference,
   notes,
-  status: choice(['PLANNED', 'ACTIVE', 'FINISHED', 'CANCELLED']),
-});
+};
+function checkBreaks(
+  run: { startTime: string; endTime: string; breaks: readonly string[] },
+  context: z.RefinementCtx,
+): void {
+  const message = breakProblem(run.startTime, run.endTime, run.breaks);
+  if (message !== null) {
+    context.addIssue({ code: 'custom', path: ['breaks'], message });
+  }
+}
+
+/** One working day of one driver and vehicle. */
+export const runSchema = z
+  .object({
+    ...runFields,
+    serviceDate: date,
+    status: choice(['PLANNED', 'ACTIVE', 'FINISHED', 'CANCELLED']),
+  })
+  .superRefine(checkBreaks);
 
 /** Permanent number for dispatching, with the driver and vehicle that usually work under it. */
 export const unitSchema = z.object({
@@ -446,21 +467,17 @@ function checkPeriod(
 /** Creates the same run on the chosen weekdays. */
 export const runScheduleSchema = z
   .object({
-    name: text(60),
+    ...runFields,
     /** Automatic ones create their runs every night, manual ones only when somebody asks. */
     creation: choice(['AUTOMATIC', 'MANUAL']),
     weekdays,
-    startTime: clockTime,
-    endTime: clockTime,
     ...period,
-    unitId: optionalReference,
-    driverId: optionalReference,
-    vehicleId: optionalReference,
-    attendants: wholeNumber(0, 5),
-    notes,
     status: activeStatus,
   })
-  .superRefine(checkPeriod);
+  .superRefine((schedule, context) => {
+    checkPeriod(schedule, context);
+    checkBreaks(schedule, context);
+  });
 
 /** Creates the same trip on the chosen weekdays, for example for dialysis. */
 export const standingOrderSchema = z

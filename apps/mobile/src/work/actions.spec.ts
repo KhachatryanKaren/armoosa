@@ -36,6 +36,8 @@ const work: DriverWork = {
       serviceDate: '2027-01-20',
       startTime: '08:00',
       endTime: '16:00',
+      breaks: [],
+      garageName: null,
       vehicleName: 'V-1',
       vehicleHasLift: true,
       vehicleId: VAN,

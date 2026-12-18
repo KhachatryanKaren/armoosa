@@ -56,6 +56,7 @@ const ago = (seconds: number) => new Date(Date.now() - seconds * 1000);
 const workInclude = (driverId: string) =>
   ({
     vehicle: true,
+    garage: true,
     shifts: { where: { driverId } },
     inspections: { where: { driverId } },
     readings: { where: { driverId } },
@@ -510,6 +511,8 @@ function toDriverRun(row: WorkRow, before: InspectionForm): DriverRun {
     serviceDate: dayOf(row.serviceDate),
     startTime: row.startTime,
     endTime: row.endTime,
+    breaks: row.breaks,
+    garageName: row.garage?.name ?? null,
     vehicleName: row.vehicle && vehicleName(row.vehicle),
     vehicleHasLift: row.vehicle?.hasLift ?? false,
     vehicleId: vehicleToCheck(row),

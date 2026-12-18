@@ -106,6 +106,14 @@ describe('form values', () => {
     expect(fromFormValues('runSchedules', values).weekdays).toEqual(['MON', 'FRI']);
   });
 
+  it('shows the breaks of a night run in the order of the shift', () => {
+    expect(toFormValues('runs').breaks).toEqual([]);
+    const saved = { startTime: '19:00', breaks: ['01:00-01:15', '22:00-22:30'] };
+    const values = toFormValues('runs', saved);
+    expect(values.breaks).toEqual(['22:00-22:30', '01:00-01:15']);
+    expect(fromFormValues('runs', values).breaks).toEqual(values.breaks);
+  });
+
   it('does not turn a wrong number into an empty value', () => {
     const values = { ...toFormValues('fuel'), odometer: '12x' };
     expect(fromFormValues('fuel', values).odometer).toBeNaN();

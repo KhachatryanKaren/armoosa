@@ -1,6 +1,6 @@
 import type { DriverTrip } from '@armoosa/contracts';
 import { ScrollView, View } from 'react-native';
-import { formatClock, formatTime } from '../lib/format';
+import { breaksText, formatClock, formatTime } from '../lib/format';
 import { texts } from '../texts';
 import { Button, Label, Notice } from '../ui';
 import type { PlanChange, RunField, TripField } from '../work/plan-changes';
@@ -67,6 +67,8 @@ function linesOf(change: PlanChange, timezone: string): string[] {
     }
     const lines: Record<RunField, string> = {
       time: texts.plan.newTime(time),
+      breaks: texts.plan.newBreaks(breaksText(run)),
+      garage: texts.plan.newGarage(run.garageName),
       vehicle: texts.plan.newVehicle(run.vehicleName ?? texts.runs.noVehicle),
       notes: run.notes ?? texts.plan.noNotes,
     };

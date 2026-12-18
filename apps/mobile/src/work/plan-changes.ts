@@ -3,6 +3,8 @@ import { isCancelled, isOpenForDriver } from '@armoosa/domain';
 
 const RUN_FIELDS = {
   time: ({ startTime, endTime }) => [startTime, endTime],
+  breaks: ({ breaks }) => breaks,
+  garage: ({ garageName }) => garageName,
   vehicle: ({ vehicleName }) => vehicleName,
   notes: ({ notes }) => notes,
 } as const satisfies Record<string, (run: DriverRun) => unknown>;

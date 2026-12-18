@@ -389,6 +389,7 @@ export const boardRunSchema = z.object({
   status: z.string(),
   startTime: z.string(),
   endTime: z.string(),
+  breaks: z.array(z.string()),
   unitNumber: z.string().nullable(),
   driverId: idSchema.nullable(),
   driverName: z.string().nullable(),

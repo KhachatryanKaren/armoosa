@@ -114,6 +114,8 @@ describe('work store', () => {
           serviceDate: emptyWork.today,
           startTime: '08:00',
           endTime: '16:00',
+          breaks: [],
+          garageName: null,
           vehicleName,
           vehicleHasLift: false,
           vehicleId: null,

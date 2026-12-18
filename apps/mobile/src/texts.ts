@@ -48,6 +48,10 @@ export const texts = {
     'trip-removed': (name: string) => `Not your trip any more: ${name}`,
     'trip-cancelled': (name: string) => `Cancelled: ${name}`,
     newTime: (time: string) => `New time: ${time}`,
+    newBreaks: (times: string | null) =>
+      times === null ? 'No planned break any more' : `New break: ${times}`,
+    newGarage: (name: string | null) =>
+      name === null ? 'No garage any more' : `Starts at: ${name}`,
     newVehicle: (name: string) => `Vehicle: ${name}`,
     noNotes: 'The note of the office was deleted.',
     otherPassenger: (before: string) => `Other passenger (before: ${before})`,
@@ -98,6 +102,8 @@ export const texts = {
     none: 'No runs for you in the next days.',
     noTrips: 'No trips on this run yet.',
     noVehicle: 'No vehicle yet',
+    breaks: (times: string) => `Break: ${times}`,
+    garage: (name: string) => `Starts at: ${name}`,
     start: 'Start shift',
     finish: 'Finish shift',
     finished: 'Shift finished',

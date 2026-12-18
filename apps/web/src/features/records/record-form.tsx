@@ -23,6 +23,7 @@ import { PlaceNames } from '@/components/place-names';
 import { Question } from '@/components/question';
 import { Weekdays } from '@/components/weekdays';
 import { useCompany } from '@/features/auth/session';
+import { BreaksField } from '@/features/runs/breaks-field';
 import { ApiError } from '@/lib/api-client';
 import { useFormat } from '@/lib/format';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
@@ -44,6 +45,8 @@ interface RecordFormProps {
   readonly kind: RecordKind;
   /** `null` for a new record. */
   readonly opened: OpenedRecord | null;
+  /** The first values of a new record, instead of the usual ones. */
+  readonly starts?: Readonly<Record<string, string>> | undefined;
   readonly onClose: () => void;
   /** Another person has changed the record. Shows it as it is now. */
   readonly onReload: () => void;
@@ -66,6 +69,7 @@ function isRequired(kind: RecordKind, { name, type }: FieldSpec): boolean {
 export function RecordForm({
   kind,
   opened,
+  starts,
   onClose,
   onReload,
   onSaved = onClose,
@@ -90,17 +94,21 @@ export function RecordForm({
 
   const form = useZodForm<FormValues, Record<string, unknown>>({
     schema,
-    defaultValues: toFormValues(kind, opened?.item),
+    defaultValues: { ...toFormValues(kind, opened?.item), ...starts },
     prepare: (values) => fromFormValues(kind, values),
   });
   const filling = useFilling({
     form,
     onNames: (more) => setNames((known) => ({ ...known, ...more })),
+    starts,
   });
+  const isRun = kind === 'runs' || kind === 'runSchedules';
   const onPick = (name: string, value: string) => {
     onDirtyChange(true);
     if (name === 'unitId') {
       void filling.fromUnit(value);
+    } else if (name === 'vehicleId' && isRun) {
+      void filling.fromVehicle(value);
     } else if (kind === 'standingOrders') {
       if (name === 'memberId') {
         void filling.fromMember(value);
@@ -188,15 +196,6 @@ export function RecordForm({
             </Notice>
           )}
           {remove.isError && <Notice tone="danger">{errorText(remove.error)}</Notice>}
-          {kind === 'runs' && id === null && can('schedules:view') && (
-            <RunTemplate
-              control={form.control}
-              onChoose={(template) => {
-                onDirtyChange(true);
-                void filling.fromTemplate(template);
-              }}
-            />
-          )}
           {sections.map(({ title, fields, isPrivate = false }) => (
             <FormSection
               key={title}
@@ -204,22 +203,33 @@ export function RecordForm({
               columns={isWide ? 3 : 2}
               isPrivate={isPrivate}
             >
-              {fields.map((spec) => (
-                <RecordField
-                  key={spec.name}
-                  kind={kind}
-                  spec={spec}
-                  error={fieldError(errors[spec.name]?.message)}
-                  register={form.register}
+              {kind === 'runs' && title === 'details' && id === null && can('schedules:view') && (
+                <RunTemplate
                   control={form.control}
-                  names={names}
-                  onPick={onPick}
-                  onFill={(value) => {
-                    form.setValue(spec.name, value, { shouldDirty: true });
+                  onChoose={(template) => {
                     onDirtyChange(true);
+                    void filling.fromTemplate(template);
                   }}
                 />
-              ))}
+              )}
+              {fields
+                .filter(({ onlySaved = false }) => !onlySaved || id !== null)
+                .map((spec) => (
+                  <RecordField
+                    key={spec.name}
+                    kind={kind}
+                    spec={spec}
+                    error={fieldError(errors[spec.name]?.message)}
+                    register={form.register}
+                    control={form.control}
+                    names={names}
+                    onPick={onPick}
+                    onFill={(value) => {
+                      form.setValue(spec.name, value, { shouldDirty: true });
+                      onDirtyChange(true);
+                    }}
+                  />
+                ))}
               {kind === 'standingOrders' && title === 'coverage' && (
                 <div className="col-span-full empty:hidden">
                   <StandingOrderHelp
@@ -254,7 +264,12 @@ function RunTemplate({ control, onChoose }: RunTemplateProps) {
   const value = useWatch({ control, name: TEMPLATE_FIELD });
   const hint = text.hint(TEMPLATE_FIELD);
   return (
-    <Field id="run-template" label={text.field(TEMPLATE_FIELD)} hint={hint}>
+    <Field
+      id="run-template"
+      label={text.field(TEMPLATE_FIELD)}
+      hint={hint}
+      className="col-span-full"
+    >
       <ReferencePicker
         {...fieldAria('run-template', undefined, hint)}
         kind="runSchedules"
@@ -318,7 +333,7 @@ function RecordField({
   const { name, type } = spec;
   const id = `field-${name}`;
   const required = isRequired(kind, spec);
-  const label = text.field(name);
+  const label = text.field(spec.label ?? name);
   const hint = text.hint(spec.hint ?? name);
   const aria = fieldAria(id, error, hint);
 
@@ -342,6 +357,27 @@ function RecordField({
             error={error}
             onChange={(days) => {
               field.onChange(days);
+              onPick(name, '');
+            }}
+          />
+        )}
+      />
+    );
+  }
+
+  if (type === 'breaks') {
+    return (
+      <Controller
+        name={name}
+        control={control}
+        render={({ field }) => (
+          <BreaksField
+            id={id}
+            label={label}
+            value={Array.isArray(field.value) ? field.value : []}
+            error={error}
+            onChange={(breaks) => {
+              field.onChange(breaks);
               onPick(name, '');
             }}
           />

@@ -28,6 +28,7 @@ import { Checkbox, Input, Select } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
 import { useCompany } from '@/features/auth/session';
 import { useDispatcherNames, useDispatchers } from '@/features/dispatchers/queries';
+import { RecordSheet } from '@/features/records/record-sheet';
 import { useAssignTrip, useTripStep } from '@/features/trips/queries';
 import { NEW_TRIP, TripSheet } from '@/features/trips/trip-sheet';
 import { routeOf, TripStatusBadge } from '@/features/trips/trip-status';
@@ -52,7 +53,7 @@ export function DispatchBoard() {
   const records = useTranslations('records');
   const errorText = useErrorText();
   const format = useFormat();
-  const { can, path, company, user } = useCompany();
+  const { can, path, user } = useCompany();
   const dispatchers = useDispatchers();
   const pathname = usePathname();
   const router = useRouter();
@@ -65,6 +66,8 @@ export function DispatchBoard() {
   const mayView = can('dispatch:view');
 
   const [assigning, setAssigning] = useState(false);
+  /** The suggested name of the run that is being planned. */
+  const [newRun, setNewRun] = useState<string | null>(null);
   const board = useQuery({
     queryKey: [url, day],
     enabled: mayView,
@@ -93,7 +96,16 @@ export function DispatchBoard() {
   const unassigned = (board.data?.unassigned ?? []).filter((trip) => isMine(trip));
   const openRuns = (board.data?.runs ?? []).filter(takesMore);
   const troubled = runs.filter(({ problems }) => problems.length > 0);
-  const addRun = `/${company.slug}/runs?open=new`;
+  /** A name can be used once a day. */
+  const newRunName = () => {
+    const name = t('newRunName', { day: format.day(day) });
+    const used = new Set(board.data?.runs.map((run) => run.name));
+    return (
+      [name, ...Array.from(used, (_, index) => `${name} (${index + 2})`)].find(
+        (one) => !used.has(one),
+      ) ?? name
+    );
+  };
   const hrefOf = (id: string) => address({ open: id });
   const tripCount =
     runs.reduce((sum, run) => sum + run.trips.length, 0) +
@@ -162,10 +174,10 @@ export function DispatchBoard() {
       actions={
         <>
           {can('runs:edit') && (
-            <Link href={addRun} className={buttonClasses('secondary', 'min-h-9 px-3.5')}>
+            <Button onClick={() => setNewRun(newRunName())}>
               <CalendarPlus aria-hidden className="size-4" />
-              {t('addRun')}
-            </Link>
+              {t('planRun')}
+            </Button>
           )}
           {can('trips:edit') && (
             <Button
@@ -273,6 +285,15 @@ export function DispatchBoard() {
           onClose={() => setAssigning(false)}
         />
       )}
+      {newRun !== null && (
+        <RecordSheet
+          kind="runs"
+          id={null}
+          newTitle={t('planRun')}
+          starts={{ name: newRun, serviceDate: day }}
+          onClose={() => setNewRun(null)}
+        />
+      )}
       {opened !== null && (
         <TripSheet
           key={opened}
@@ -321,6 +342,7 @@ interface RunCardProps {
 function RunCard({ run, board, hrefOf }: RunCardProps) {
   const t = useTranslations('dispatch');
   const problems = useTranslations('problems');
+  const records = useTranslations('records');
   const format = useFormat();
   const { company, can } = useCompany();
   const namesOf = useDispatcherNames();
@@ -330,6 +352,8 @@ function RunCard({ run, board, hrefOf }: RunCardProps) {
   const onBoard = run.trips.filter(({ status }) => status === 'ON_BOARD').length;
   const isOpen = takesMore(run);
   const now = new Date();
+  // A run often has the name of its unit.
+  const unit = run.unitNumber === null ? '' : t('unit', { number: run.unitNumber });
   const next = run.trips.find(
     ({ status, pickupAt }) =>
       pickupAt !== null && ['ASSIGNED', 'EN_ROUTE', 'ARRIVED'].includes(status),
@@ -365,7 +389,7 @@ function RunCard({ run, board, hrefOf }: RunCardProps) {
             </h3>
             <p className="text-muted pl-4.5 text-xs">
               {[
-                ...(run.unitNumber === null ? [] : [t('unit', { number: run.unitNumber })]),
+                ...(unit === '' || unit === run.name ? [] : [unit]),
                 run.driverName ?? t('noDriver'),
                 run.vehicleName ?? t('noVehicle'),
               ].join(' · ')}
@@ -376,6 +400,14 @@ function RunCard({ run, board, hrefOf }: RunCardProps) {
               from: format.clockTime(run.startTime),
               to: format.clockTime(run.endTime),
             })}
+            {run.breaks.length > 0 && (
+              <span className="block text-xs">
+                {records('breaks.list', {
+                  count: run.breaks.length,
+                  times: format.breaks(run.startTime, run.breaks),
+                })}
+              </span>
+            )}
           </span>
         </div>
         {changing && <ChangeRun run={run} onClose={() => setChanging(false)} />}

@@ -71,6 +71,9 @@ function fitOf(ride: Ride, { facts, rides }: RunWithRides) {
     facts.serviceDate !== ride.serviceDate ||
     (facts.status !== 'PLANNED' && facts.status !== 'ACTIVE') ||
     rideEnd(ride) > facts.endsAt ||
+    facts.breaks.some(
+      ({ startsAt, endsAt }) => ride.pickupAt < endsAt && rideEnd(ride) > startsAt,
+    ) ||
     runWarnings(facts, [...rides, ride]).length > 0
   ) {
     return null;

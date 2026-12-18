@@ -313,6 +313,56 @@ describe('repeating plans', () => {
       ]);
     });
 
+    it('gives its breaks, group and garage to the runs, and asks about later changes', async () => {
+      const vehicleGroupId = await add('vehicleGroups', { name: 'Lift vans', color: '#1d4ed8' });
+      const garageId = await add('garages', { name: 'Main', type: 'GARAGE' });
+      const more = { breaks: ['10:00-10:30', '08:00-08:15'], vehicleGroupId, garageId };
+      const id = await add('runSchedules', schedule('Morning', more));
+      await create('runs', inDays(1));
+      const breaks = ['08:00-08:15', '10:00-10:30'];
+      expect(await runs()).toMatchObject([{ breaks, vehicleGroupId, garageId }]);
+      const board = boardSchema.parse(
+        (await owner.get(path(`board?date=${inDays(1)}`)).expect(200)).body,
+      );
+      expect(board.runs).toMatchObject([{ breaks }]);
+
+      const save = (fields: object) =>
+        owner.put(path(`records/runSchedules/${id}`)).send(schedule('Morning', fields));
+      const differences = async () =>
+        runDifferencesSchema.parse(
+          (await owner.get(path(`schedules/runs/${id}/differences`)).expect(200)).body,
+        );
+      expect(await differences()).toEqual([]);
+      await save({ ...more, breaks: ['11:00-11:30'], garageId: null }).expect(200);
+      const [difference] = await differences();
+      expect(difference?.changes).toEqual([
+        { field: 'breaks', before: '08:00-08:15, 10:00-10:30', after: '11:00-11:30' },
+        { field: 'garageId', before: 'Main', after: null },
+      ]);
+      await owner
+        .post(path(`schedules/runs/${id}/update`))
+        .send({ runIds: [difference?.runId] })
+        .expect(200);
+      expect(await runs()).toMatchObject([
+        { breaks: ['11:00-11:30'], vehicleGroupId, garageId: null },
+      ]);
+
+      for (const [wrong, code] of [
+        [['13:45-14:15'], 'break_outside_hours'],
+        [['10:00-'], 'break_incomplete'],
+        [['10:00-10:30', '10:15-10:45'], 'breaks_overlap'],
+      ] as const) {
+        const response = await save({ breaks: wrong }).expect(400);
+        expect(response.body).toHaveProperty(['error', 'fields', 'breaks'], code);
+      }
+      const other = await api.createCompany(`garage-foreign-${companyNumber}`);
+      const stranger = await api.join(other.token);
+      await stranger
+        .post(path('records/runSchedules', other.companyId))
+        .send(schedule('Morning', { garageId }))
+        .expect(400);
+    });
+
     it('leaves the manual schedules for the button', async () => {
       const id = await add('runSchedules', schedule('Morning', { creation: 'MANUAL' }));
       await api.createAutomaticRuns();

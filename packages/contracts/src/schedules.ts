@@ -46,10 +46,13 @@ export const PLANNED_RUN_FIELDS = [
   'name',
   'startTime',
   'endTime',
+  'breaks',
   'unitId',
   'driverId',
   'vehicleId',
   'attendants',
+  'vehicleGroupId',
+  'garageId',
   'notes',
 ] as const;
 
@@ -65,7 +68,7 @@ export const runDifferenceSchema = z.object({
   day: z.iso.date(),
   /** `cancel`: the schedule has no run on this day any more. */
   action: z.enum(['update', 'cancel']),
-  /** Units, drivers and vehicles are given by name. */
+  /** Units, drivers and everything else that has a name are given by it. */
   changes: z.array(
     z.object({ field: z.enum(PLANNED_RUN_FIELDS), before: plannedValue, after: plannedValue }),
   ),

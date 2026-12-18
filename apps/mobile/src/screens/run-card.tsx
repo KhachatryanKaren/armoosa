@@ -1,7 +1,7 @@
 import type { DriverRun, DriverTrip } from '@armoosa/contracts';
 import { isOpenForDriver, startProblem, type InspectionPhase } from '@armoosa/domain';
 import { Platform, Pressable, View } from 'react-native';
-import { formatClock, formatTime } from '../lib/format';
+import { breaksText, formatClock, formatTime } from '../lib/format';
 import { useColors } from '../theme';
 import { texts } from '../texts';
 import { Button, Card, Label } from '../ui';
@@ -29,6 +29,7 @@ export function RunCard(props: RunCardProps) {
   const hasOpenTrips = trips.some(({ status }) => isOpenForDriver(status));
   // After the last trip it is too late for the first check.
   const phase: InspectionPhase = hasOpenTrips || trips.length === 0 ? 'BEFORE' : 'AFTER';
+  const breaks = breaksText(run);
   const isOnShift = shift !== null && shift.endedAt === null;
   const problem = startProblem({ ...run, isChecked: inspected.includes('BEFORE') });
   const check = (which: InspectionPhase) =>
@@ -48,6 +49,8 @@ export function RunCard(props: RunCardProps) {
           {run.name}
         </Label>
         <Label tone="muted">{`${formatClock(run.startTime)} – ${formatClock(run.endTime)}`}</Label>
+        {breaks !== null && <Label tone="muted">{texts.runs.breaks(breaks)}</Label>}
+        {run.garageName !== null && <Label tone="muted">{texts.runs.garage(run.garageName)}</Label>}
         <Label tone={vehicleName === null ? 'warning' : 'muted'}>
           {vehicleName ?? texts.runs.noVehicle}
         </Label>

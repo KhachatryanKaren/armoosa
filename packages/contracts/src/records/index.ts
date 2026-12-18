@@ -18,6 +18,14 @@ interface RecordDefinition {
 }
 
 /** Every kind of record that is listed and edited in the same simple way. */
+const RUN_REFERENCES = {
+  unitId: 'units',
+  driverId: 'drivers',
+  vehicleId: 'vehicles',
+  vehicleGroupId: 'vehicleGroups',
+  garageId: 'garages',
+} as const;
+
 export const RECORDS = {
   levelsOfService: { area: 'reference', input: schemas.levelOfServiceSchema },
   noShowReasons: { area: 'reference', input: schemas.noShowReasonSchema },
@@ -105,7 +113,7 @@ export const RECORDS = {
   runs: {
     area: 'runs',
     input: schemas.runSchema,
-    references: { unitId: 'units', driverId: 'drivers', vehicleId: 'vehicles' },
+    references: RUN_REFERENCES,
   },
   standingOrders: {
     area: 'schedules',
@@ -123,7 +131,7 @@ export const RECORDS = {
   runSchedules: {
     area: 'schedules',
     input: schemas.runScheduleSchema,
-    references: { unitId: 'units', driverId: 'drivers', vehicleId: 'vehicles' },
+    references: RUN_REFERENCES,
   },
 } as const satisfies Record<string, RecordDefinition>;
 

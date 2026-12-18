@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { FieldValues, Path, PathValue, UseFormReturn } from 'react-hook-form';
 import { useCompany } from '@/features/auth/session';
 import { api } from '@/lib/api-client';
+import { breaksOf } from './forms';
 import { addressOf, placeNameOf, rideOfMember } from './places';
 
 /** Fields where "nothing" is written as zero. */
@@ -17,6 +18,8 @@ const OF_TEMPLATE = [
   'driverId',
   'vehicleId',
   'attendants',
+  'vehicleGroupId',
+  'garageId',
   'notes',
 ] as const;
 /** The chosen template. It is in the form, but it is not saved with the run. */
@@ -26,20 +29,27 @@ interface FillingOptions<Values extends FieldValues> {
   readonly form: Pick<UseFormReturn<Values>, 'getValues' | 'setValue'>;
   /** Names of the records that the filled fields point to. */
   readonly onNames: (names: Readonly<Record<string, string>>) => void;
+  /** Values that the form started with and nobody typed. */
+  readonly starts?: Readonly<Record<string, string>> | undefined;
 }
 
 /**
  * Fills a form from a record that was just chosen in it.
  * Without access to that record nothing is filled, and the person types the values.
  */
-export function useFilling<Values extends FieldValues>({ form, onNames }: FillingOptions<Values>) {
+export function useFilling<Values extends FieldValues>({
+  form,
+  onNames,
+  starts = {},
+}: FillingOptions<Values>) {
   const place = useTranslations('trips.places');
+  const dispatch = useTranslations('dispatch');
   const { path } = useCompany();
   /** What was filled before. It belongs to the record that was chosen before. */
-  const [filled, setFilled] = useState<Readonly<Record<string, string>>>({});
+  const [filled, setFilled] = useState<Readonly<Record<string, unknown>>>(starts);
 
   const get = (name: string): unknown => form.getValues(name as Path<Values>);
-  const set = (name: string, value: string) => {
+  const set = (name: string, value: string | string[]) => {
     const field = name as Path<Values>;
     form.setValue(field, value as PathValue<Values, Path<Values>>, { shouldDirty: true });
   };
@@ -66,18 +76,30 @@ export function useFilling<Values extends FieldValues>({ form, onNames }: Fillin
 
   /** Changes only empty fields and fields that still have an older filled value, or all of them. */
   const fill = (values: Readonly<Record<string, unknown>>, replacesTyped = false) => {
-    const written = { ...filled };
+    const written: Record<string, unknown> = {};
     for (const [name, value] of Object.entries(values)) {
       const current = get(name);
       const nothing = COUNTERS.has(name) ? '0' : '';
       if (replacesTyped || current === '' || current === nothing || current === filled[name]) {
-        const next =
-          typeof value === 'string' || typeof value === 'number' ? String(value) : nothing;
+        const next = Array.isArray(value)
+          ? value.map(String)
+          : typeof value === 'string' || typeof value === 'number'
+            ? String(value)
+            : nothing;
         written[name] = next;
         set(name, next);
       }
     }
-    setFilled(written);
+    // One choice can fill in twice, so the first values must not get lost.
+    setFilled((before) => ({ ...before, ...written }));
+  };
+
+  /** Its group and garage, and the garage of the unit when that has one. */
+  const fillVehicle = async (id: string, garageId: unknown = null) => {
+    const vehicle = id === '' ? null : await read('vehicles', id, 'vehicleId');
+    if (vehicle !== null) {
+      fill({ vehicleGroupId: vehicle.groupId, garageId: garageId ?? vehicle.garageId });
+    }
   };
 
   const fillPlace = async (id: string, field: string, label: string, address: string) => {
@@ -114,14 +136,23 @@ export function useFilling<Values extends FieldValues>({ form, onNames }: Fillin
       set(TEMPLATE_FIELD, id);
       const template = id === '' ? null : await read('runSchedules', id, TEMPLATE_FIELD);
       if (template !== null) {
-        fill(Object.fromEntries(OF_TEMPLATE.map((name) => [name, template[name]])), true);
+        const values = Object.fromEntries(OF_TEMPLATE.map((name) => [name, template[name]]));
+        fill({ ...values, breaks: breaksOf(template) }, true);
       }
     },
     fromUnit: async (id: string): Promise<void> => {
       const unit = id === '' ? null : await read('units', id, 'unitId');
       if (unit !== null) {
-        fill({ driverId: unit.driverId, vehicleId: unit.vehicleId });
+        const { number, driverId, vehicleId, garageId } = unit;
+        fill({
+          name: dispatch('unit', { number: typeof number === 'string' ? number : '' }),
+          driverId,
+          vehicleId,
+          garageId,
+        });
+        await fillVehicle(typeof vehicleId === 'string' ? vehicleId : '', garageId);
       }
     },
+    fromVehicle: (id: string) => fillVehicle(id),
   };
 }

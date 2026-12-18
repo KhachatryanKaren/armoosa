@@ -38,6 +38,8 @@ const run = (
   serviceDate: TODAY,
   startTime: '08:00',
   endTime: '16:00',
+  breaks: [],
+  garageName: null,
   vehicleName: 'Van 1',
   vehicleHasLift: true,
   vehicleId: null,
@@ -94,11 +96,11 @@ describe('changes of the plan', () => {
             passengerAlert: 'Uses oxygen',
           }),
         ],
-        { vehicleName: 'Van 2', endTime: '17:00' },
+        { vehicleName: 'Van 2', endTime: '17:00', breaks: ['12:00-12:30'], garageName: 'Main' },
       ),
     );
     expect(changes(seen, now)).toEqual([
-      'run-changed north time vehicle',
+      'run-changed north time breaks garage vehicle',
       'trip-changed a passenger time dropoff notes',
     ]);
   });

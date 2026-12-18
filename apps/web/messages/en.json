@@ -296,6 +296,14 @@
     "noLimit": "Unlimited",
     "hours": "{from} – {to}",
     "hoursOverNight": "{from} – {to} (next day)",
+    "breaks": {
+      "add": "Add break",
+      "one": "Break {number}",
+      "from": "Start of break {number}",
+      "to": "End of break {number}",
+      "remove": "Remove break {number}",
+      "list": "{count, plural, one {Break {times}} other {Breaks {times}}}"
+    },
     "capacity": {
       "ambulatorySeats": "{count} amb",
       "wheelchairPositions": "{count} WC",
@@ -433,6 +441,9 @@
     "return_before_appointment": "The way back must be after the appointment.",
     "past_date": "This date is over.",
     "no_weekday": "Choose at least one day.",
+    "break_incomplete": "Fill in the start and the end of each break.",
+    "break_outside_hours": "Each break must be inside the hours of the run and end after its start.",
+    "breaks_overlap": "Two breaks are at the same time.",
     "too_far_ahead": "Choose a day within the next 31 days.",
     "dropoff_before_pickup": "The drop-off must be after the pickup.",
     "future_time": "This time has not come yet.",
@@ -497,6 +508,7 @@
     "who": "Passenger",
     "days": "Repeats",
     "when": "Time",
+    "hours": "Hours",
     "pickup": "Pickup",
     "dropoff": "Drop-off",
     "back": "Way back",
@@ -685,6 +697,8 @@
   "fields": {
     "name": "Name",
     "creation": "Schedule",
+    "breaks": "Breaks",
+    "vehicleGroupId": "Vehicle group",
     "templateId": "Template",
     "code": "Code",
     "type": "Type",
@@ -969,7 +983,7 @@
     "maxOccupancy": "Including attendants.",
     "endTime": "An end before the start means the next day.",
     "attendants": "Each of them uses one seat.",
-    "unitId": "Fills in its usual driver and vehicle.",
+    "unitOfRun": "Fills in its name, usual driver and usual vehicle. You can change any of them.",
     "windowMinutes": "Leave empty to use the company setting.",
     "pickupLabel": "Use a neutral name such as Home or Clinic.",
     "dropoffLabel": "Use a neutral name such as Home or Clinic.",
@@ -1538,7 +1552,8 @@
     "runs": "Runs",
     "noRuns": "No runs on this day",
     "noRunsText": "Add a run to give trips to a driver.",
-    "addRun": "Add run",
+    "planRun": "Plan a run",
+    "newRunName": "Run {day}",
     "chooseRun": "Choose a run",
     "many": {
       "open": "Assign many trips",
@@ -1588,6 +1603,7 @@
       "needs_lift": "A passenger needs a lift",
       "too_many_at_once": "Too many people at once",
       "trip_outside_hours": "A trip is outside the hours",
+      "trip_in_break": "A pickup is during a break",
       "closed_with_open_trips": "The run is closed but has open trips"
     },
     "unit": "Unit {number}",

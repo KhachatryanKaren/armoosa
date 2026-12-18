@@ -5,7 +5,7 @@ import {
   type UpdatedRuns,
 } from '@armoosa/contracts';
 import { isUniqueViolation, type Prisma, type Transaction } from '@armoosa/database';
-import { isCancelled, PLANNED_STATUSES, scheduledDays, toLocal } from '@armoosa/domain';
+import { isCancelled, PLANNED_STATUSES, scheduledDays, sortBreaks, toLocal } from '@armoosa/domain';
 import { Injectable } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
@@ -37,6 +37,12 @@ function readable(plan: Run | Schedule, field: PlannedField): string | number | 
       return plan.driver && personName(plan.driver);
     case 'vehicleId':
       return plan.vehicle && vehicleName(plan.vehicle);
+    case 'vehicleGroupId':
+      return plan.vehicleGroup?.name ?? null;
+    case 'garageId':
+      return plan.garage?.name ?? null;
+    case 'breaks':
+      return sortBreaks(plan.startTime, plan.breaks).join(', ') || null;
     default:
       return plan[field];
   }
@@ -135,7 +141,9 @@ export class RunUpdateService {
     return runs.flatMap((run) => {
       const day = dayOf(run.serviceDate);
       const isPlanned = this.hasRunOn(schedule, day);
-      const fields = PLANNED_RUN_FIELDS.filter((field) => run[field] !== schedule[field]);
+      const fields = PLANNED_RUN_FIELDS.filter(
+        (field) => String(run[field] ?? '') !== String(schedule[field] ?? ''),
+      );
       if (isPlanned && fields.length === 0) {
         return [];
       }

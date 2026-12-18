@@ -726,6 +726,7 @@ export class TripService {
             status: run.status,
             startTime: run.startTime,
             endTime: run.endTime,
+            breaks: run.breaks,
             unitNumber: run.unit?.number ?? null,
             driverId: run.driverId,
             driverName: run.driver && personName(run.driver),

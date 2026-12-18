@@ -1,4 +1,4 @@
-import { MOST_ODOMETER, WEEKDAYS } from '@armoosa/domain';
+import { MAX_BREAKS, MOST_ODOMETER, WEEKDAYS } from '@armoosa/domain';
 import { z } from 'zod';
 
 const nothingToNull = <T>(value: T | null | undefined): T | null => value ?? null;
@@ -83,6 +83,13 @@ export const weekdays = z
   .array(z.enum(WEEKDAYS))
   .refine((days) => days.length > 0, { message: 'no_weekday' })
   .transform((days) => WEEKDAYS.filter((day) => days.includes(day)));
+
+/** Like `12:00-12:30`. Their times are checked together with the hours of the run. */
+export const breaks = z
+  .array(z.string().max(11))
+  .max(MAX_BREAKS)
+  .transform((list) => list.toSorted())
+  .default([]);
 
 export const reference = z.uuid();
 export const optionalReference = z

@@ -1,5 +1,5 @@
 import type { RecordKind } from '@armoosa/contracts';
-import { AMBULANCE_CONDITIONS } from '@armoosa/domain';
+import { AMBULANCE_CONDITIONS, sortBreaks } from '@armoosa/domain';
 
 export type FieldType =
   | 'text'
@@ -13,6 +13,7 @@ export type FieldType =
   | 'reference'
   | 'color'
   | 'weekdays'
+  | 'breaks'
   /** Several of the `options`. The API has their names in one text, with commas. */
   | 'several'
   /** Counts down to zero. Only in lists. */
@@ -26,8 +27,11 @@ export interface FieldSpec {
   readonly options?: readonly string[];
   /** Two places of the row, or the whole row. Long texts always get the whole row. */
   readonly width?: 'double' | 'full';
-  /** Another hint than the one with the name of the field. */
+  /** Another label or hint than the one with the name of the field. */
+  readonly label?: string;
   readonly hint?: string;
+  /** Not asked for a new record, because it always starts the same. */
+  readonly onlySaved?: boolean;
 }
 
 interface FormSection {
@@ -73,6 +77,14 @@ const section = (title: string, ...fields: FieldSpec[][]): FormSection => ({
   title,
   fields: fields.flat(),
 });
+
+/** The crew and the car of a run, in the order in which they fill in each other. */
+const CREW = [
+  ...reference('driverId', 'vehicleId'),
+  ...number('attendants'),
+  ...reference('vehicleGroupId', 'garageId'),
+];
+const HOURS: FieldSpec[] = [...time('startTime', 'endTime'), { name: 'breaks', type: 'breaks' }];
 
 const wide = (name: string, width: 'double' | 'full'): FieldSpec[] => [
   { name, type: 'text', width },
@@ -461,21 +473,17 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
   },
   runs: {
     columns: ['name', 'unitId', 'runDate', 'workHours', 'driverId', 'vehicleId', 'status'],
-    defaults: { status: 'PLANNED', attendants: '0', startTime: '06:00', endTime: '14:00' },
+    defaults: { status: 'PLANNED', attendants: '0', startTime: '07:00', endTime: '15:00' },
     sections: [
       section(
         'details',
+        [{ name: 'unitId', type: 'reference', hint: 'unitOfRun' }],
         text('name'),
-        date('serviceDate'),
-        time('startTime', 'endTime'),
-        choice('status'),
+        [{ name: 'serviceDate', type: 'date', label: 'runDate' }],
+        CREW,
+        [{ name: 'status', type: 'choice', onlySaved: true }],
       ),
-      section(
-        'assignment',
-        reference('unitId', 'driverId', 'vehicleId'),
-        number('attendants'),
-        area('notes'),
-      ),
+      section('hours', HOURS, area('notes')),
     ],
   },
   units: {
@@ -518,22 +526,17 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
       ...ACTIVE,
       creation: 'AUTOMATIC',
       attendants: '0',
-      startTime: '06:00',
-      endTime: '14:00',
+      startTime: '07:00',
+      endTime: '15:00',
     },
     sections: [
       section('details', wide('name', 'full'), choice('creation', 'status')),
-      section(
-        'days',
-        weekdays('weekdays'),
-        date('validFrom'),
-        deadline('validTo'),
-        time('startTime', 'endTime'),
-      ),
+      section('days', weekdays('weekdays'), date('validFrom'), deadline('validTo')),
+      section('hours', HOURS),
       section(
         'assignment',
-        reference('unitId', 'driverId', 'vehicleId'),
-        number('attendants'),
+        [{ name: 'unitId', type: 'reference', hint: 'unitOfRun' }],
+        CREW,
         area('notes'),
       ),
     ],
@@ -560,6 +563,10 @@ export const fieldsOf = (kind: RecordKind): FieldSpec[] =>
 
 export type FormValues = Record<string, string | boolean | string[]>;
 
+/** The breaks of a run or a template, in the order of its shift. */
+export const breaksOf = (item: Readonly<Record<string, unknown>> = {}): string[] =>
+  Array.isArray(item.breaks) ? sortBreaks(String(item.startTime), item.breaks.map(String)) : [];
+
 /** Texts for the form. Missing values become empty fields. */
 export function toFormValues(
   kind: RecordKind,
@@ -572,6 +579,8 @@ export function toFormValues(
       values[name] = value === true;
     } else if (type === 'weekdays') {
       values[name] = Array.isArray(value) ? value.map(String) : [];
+    } else if (type === 'breaks') {
+      values[name] = breaksOf(item);
     } else if (type === 'several') {
       values[name] = typeof value === 'string' && value !== '' ? value.split(',') : [];
     } else {

@@ -34,6 +34,7 @@ const run = (
     attendants: 0,
     startsAt: at('08:00'),
     endsAt: at('16:00'),
+    breaks: [],
     driver: { status: 'ACTIVE', licenseExpiresOn: null },
     vehicle: {
       status: 'ACTIVE',
@@ -109,6 +110,7 @@ describe('suggested runs', () => {
       run('no lift', [], { vehicle: vehicle && { ...vehicle, hasLift: false } }),
       run('late', [], { startsAt: at('09:30') }),
       run('early', [], { endsAt: at('09:45') }),
+      run('break', [], { breaks: [{ startsAt: at('09:40'), endsAt: at('10:00') }] }),
     ];
     const chair = ride('a', { positionType: 'WHEELCHAIR', requiresLift: true });
     expect(suggest([chair], bad)).toEqual({});
