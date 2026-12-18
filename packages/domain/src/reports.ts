@@ -5,21 +5,41 @@ interface ReportDefinition {
   readonly permission: Permission;
   /** A directory shows how things are now, so it has no period. */
   readonly hasPeriod: boolean;
+  readonly filters: readonly ReportFilter[];
 }
 
+/** What a report can be narrowed to. A run is a name, because it repeats on many days. */
+export const REPORT_FILTERS = [
+  'run',
+  'driverId',
+  'vehicleId',
+  'payerId',
+  'levelOfServiceId',
+  'status',
+] as const;
+export type ReportFilter = (typeof REPORT_FILTERS)[number];
+
+const DIRECTORY = ['status'] as const;
+const ROAD = ['run', 'driverId', 'vehicleId'] as const;
+const RIDE = [...ROAD, 'payerId', 'levelOfServiceId'] as const;
+
 export const REPORTS = {
-  trips: { permission: 'trips:view', hasPeriod: true },
-  notPerformed: { permission: 'trips:view', hasPeriod: true },
-  onTime: { permission: 'trips:view', hasPeriod: true },
-  lateTrips: { permission: 'trips:view', hasPeriod: true },
-  runs: { permission: 'runs:view', hasPeriod: true },
-  drivers: { permission: 'drivers:view', hasPeriod: true },
-  speed: { permission: 'drivers:view', hasPeriod: true },
-  revenue: { permission: 'invoices:view', hasPeriod: true },
-  unpaid: { permission: 'invoices:view', hasPeriod: false },
-  vehicles: { permission: 'vehicles:view', hasPeriod: false },
-  members: { permission: 'members:view', hasPeriod: false },
-  adjustments: { permission: 'trips:view', hasPeriod: true },
+  trips: { permission: 'trips:view', hasPeriod: true, filters: REPORT_FILTERS },
+  notPerformed: { permission: 'trips:view', hasPeriod: true, filters: REPORT_FILTERS },
+  onTime: { permission: 'trips:view', hasPeriod: true, filters: REPORT_FILTERS },
+  lateTrips: { permission: 'trips:view', hasPeriod: true, filters: REPORT_FILTERS },
+  runs: { permission: 'runs:view', hasPeriod: true, filters: [...ROAD, 'status'] },
+  drivers: { permission: 'drivers:view', hasPeriod: true, filters: ['driverId', 'vehicleId'] },
+  speed: { permission: 'drivers:view', hasPeriod: true, filters: ROAD },
+  revenue: { permission: 'invoices:view', hasPeriod: true, filters: RIDE },
+  unpaid: { permission: 'invoices:view', hasPeriod: false, filters: [] },
+  vehicles: { permission: 'vehicles:view', hasPeriod: false, filters: DIRECTORY },
+  members: {
+    permission: 'members:view',
+    hasPeriod: false,
+    filters: ['payerId', 'levelOfServiceId', 'status'],
+  },
+  adjustments: { permission: 'trips:view', hasPeriod: true, filters: [] },
 } as const satisfies Record<string, ReportDefinition>;
 
 export type ReportName = keyof typeof REPORTS;

@@ -22,6 +22,16 @@ export class ReportController {
     private readonly adjustments: AdjustmentService,
   ) {}
 
+  // Before `:name`, because that would also match.
+  @Get('run-names')
+  @Requires('reports:view')
+  runNames(
+    @CurrentMember() member: Member,
+    @Query({ schema: reportQuerySchema }) query: ReportQuery,
+  ): Promise<string[]> {
+    return this.reports.runNames(member, query);
+  }
+
   @Get(':name')
   @Requires('reports:view')
   read(

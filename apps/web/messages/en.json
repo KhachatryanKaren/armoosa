@@ -305,7 +305,8 @@
       "expired": "Expired",
       "usedUp": "Used up",
       "later": "Not yet valid"
-    }
+    },
+    "anyValue": "All"
   },
   "errors": {
     "internal": "Something went wrong. Try again in a moment.",
@@ -2102,17 +2103,17 @@
     "report": "Report",
     "names": {
       "trips": "Trips",
-      "notPerformed": "Trips not done",
+      "notPerformed": "Not performed",
       "onTime": "On time",
       "lateTrips": "Late trips",
       "runs": "Runs",
       "drivers": "Drivers",
-      "speed": "Fast driving",
+      "speed": "Speeding",
       "revenue": "Revenue",
-      "vehicles": "Vehicle list",
-      "members": "Member list",
+      "vehicles": "Vehicles",
+      "members": "Members",
       "adjustments": "Adjustments",
-      "unpaid": "Unpaid money"
+      "unpaid": "Unpaid"
     },
     "texts": {
       "trips": "Every trip of the period, with its times, crew, miles and price.",
@@ -2143,12 +2144,12 @@
       "levelOfService": "By level of service",
       "day": "By day"
     },
-    "export": "Save as Excel",
+    "export": "Export to Excel",
     "none": "Not set",
     "total": "Total",
     "emptyTitle": "Nothing in this report",
-    "emptyText": "Choose another period.",
-    "firstRows": "The page shows the first {count} rows. The totals and the Excel file have all of them.",
+    "emptyText": "Choose another period or other filters.",
+    "firstRows": "The totals and the Excel file have all rows.",
     "withoutPrice": "{count, plural, one {# finished trip has no checked price yet, so it is not in the miles and revenue.} other {# finished trips have no checked price yet, so they are not in the miles and revenue.}}",
     "toCharges": "Open trip charges",
     "notBilled": {
@@ -2263,7 +2264,8 @@
       "withoutTime": "Without a saved time",
       "pickupDelay": "Pickup late, minutes",
       "appointmentAt": "Appointment",
-      "appointmentDelay": "Appointment late, minutes"
+      "appointmentDelay": "Appointment late, minutes",
+      "notPerformed": "Not performed"
     },
     "figures": {
       "loadedMiles": "Miles with passenger",
@@ -2291,7 +2293,8 @@
       "reason": "Reason",
       "save": "Save adjustment"
     },
-    "notBillable": "{count, plural, one {# finished trip has no checked price yet, so it cannot be billed.} other {# finished trips have no checked price yet, so they cannot be billed.}}"
+    "notBillable": "{count, plural, one {# finished trip has no checked price yet, so it cannot be billed.} other {# finished trips have no checked price yet, so they cannot be billed.}}",
+    "clearFilters": "Clear filters"
   },
   "inspections": {
     "title": "Vehicle checks",

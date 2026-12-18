@@ -334,6 +334,107 @@ describe('reports', () => {
     ).rejects.toThrow(/append-only/);
   });
 
+  it('narrows a report, and its totals, cards and adjustments, to the filters', async () => {
+    const other = {
+      driverId: await add('drivers', {
+        firstName: 'Eve',
+        lastName: 'Other',
+        urgentButton: false,
+        status: 'INACTIVE',
+      }),
+    };
+    const first = await trip('2026-01-10', 10);
+    const second = await trip('2026-01-11', 20, other);
+    for (const [targetId, value] of [
+      [first, '12'],
+      [second, '25'],
+    ] as const) {
+      const body = { report: 'trips', targetId, figure: 'loadedMiles', value, reason: 'Meter' };
+      await owner.post(path('reports/adjustments')).send(body).expect(204);
+    }
+
+    const ofEve = `${PERIOD}&driverId=${other.driverId}`;
+    const trips = await read('trips', ofEve);
+    expect(trips.keys).toEqual([second]);
+    expect(named(trips, trips.totals)).toMatchObject({
+      loadedMiles: '20.00',
+      loadedMilesAdjusted: '25.00',
+      price: '90.00',
+    });
+    expect(trips.cards).toEqual([
+      { name: 'trips', type: 'number', value: 1 },
+      { name: 'completed', type: 'number', value: 1 },
+      { name: 'notPerformed', type: 'number', value: 0 },
+      { name: 'revenue', type: 'money', value: '90.00' },
+      // The corrected one, like the last column of the figure.
+      { name: 'loadedMiles', type: 'decimal', value: '25.00' },
+    ]);
+    const revenue = await read('revenue', ofEve);
+    expect(named(revenue, revenue.totals)).toMatchObject({
+      trips: 1,
+      loadedMilesAdjusted: '25.00',
+    });
+    expect((await read('drivers', ofEve)).count).toBe(1);
+    expect((await read('trips', `${PERIOD}&status=NO_SHOW`)).count).toBe(0);
+    expect((await read('notPerformed', `${PERIOD}&status=NO_SHOW`)).count).toBe(0);
+    expect((await read('members', `${PERIOD}&status=ACTIVE`)).count).toBe(1);
+    expect((await read('members', `${PERIOD}&payerId=${ids.payer}`)).count).toBe(0);
+    expect((await read('vehicles', `${PERIOD}&status=RETIRED`)).count).toBe(0);
+
+    for (const [name, query, field] of [
+      ['trips', 'status=ACTIVE', 'status'],
+      ['members', `driverId=${ids.driver}`, 'driverId'],
+      ['unpaid', 'status=COMPLETED', 'status'],
+    ] as const) {
+      const response = await owner.get(path(`reports/${name}?${PERIOD}&${query}`)).expect(400);
+      expect(response.body).toHaveProperty(['error', 'fields', field]);
+    }
+
+    const options = async (query: string) =>
+      (await owner.get(path(`records/drivers/options?search=eve${query}`)).expect(200))
+        .body as unknown;
+    expect(await options('')).toEqual([]);
+    expect(await options('&withRetired=true')).toMatchObject([{ id: other.driverId }]);
+  });
+
+  it('filters by the name of a run, with the driver and status of the run', async () => {
+    const run = (name: string, serviceDate: string, change: object = {}) =>
+      add('runs', {
+        name,
+        serviceDate,
+        startTime: '08:00',
+        endTime: '12:00',
+        driverId: ids.driver,
+        vehicleId: ids.vehicle,
+        attendants: 0,
+        status: 'PLANNED',
+        ...change,
+      });
+    const north = await run('North', '2026-01-10');
+    await run('North', '2026-01-11', { driverId: null });
+    await run('South', '2026-01-11', { status: 'CANCELLED' });
+    const adjustment = { report: 'runs', targetId: north, figure: 'plannedHours' };
+    const body = { ...adjustment, value: '5', reason: 'Stayed longer' };
+    await owner.post(path('reports/adjustments')).send(body).expect(204);
+
+    const names = (query: string, by = owner) => by.get(path(`reports/run-names?${query}`));
+    expect((await names(PERIOD).expect(200)).body).toEqual(['North', 'South']);
+    expect((await names('from=2026-02-01&to=2026-02-02').expect(200)).body).toEqual([]);
+    await names(PERIOD, await employee(['reports:view', 'trips:view'])).expect(403);
+
+    const hoursOf = async (query: string) => {
+      const report = await read('runs', `${PERIOD}&${query}`);
+      const { plannedHours, plannedHoursAdjusted } = named(report, report.totals);
+      return [report.count, plannedHours, plannedHoursAdjusted];
+    };
+    expect(await hoursOf('run=North')).toEqual([2, '8.00', '9.00']);
+    expect(await hoursOf(`run=North&driverId=${ids.driver}`)).toEqual([1, '4.00', '5.00']);
+    expect(await hoursOf('status=CANCELLED')).toEqual([1, '4.00', undefined]);
+    expect((await read('trips', `${PERIOD}&run=North`)).count).toBe(0);
+    expect((await read('speed', `${PERIOD}&run=North&driverId=${ids.driver}`)).rows).toEqual([]);
+    expect((await read('onTime', `${PERIOD}&run=North&status=NO_SHOW`)).count).toBe(0);
+  });
+
   it('adjusts the hours of a run, with the rights for it', async () => {
     const runId = await add('runs', {
       name: 'Morning',

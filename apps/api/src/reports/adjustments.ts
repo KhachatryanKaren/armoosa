@@ -1,6 +1,6 @@
 import type { Prisma } from '@armoosa/database';
 import { CHARGED_STATUSES, runHours, type Figure } from '@armoosa/domain';
-import { hundredths, inPeriod, type ReportContext } from './table.js';
+import { hundredths, chosenTrips, type ReportContext } from './table.js';
 
 /** Not taken back. */
 export const ACTIVE = {
@@ -36,16 +36,32 @@ export interface Adjustments {
   readonly difference: (figure: Figure) => number;
 }
 
-/** A trip that turned out not to count for money any more loses its adjustments too. */
-export async function readAdjustments(context: ReportContext): Promise<Adjustments> {
+interface AdjustedWhere {
+  readonly trips: Prisma.TripWhereInput;
+  /** Only for the report that shows runs. */
+  readonly runs?: Prisma.RunWhereInput;
+}
+
+/**
+ * Only of the chosen trips and runs, so the totals fit to the rows.
+ * A trip that turned out not to count for money any more loses its adjustments too.
+ */
+export async function readAdjustments(
+  context: ReportContext,
+  { trips, runs }: AdjustedWhere = { trips: chosenTrips(context) },
+): Promise<Adjustments> {
   const { tx, companyId, currency } = context;
   const rows = await tx.reportAdjustment.findMany({
     where: {
       companyId,
       ...ACTIVE,
       OR: [
-        { trip: { is: { ...inPeriod(context), status: { in: [...CHARGED_STATUSES] } } } },
-        { run: { is: inPeriod(context) } },
+        {
+          trip: {
+            is: { AND: [trips, { status: { in: [...CHARGED_STATUSES] } }] },
+          },
+        },
+        ...(runs === undefined ? [] : [{ run: { is: runs } }]),
       ],
     },
     include: {

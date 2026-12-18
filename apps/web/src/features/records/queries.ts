@@ -59,20 +59,26 @@ export function useRecord(kind: RecordKind, id: string | null) {
   });
 }
 
+interface OptionFilter {
+  readonly memberId?: string | undefined;
+  /** Also what is no longer used, to look back. */
+  readonly withRetired?: boolean;
+}
+
 export function useRecordOptions(
   kind: RecordKind,
   search: string,
   enabled: boolean,
-  memberId?: string,
+  { memberId, withRetired = false }: OptionFilter = {},
 ) {
   const { path } = useCompany();
   const url = path(`records/${kind}`);
   return useQuery({
-    queryKey: [url, 'options', search, memberId],
+    queryKey: [url, 'options', search, memberId, withRetired],
     enabled,
     queryFn: () =>
       api.get(
-        `${url}/options?${new URLSearchParams({ search, ...(memberId && { memberId }) }).toString()}`,
+        `${url}/options?${new URLSearchParams({ search, ...(memberId && { memberId }), ...(withRetired && { withRetired: 'true' }) }).toString()}`,
         recordOptionsSchema,
       ),
     placeholderData: keepPreviousData,

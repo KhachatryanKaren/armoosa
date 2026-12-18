@@ -191,5 +191,9 @@ export async function unpaidReport(context: ReportContext): Promise<Report> {
     amount('toBill'),
     ...(tripsWithoutPrice === 0 ? [] : [unpriced]),
   ];
-  return toReport(context, columns, rows, { withoutPrice: tripsWithoutPrice });
+  const late = sumOf(({ owed, amounts }) => owed - amounts.notDue);
+  return toReport(context, columns, rows, {
+    withoutPrice: tripsWithoutPrice,
+    cards: ['owed', 'notDue', { name: 'late', type: 'money', value: toText(late) }, 'toBill'],
+  });
 }

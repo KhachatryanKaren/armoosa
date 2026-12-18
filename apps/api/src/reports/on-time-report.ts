@@ -3,7 +3,7 @@ import type { Prisma } from '@armoosa/database';
 import { minutesLate } from '@armoosa/domain';
 import { isoOf, momentOf, personName } from '../trips/trip-data.js';
 import { GROUP_SELECT, groupColumn, grouped } from './grouped-reports.js';
-import { dayOf, inPeriod, toReport, type Column, type ReportContext } from './table.js';
+import { dayOf, chosenTrips, toReport, type Column, type ReportContext } from './table.js';
 
 const TRIP_SELECT = {
   ...GROUP_SELECT,
@@ -45,10 +45,14 @@ async function readTrips(context: ReportContext) {
   });
   const trips = await tx.trip.findMany({
     where: {
-      ...inPeriod(context),
-      status: { in: ['COMPLETED', 'NO_SHOW'] },
-      isOutside: false,
-      pickupUntil: { not: null },
+      AND: [
+        chosenTrips(context),
+        {
+          status: { in: ['COMPLETED', 'NO_SHOW'] },
+          isOutside: false,
+          pickupUntil: { not: null },
+        },
+      ],
     },
     select: TRIP_SELECT,
     orderBy: [{ serviceDate: 'asc' }, { pickupAt: 'asc' }, { number: 'asc' }],
@@ -124,6 +128,7 @@ export async function onTimeReport(context: ReportContext): Promise<Report> {
       column('withoutTime'),
     ],
     rows,
+    { cards: ['pickups', 'onTime', 'late', 'onTimeShare', 'lateArrivals'] },
   );
 }
 

@@ -1,13 +1,13 @@
 import type { Report } from '@armoosa/contracts';
 import type { Prisma } from '@armoosa/database';
-import { FINISHED_STATUSES, waitedMinutes } from '@armoosa/domain';
+import { FINISHED_STATUSES, TRIP_STATUSES, waitedMinutes, type TripStatus } from '@armoosa/domain';
 import { isoOf, momentOf, personName, vehicleName } from '../trips/trip-data.js';
 import { figuresOf, readAdjustments } from './adjustments.js';
 import {
   countedCharge,
   dayOf,
   hundredths,
-  inPeriod,
+  chosenTrips,
   rowLimit,
   toReport,
   toText,
@@ -31,12 +31,17 @@ const NAMES = {
   payer: { select: { name: true } },
 } as const;
 
+const NOT_PERFORMED = ['NO_SHOW', 'CANCELLED', 'LATE_CANCEL'] as const;
+
 const DECIMAL = { type: 'decimal' } as const;
 
 export async function tripsReport(context: ReportContext): Promise<Report> {
   const { tx } = context;
-  const where = inPeriod(context);
-  const count = await tx.trip.count({ where });
+  const where = chosenTrips(context);
+  const counts = await tx.trip.groupBy({ by: ['status'], where, _count: true });
+  const countOf = (statuses: readonly TripStatus[]) =>
+    counts.reduce((sum, row) => sum + (statuses.includes(row.status) ? row._count : 0), 0);
+  const count = countOf(TRIP_STATUSES);
   const rows = await tx.trip.findMany({
     where,
     include: {
@@ -107,20 +112,26 @@ export async function tripsReport(context: ReportContext): Promise<Report> {
   ];
   return toReport(context, columns, rows, {
     count,
+    cards: [
+      { name: 'trips', type: 'number', value: count },
+      { name: 'completed', type: 'number', value: countOf(['COMPLETED']) },
+      { name: 'notPerformed', type: 'number', value: countOf(NOT_PERFORMED) },
+      'price',
+      'loadedMiles',
+    ],
     keyOf: ({ id }) => id,
     withoutPrice: await withoutPrice(context, where),
   });
 }
 
-const NOT_PERFORMED = ['NO_SHOW', 'CANCELLED', 'LATE_CANCEL'] as const;
-
 export async function notPerformedReport(context: ReportContext): Promise<Report> {
   const { tx } = context;
   const where = {
-    ...inPeriod(context),
-    status: { in: [...NOT_PERFORMED] },
+    AND: [chosenTrips(context), { status: { in: [...NOT_PERFORMED] } }],
   } satisfies Prisma.TripWhereInput;
-  const count = await tx.trip.count({ where });
+  const counts = await tx.trip.groupBy({ by: ['status'], where, _count: true });
+  const countOf = (status: TripStatus) => counts.find((row) => row.status === status)?._count ?? 0;
+  const count = counts.reduce((sum, { _count }) => sum + _count, 0);
   const rows = await tx.trip.findMany({
     where,
     include: {
@@ -195,6 +206,13 @@ export async function notPerformedReport(context: ReportContext): Promise<Report
   ];
   return toReport(context, columns, rows, {
     count,
+    cards: [
+      { name: 'notPerformed', type: 'number', value: count },
+      { name: 'noShows', type: 'number', value: countOf('NO_SHOW') },
+      { name: 'cancelled', type: 'number', value: countOf('CANCELLED') },
+      { name: 'lateCancels', type: 'number', value: countOf('LATE_CANCEL') },
+      'price',
+    ],
     withoutPrice: await withoutPrice(context, where),
   });
 }

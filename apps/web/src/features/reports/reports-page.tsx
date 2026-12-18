@@ -1,6 +1,6 @@
 'use client';
 
-import { reportQuerySchema, type Report } from '@armoosa/contracts';
+import { REPORT_STATUSES, reportQuerySchema, type Report } from '@armoosa/contracts';
 import {
   isCharged,
   REPORT_NAMES,
@@ -11,24 +11,34 @@ import {
   type ReportName,
   type TripStatus,
 } from '@armoosa/domain';
-import { Download } from 'lucide-react';
+import { ClipboardCheck, Download, SlidersHorizontal } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
-import { Button } from '@/components/button';
+import { Button, buttonClasses } from '@/components/button';
 import { classes } from '@/components/classes';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { Input, Select } from '@/components/field';
-import { Page, Panel } from '@/components/layout';
+import { Page } from '@/components/layout';
+import { ACTIONS_CELL } from '@/components/row-menu';
+import { TablePanel } from '@/components/table-panel';
+import { Tabs } from '@/components/tabs';
+import { Tile } from '@/components/tile';
 import { useCompany } from '@/features/auth/session';
+import { PAGE_ICONS } from '@/features/shell/page-icons';
+import { OUTSIDE_TRIP } from '@/features/trips/trip-sheet';
 import { saveFile } from '@/lib/save-file';
 import { addDays, lastMonth, useFormat } from '@/lib/format';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { createXlsx } from '@/lib/xlsx';
 import { AdjustmentSheet } from './adjustment-sheet';
 import { useReport, useReportExport } from './queries';
+import { ReportFilters, usedFilters, type ReportFilterValues } from './report-filters';
 import { isNumeric, useReportText } from './use-report-text';
+
+/** What these reports count is not clear from their name. */
+const EXPLAINED: ReadonlySet<ReportName> = new Set(['onTime', 'lateTrips', 'speed', 'unpaid']);
 
 const PERIODS = ['week', 'thisMonth', 'lastMonth', 'own'] as const;
 type Period = (typeof PERIODS)[number];
@@ -66,23 +76,27 @@ interface OpenReportProps {
 
 function OpenReport({ name, allowed }: OpenReportProps) {
   const t = useTranslations('reports');
-  const records = useTranslations('records');
   const trips = useTranslations('trips');
+  const records = useTranslations('records');
   const errorText = useErrorText();
   const fieldError = useFieldErrorText();
   const format = useFormat();
   const text = useReportText();
   const { company, can } = useCompany();
   const pathname = usePathname();
-  const router = useRouter();
-  const [period, setPeriod] = useState<Period>('thisMonth');
-  const [range, setRange] = useState(() => rangeOf('thisMonth', format.today));
+  const [period, setPeriod] = useState<Period>('week');
+  const [range, setRange] = useState(() => rangeOf('week', format.today));
+  const [isAdjusting, setIsAdjusting] = useState(false);
   const [adjusting, setAdjusting] = useState<{
     readonly report: AdjustableReport;
     readonly targetId: string;
     readonly name: string;
   } | null>(null);
   const [groupBy, setGroupBy] = useState<string>('payer');
+  // Kept while another report is open. Each report uses only the filters that it has.
+  const [filters, setFilters] = useState<ReportFilterValues>({});
+  const statuses = REPORT_STATUSES[name] ?? [];
+  const used = usedFilters(name, filters);
 
   const { hasPeriod } = REPORTS[name];
   const parsed = reportQuerySchema.safeParse({ ...range, groupBy });
@@ -90,6 +104,7 @@ function OpenReport({ name, allowed }: OpenReportProps) {
     from: parsed.data.from,
     to: parsed.data.to,
     groupBy: parsed.data.groupBy,
+    ...used,
   };
   const report = useReport(name, choice);
   // The old rows would not fit to a wrong period.
@@ -113,43 +128,77 @@ function OpenReport({ name, allowed }: OpenReportProps) {
     });
     saveFile(file, `${name}-${hasPeriod ? `${from}-${to}` : format.today}.xlsx`);
   });
+  const adjustable: AdjustableReport | null =
+    can('reportAdjustments:edit') && (name === 'trips' || name === 'runs') ? name : null;
 
   return (
     <Page
       title={t('title')}
       text={t(`texts.${name}`)}
+      tabs={
+        <Tabs
+          label={t('report')}
+          current={name}
+          tabs={allowed.map((option) => ({
+            name: option,
+            label: t(`names.${option}`),
+            href: option === allowed[0] ? pathname : `${pathname}?report=${option}`,
+          }))}
+        />
+      }
       actions={
-        <Button
-          variant="primary"
-          busy={exported.isPending}
-          disabled={data === undefined || data.count === 0 || choice === undefined}
-          onClick={() => choice && exported.mutate(choice)}
-        >
-          <Download aria-hidden className="size-4" />
-          {t('export')}
-        </Button>
+        <>
+          {name === 'trips' && can('trips:edit') && can('dispatch:edit') && (
+            <Link
+              href={`/${company.slug}/trips?open=${OUTSIDE_TRIP}`}
+              className={buttonClasses('secondary', 'min-h-9 px-3.5')}
+            >
+              <ClipboardCheck aria-hidden className="size-4" />
+              {trips('outside.add')}
+            </Link>
+          )}
+          {adjustable !== null && (
+            <Button
+              className="aria-pressed:bg-accent-soft aria-pressed:text-accent"
+              aria-pressed={isAdjusting}
+              onClick={() => setIsAdjusting(!isAdjusting)}
+            >
+              <SlidersHorizontal aria-hidden className="size-4" />
+              {t('adjust.button')}
+            </Button>
+          )}
+          <Button
+            variant="primary"
+            busy={exported.isPending}
+            disabled={data === undefined || data.count === 0 || choice === undefined}
+            onClick={() => choice && exported.mutate(choice)}
+          >
+            <Download aria-hidden className="size-4" />
+            {t('export')}
+          </Button>
+        </>
       }
       toolbar={
         <>
-          <Select
-            aria-label={t('report')}
-            className="max-w-52"
-            value={name}
-            onChange={(event) => {
-              exported.reset();
-              router.replace(`${pathname}?report=${event.target.value}`, { scroll: false });
-            }}
-          >
-            {allowed.map((option) => (
-              <option key={option} value={option}>
-                {t(`names.${option}`)}
-              </option>
+          {hasPeriod &&
+            (['from', 'to'] as const).map((side) => (
+              <label key={side} className="text-muted flex items-center gap-2">
+                {t(side)}
+                <Input
+                  type="date"
+                  className="text-ink w-38"
+                  value={range[side]}
+                  onChange={(event) => {
+                    setPeriod('own');
+                    setRange((known) => ({ ...known, [side]: event.target.value }));
+                  }}
+                />
+              </label>
             ))}
-          </Select>
           {hasPeriod && (
             <Select
               aria-label={trips('period')}
-              className="max-w-44"
+              className="max-w-38"
               value={period}
               onChange={(event) => {
                 const next = event.target.value as Period;
@@ -166,24 +215,10 @@ function OpenReport({ name, allowed }: OpenReportProps) {
               ))}
             </Select>
           )}
-          {hasPeriod &&
-            period === 'own' &&
-            (['from', 'to'] as const).map((side) => (
-              <Input
-                key={side}
-                type="date"
-                aria-label={t(side)}
-                className="max-w-40"
-                value={range[side]}
-                onChange={(event) =>
-                  setRange((known) => ({ ...known, [side]: event.target.value }))
-                }
-              />
-            ))}
           {GROUPED_REPORTS.includes(name) && (
             <Select
               aria-label={t('groupBy')}
-              className="max-w-48"
+              className="max-w-44"
               value={groupBy}
               onChange={(event) => setGroupBy(event.target.value)}
             >
@@ -194,22 +229,42 @@ function OpenReport({ name, allowed }: OpenReportProps) {
               ))}
             </Select>
           )}
-          {data !== undefined && (
-            <p role="status" className="text-muted px-1 tabular-nums">
-              {records('total', { count: data.count })}
-            </p>
+          <ReportFilters
+            names={REPORTS[name].filters}
+            statuses={statuses.map((value) => ({
+              value,
+              label: text.show(name === 'runs' || !hasPeriod ? 'choice' : 'tripStatus', value),
+            }))}
+            range={choice}
+            value={{ ...filters, status: used.status ?? '' }}
+            onChange={(change) => setFilters((known) => ({ ...known, ...change }))}
+          />
+          {Object.keys(used).length > 0 && (
+            <Button variant="quiet" onClick={() => setFilters({})}>
+              {t('clearFilters')}
+            </Button>
           )}
         </>
       }
     >
-      {/* Says what the chosen report counts, which its name alone does not. */}
-      <p className="text-muted -mt-2 max-w-3xl">{t(`texts.${name}`)}</p>
       {!parsed.success && (
         <Notice tone="danger">{fieldError(parsed.error.issues[0]?.message)}</Notice>
       )}
       {(report.isError || exported.isError) && (
         <Notice tone="danger">{errorText(report.error ?? exported.error)}</Notice>
       )}
+      {data !== undefined && data.cards.length > 0 && (
+        <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
+          {data.cards.map((card) => (
+            <Tile
+              key={card.name}
+              label={t(`columns.${card.name}`)}
+              value={text.show(card.type, card.value)}
+            />
+          ))}
+        </dl>
+      )}
+      {EXPLAINED.has(name) && <p className="text-muted max-w-4xl">{t(`texts.${name}`)}</p>}
       {data?.withoutPrice != null && data.withoutPrice > 0 && (
         <Notice tone="warning">
           {t(name === 'unpaid' ? 'notBillable' : 'withoutPrice', { count: data.withoutPrice })}{' '}
@@ -219,25 +274,40 @@ function OpenReport({ name, allowed }: OpenReportProps) {
         </Notice>
       )}
       {choice !== undefined && (
-        <Panel className={classes('overflow-x-auto', report.isPlaceholderData && 'opacity-70')}>
+        <TablePanel
+          isOld={report.isPlaceholderData}
+          footer={
+            data !== undefined &&
+            data.count > 0 && (
+              <p
+                role="status"
+                className="border-line text-muted border-t px-4 py-3 text-xs tabular-nums"
+              >
+                {records('showing', { from: 1, to: data.rows.length, total: data.count })}
+                {data.rows.length < data.count && ` · ${t('firstRows')}`}
+              </p>
+            )
+          }
+        >
           {report.isPending && <Skeleton />}
           {data !== undefined &&
             (data.count === 0 ? (
-              <EmptyState title={t('emptyTitle')} text={hasPeriod ? t('emptyText') : undefined} />
+              <EmptyState
+                icon={PAGE_ICONS.reports}
+                title={t('emptyTitle')}
+                text={hasPeriod ? t('emptyText') : undefined}
+              />
             ) : (
               <ReportTable
                 report={data}
-                {...(can('reportAdjustments:edit') &&
-                  (name === 'trips' || name === 'runs') && {
+                {...(adjustable !== null &&
+                  isAdjusting && {
                     onAdjust: (id: string, label: string) =>
-                      setAdjusting({ report: name, targetId: id, name: label }),
+                      setAdjusting({ report: adjustable, targetId: id, name: label }),
                   })}
               />
             ))}
-        </Panel>
-      )}
-      {data !== undefined && data.rows.length < data.count && (
-        <p className="text-muted">{t('firstRows', { count: data.rows.length })}</p>
+        </TablePanel>
       )}
       {adjusting !== null && <AdjustmentSheet {...adjusting} onClose={() => setAdjusting(null)} />}
     </Page>
@@ -272,7 +342,11 @@ function ReportTable({ report: { columns, rows, totals, keys }, onAdjust }: Repo
               {t(`columns.${name}`)}
             </th>
           ))}
-          {onAdjust !== undefined && <th scope="col">{t('adjust.column')}</th>}
+          {onAdjust !== undefined && (
+            <th scope="col" className={ACTIONS_CELL}>
+              {t('adjust.column')}
+            </th>
+          )}
         </tr>
       </thead>
       <tbody>
@@ -293,7 +367,7 @@ function ReportTable({ report: { columns, rows, totals, keys }, onAdjust }: Repo
               );
             })}
             {onAdjust !== undefined && (
-              <td className={hasFigures(row) ? undefined : 'max-md:hidden'}>
+              <td className={classes(ACTIONS_CELL, !hasFigures(row) && 'max-md:hidden')}>
                 {hasFigures(row) && (
                   <button
                     type="button"
@@ -324,7 +398,7 @@ function ReportTable({ report: { columns, rows, totals, keys }, onAdjust }: Repo
                 </td>
               );
             })}
-            {onAdjust !== undefined && <td className="max-md:hidden" />}
+            {onAdjust !== undefined && <td className={classes(ACTIONS_CELL, 'max-md:hidden')} />}
           </tr>
         </tfoot>
       )}

@@ -123,7 +123,7 @@ export class RecordService {
   options(
     { companyId, run }: Member,
     kind: RecordKind,
-    { search, memberId }: RecordQuery,
+    { search, memberId, withRetired }: RecordQuery,
   ): Promise<RecordOptions> {
     return run(async (tx) => {
       const rows = await tableOf(tx, kind).findMany({
@@ -131,7 +131,7 @@ export class RecordService {
           companyId,
           ...searchFilter(kind, search),
           ...memberFilter(kind, memberId),
-          ...(retiredStatusOf(kind) !== undefined && IN_USE),
+          ...(!withRetired && retiredStatusOf(kind) !== undefined && IN_USE),
         },
         orderBy: STORAGE[kind].orderBy,
         take: OPTION_COUNT,

@@ -8,7 +8,8 @@ import { dayOf, inPeriod, rowLimit, toReport, type Column, type ReportContext } 
  * The limit of today counts, because older limits are not saved.
  */
 export async function speedReport(context: ReportContext): Promise<Report> {
-  const { tx, companyId } = context;
+  const { tx, companyId, query } = context;
+  const { run, driverId, vehicleId } = query;
   const { speedLimit: limit, distanceUnit: unit } = await tx.companySettings.findUniqueOrThrow({
     where: { companyId },
   });
@@ -21,7 +22,13 @@ export async function speedReport(context: ReportContext): Promise<Report> {
     where: {
       companyId,
       speed: { gte: fasterThan(limit, unit) },
-      shift: { is: { run: { is: inPeriod(context) } } },
+      shift: {
+        is: {
+          run: { is: { ...inPeriod(context), ...(run !== undefined && { name: run }) } },
+          ...(driverId !== undefined && { driverId }),
+          ...(vehicleId !== undefined && { vehicleId }),
+        },
+      },
     },
     _count: true,
     _max: { speed: true },

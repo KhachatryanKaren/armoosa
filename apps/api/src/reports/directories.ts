@@ -2,9 +2,13 @@ import type { Report } from '@armoosa/contracts';
 import { dayOf, rowLimit, toReport, type Column, type ReportContext } from './table.js';
 
 export async function vehiclesReport(context: ReportContext): Promise<Report> {
-  const { tx, companyId } = context;
+  const { tx, companyId, query } = context;
+  const where = {
+    companyId,
+    ...(query.status !== undefined && { status: query.status }),
+  };
   const rows = await tx.vehicle.findMany({
-    where: { companyId },
+    where,
     include: { group: { select: { name: true } }, garage: { select: { name: true } } },
     orderBy: [{ fleetNumber: 'asc' }, { id: 'asc' }],
     take: rowLimit(context),
@@ -34,15 +38,22 @@ export async function vehiclesReport(context: ReportContext): Promise<Report> {
     { name: 'status', type: 'choice', value: (row) => row.status },
   ];
   return toReport(context, columns, rows, {
-    count: await tx.vehicle.count({ where: { companyId } }),
+    count: await tx.vehicle.count({ where }),
   });
 }
 
 /** Contact and coverage. Medical notes and private comments never leave the system this way. */
 export async function membersReport(context: ReportContext): Promise<Report> {
-  const { tx, companyId } = context;
+  const { tx, companyId, query } = context;
+  const { payerId, levelOfServiceId, status } = query;
+  const where = {
+    companyId,
+    ...(payerId !== undefined && { payerId }),
+    ...(levelOfServiceId !== undefined && { levelOfServiceId }),
+    ...(status !== undefined && { status: status }),
+  };
   const rows = await tx.member.findMany({
-    where: { companyId },
+    where,
     omit: { medicalNotes: true, privateComment: true },
     include: { levelOfService: { select: { name: true } }, payer: { select: { name: true } } },
     orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
@@ -69,6 +80,6 @@ export async function membersReport(context: ReportContext): Promise<Report> {
     { name: 'status', type: 'choice', value: (row) => row.status },
   ];
   return toReport(context, columns, rows, {
-    count: await tx.member.count({ where: { companyId } }),
+    count: await tx.member.count({ where }),
   });
 }

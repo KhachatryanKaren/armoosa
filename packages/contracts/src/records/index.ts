@@ -201,6 +201,8 @@ export const recordQuerySchema = z.object({
   retired: z.enum(['SHOW', 'HIDE']).default('SHOW'),
   /** Only records of this member, for kinds that belong to a member. */
   memberId: idSchema.optional(),
+  /** Also what is no longer used, when choosing from a short list. For looking back. */
+  withRetired: z.stringbool().default(false),
   /** For kinds with a day: from today on, the nearest first. */
   period: z.enum(RECORD_PERIODS).default('ALL'),
   page: z.coerce.number().int().min(1).max(10_000).default(1),

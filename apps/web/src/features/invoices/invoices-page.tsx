@@ -6,11 +6,11 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Button } from '@/components/button';
-import { classes } from '@/components/classes';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { Select } from '@/components/field';
-import { Page, Panel } from '@/components/layout';
+import { Page } from '@/components/layout';
 import { Pager, TablePanel } from '@/components/table-panel';
+import { Tile } from '@/components/tile';
 import { useCompany } from '@/features/auth/session';
 import { PAGE_ICONS } from '@/features/shell/page-icons';
 import { useFormat } from '@/lib/format';
@@ -177,24 +177,5 @@ export function InvoicesPage() {
         />
       )}
     </Page>
-  );
-}
-
-interface TileProps {
-  readonly label: string;
-  readonly value: string;
-  readonly aside?: string;
-  readonly isBad?: boolean;
-}
-
-function Tile({ label, value, aside, isBad = false }: TileProps) {
-  return (
-    <Panel className="px-4 py-3">
-      <dt className="text-muted text-xs font-semibold">{label}</dt>
-      <dd className="mt-0.5 flex items-baseline justify-between gap-3 tabular-nums">
-        <span className={classes('text-xl font-semibold', isBad && 'text-danger')}>{value}</span>
-        {aside !== undefined && <span className="text-danger font-medium">{aside}</span>}
-      </dd>
-    </Panel>
   );
 }

@@ -28,7 +28,6 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { Button, buttonClasses } from '@/components/button';
-import { classes } from '@/components/classes';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { SearchInput, Select, Switch } from '@/components/field';
 import { Page } from '@/components/layout';
@@ -36,6 +35,7 @@ import { ACTIONS_CELL, rowButton, RowMenu, RowMenuLink } from '@/components/row-
 import { ChoiceCell, ChoiceHead, useRowChoice } from '@/components/row-choice';
 import { Sheet } from '@/components/sheet';
 import { Pager, TablePanel } from '@/components/table-panel';
+import { Tabs } from '@/components/tabs';
 import { useCompany } from '@/features/auth/session';
 import { DriverDispatchers } from '@/features/dispatchers/dispatcher-form';
 import { ImportRecords } from '@/features/import/import-records';
@@ -127,26 +127,15 @@ export function RecordsPage({ section }: { section: Section }) {
   return (
     <Page title={navigation(section)} text={kinds(`${kind}.text`)}>
       {tabs.length > 1 && (
-        <nav
-          aria-label={navigation(section)}
-          className="border-line bg-surface flex max-w-full gap-1 self-start overflow-x-auto rounded-xl border p-1"
-        >
-          {tabs.map((tab) => (
-            <Link
-              key={tab}
-              href={tab === tabs[0] ? pathname : `${pathname}?tab=${tab}`}
-              aria-current={tab === kind ? 'page' : undefined}
-              className={classes(
-                'rounded-lg px-3 py-1.5 font-semibold whitespace-nowrap transition-colors',
-                tab === kind
-                  ? 'bg-accent text-accent-ink'
-                  : 'text-muted hover:bg-hover hover:text-ink',
-              )}
-            >
-              {kinds(`${tab}.title`)}
-            </Link>
-          ))}
-        </nav>
+        <Tabs
+          label={navigation(section)}
+          current={kind}
+          tabs={tabs.map((tab) => ({
+            name: tab,
+            label: kinds(`${tab}.title`),
+            href: tab === tabs[0] ? pathname : `${pathname}?tab=${tab}`,
+          }))}
+        />
       )}
       <RecordList
         key={kind}

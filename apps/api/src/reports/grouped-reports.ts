@@ -6,6 +6,8 @@ import { figuresOf, readAdjustments, type Adjustments } from './adjustments.js';
 import {
   dayOf,
   hundredths,
+  chosenRuns,
+  chosenTrips,
   inPeriod,
   toReport,
   toText,
@@ -41,8 +43,10 @@ const TRIP_SELECT = {
 type TripRow = Prisma.TripGetPayload<{ select: typeof TRIP_SELECT }>;
 
 /** Only what the sums need, so a quarter of a busy company is still quick. */
-const tripsOf = (context: ReportContext): Promise<TripRow[]> =>
-  context.tx.trip.findMany({ where: inPeriod(context), select: TRIP_SELECT });
+const tripsOf = (
+  context: ReportContext,
+  where: Prisma.TripWhereInput = chosenTrips(context),
+): Promise<TripRow[]> => context.tx.trip.findMany({ where, select: TRIP_SELECT });
 
 /** Miles and money in hundredths. */
 interface Amounts {
@@ -153,15 +157,20 @@ function perMileColumns(total: Sums, adjustments: Adjustments): Column<Summed>[]
 export async function runsReport(context: ReportContext): Promise<Report> {
   const { tx, currency } = context;
   const runs = await tx.run.findMany({
-    where: inPeriod(context),
+    where: chosenRuns(context),
     include: {
       driver: { select: { firstName: true, lastName: true } },
       vehicle: { select: { fleetNumber: true, plate: true } },
     },
     orderBy: [{ serviceDate: 'asc' }, { startTime: 'asc' }, { name: 'asc' }],
   });
-  const trips = (await tripsOf(context)).filter(({ runId }) => runId !== null);
-  const adjustments = await readAdjustments(context);
+  // The filters are for the run. A trip can have been done by another driver.
+  const ofRuns = { ...inPeriod(context), run: { is: chosenRuns(context) } };
+  const trips = await tripsOf(context, ofRuns);
+  const adjustments = await readAdjustments(context, {
+    trips: ofRuns,
+    runs: chosenRuns(context),
+  });
   const byRun = groupBy(trips, ({ runId }) => runId);
   const rows = runs.map((run) => ({
     run,
@@ -202,6 +211,13 @@ export async function runsReport(context: ReportContext): Promise<Report> {
   ];
   return toReport(context, columns, rows, {
     withoutPrice: total.withoutPrice,
+    cards: [
+      { name: 'runs', type: 'number', value: rows.length },
+      'plannedHours',
+      'trips',
+      'revenue',
+      'loadedMiles',
+    ],
     keyOf: ({ run }) => run.id,
   });
 }
@@ -214,7 +230,9 @@ export async function driversReport(context: ReportContext): Promise<Report> {
   const byDriver = groupBy(trips, ({ driverId }) => driverId);
   const runs = await tx.run.groupBy({
     by: ['driverId'],
-    where: { ...inPeriod(context), status: { not: 'CANCELLED' }, driverId: { not: null } },
+    where: {
+      AND: [chosenRuns(context), { status: { not: 'CANCELLED' }, driverId: { not: null } }],
+    },
     _count: true,
   });
   const runsOf = new Map(runs.map(({ driverId, _count }) => [driverId, _count]));
@@ -250,7 +268,10 @@ export async function driversReport(context: ReportContext): Promise<Report> {
     ...amountColumns(total, adjustments),
     ...perMileColumns(total, adjustments),
   ];
-  return toReport(context, columns, rows, { withoutPrice: total.withoutPrice });
+  return toReport(context, columns, rows, {
+    withoutPrice: total.withoutPrice,
+    cards: ['runs', 'completed', 'noShows', 'revenue', 'loadedMiles'],
+  });
 }
 
 const GROUPS: Readonly<
@@ -296,5 +317,8 @@ export async function revenueReport(context: ReportContext): Promise<Report> {
     ...amountColumns(total, adjustments),
     ...perMileColumns(total, adjustments),
   ];
-  return toReport(context, columns, rows, { withoutPrice: total.withoutPrice });
+  return toReport(context, columns, rows, {
+    withoutPrice: total.withoutPrice,
+    cards: ['trips', 'withoutPrice', 'revenue', 'loadedMiles', 'revenuePerMile'],
+  });
 }

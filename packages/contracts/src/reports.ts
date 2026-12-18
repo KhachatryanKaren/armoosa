@@ -1,7 +1,16 @@
-import { daysOf, FIGURES, highestValue, MOST_REPORT_DAYS, REPORT_GROUPS } from '@armoosa/domain';
+import {
+  daysOf,
+  FIGURES,
+  highestValue,
+  MOST_REPORT_DAYS,
+  REPORT_GROUPS,
+  TRIP_STATUSES,
+  type ReportName,
+} from '@armoosa/domain';
 import { z } from 'zod';
 import { idSchema, textSchema } from './common.js';
 import { date, inOrder, money } from './records/fields.js';
+import { memberSchema, runSchema, vehicleSchema } from './records/schemas.js';
 
 export const reportQuerySchema = z
   .object({
@@ -9,6 +18,13 @@ export const reportQuerySchema = z
     to: date,
     /** Only for `GROUPED_REPORTS`. */
     groupBy: z.enum(REPORT_GROUPS).default('payer'),
+    run: z.string().max(60).optional(),
+    driverId: idSchema.optional(),
+    vehicleId: idSchema.optional(),
+    payerId: idSchema.optional(),
+    levelOfServiceId: idSchema.optional(),
+    /** One of `REPORT_STATUSES`. */
+    status: z.string().max(30).optional(),
     /** Every row, for the Excel file. The page shows only the first ones. */
     all: z.stringbool().default(false),
   })
@@ -18,6 +34,21 @@ export const reportQuerySchema = z
     message: 'period_too_long',
   });
 export type ReportQuery = z.infer<typeof reportQuerySchema>;
+
+const DONE = ['COMPLETED', 'NO_SHOW'] as const;
+/** What the status of a row can be, for reports with that filter. */
+export const REPORT_STATUSES: Readonly<Partial<Record<ReportName, readonly string[]>>> = {
+  trips: TRIP_STATUSES,
+  notPerformed: ['NO_SHOW', 'CANCELLED', 'LATE_CANCEL'],
+  onTime: DONE,
+  lateTrips: DONE,
+  runs: runSchema.shape.status.options,
+  vehicles: vehicleSchema.shape.status.options,
+  members: memberSchema.shape.status.options,
+};
+
+/** Names of the runs in a period, for the filter. */
+export const runNamesSchema = z.array(z.string());
 
 /** How a value is written on the page and in the Excel file. */
 export const REPORT_CELL_TYPES = [
@@ -72,6 +103,7 @@ export const REPORT_COLUMNS = [
   'plannedHours',
   'trips',
   'completed',
+  'notPerformed',
   'noShows',
   'cancelled',
   'lateCancels',
@@ -159,6 +191,10 @@ export const reportSchema = z.object({
   totals: z.array(cellSchema).nullable(),
   /** All rows, also those that are not in this answer. */
   count: z.int(),
+  /** The most important figures over all rows. Corrected ones where there are any. */
+  cards: z.array(
+    z.object({ name: z.enum(REPORT_COLUMNS), type: z.enum(REPORT_CELL_TYPES), value: cellSchema }),
+  ),
   /** Finished trips that are not in the revenue yet. `null` when no money is shown. */
   withoutPrice: z.int().nullable(),
 });

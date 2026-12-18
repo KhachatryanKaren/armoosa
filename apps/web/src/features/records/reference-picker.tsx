@@ -18,6 +18,8 @@ interface ReferencePickerProps {
   readonly required: boolean;
   /** Offers only records of this member. */
   readonly memberId?: string;
+  /** For a filter without a label: it offers also what is no longer used. */
+  readonly filterName?: string;
   readonly onChange: (id: string, name: string) => void;
   readonly 'aria-invalid'?: boolean | undefined;
   readonly 'aria-describedby'?: string | undefined;
@@ -34,6 +36,7 @@ export function ReferencePicker({
   savedName,
   required,
   memberId,
+  filterName,
   onChange,
   ...aria
 }: ReferencePickerProps) {
@@ -43,11 +46,14 @@ export function ReferencePicker({
   const [chosen, setChosen] = useState<{ id: string; name: string } | null>(null);
   const [active, setActive] = useState(0);
   const search = useDebounced(typed ?? '');
-  const options = useRecordOptions(kind, search, open, memberId);
+  const options = useRecordOptions(kind, search, open, {
+    memberId,
+    withRetired: filterName !== undefined,
+  });
   /** The list belongs to what is typed now, so Enter cannot choose from an older list. */
   const settled = search === (typed ?? '') && !options.isPlaceholderData;
 
-  const none = { id: '', name: t('noValue') };
+  const none = { id: '', name: t(filterName === undefined ? 'noValue' : 'anyValue') };
   // The value can also be changed from outside, for example when a member fills the form.
   const name = chosen?.id === value ? chosen.name : savedName;
   const items = [...(required || search !== '' ? [] : [none]), ...(options.data ?? [])];
@@ -94,8 +100,9 @@ export function ReferencePicker({
         aria-expanded={open}
         aria-controls={listId}
         aria-activedescendant={open && items[active] ? `${listId}-${active}` : undefined}
-        placeholder={t('choose')}
-        className="pr-8"
+        aria-label={filterName}
+        placeholder={filterName ?? t('choose')}
+        className={classes('truncate pr-9', filterName !== undefined && 'placeholder:text-muted!')}
         value={typed ?? (value === '' ? '' : name)}
         onClick={(event) => {
           if (!open) {
@@ -113,7 +120,7 @@ export function ReferencePicker({
       />
       <ChevronDown
         aria-hidden
-        className="text-muted pointer-events-none absolute top-2.5 right-2.5 size-4"
+        className="text-muted pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2"
       />
       {open && (
         <ul
