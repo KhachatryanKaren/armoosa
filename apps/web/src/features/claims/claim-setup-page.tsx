@@ -2,9 +2,7 @@
 
 import { claimSetupSchema, type ClaimSetupInput } from '@armoosa/contracts';
 import { CLAIM_ID_TYPES, missingForClaims } from '@armoosa/domain';
-import { ArrowLeft } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import Link from 'next/link';
 import { Button } from '@/components/button';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { Checkbox, Field, fieldAria, Input, Select } from '@/components/field';
@@ -12,6 +10,7 @@ import { Page, Panel } from '@/components/layout';
 import { useCompany } from '@/features/auth/session';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { useZodForm } from '@/lib/use-zod-form';
+import { ClaimTabs } from './claim-tabs';
 import { useClaimSetup, useSaveClaimSetup } from './queries';
 
 const COMPANY = [
@@ -37,7 +36,7 @@ export function ClaimSetupPage() {
   const t = useTranslations('claims');
   const records = useTranslations('records');
   const errorText = useErrorText();
-  const { can, company } = useCompany();
+  const { can } = useCompany();
   const setup = useClaimSetup();
 
   if (!can('claims:view')) {
@@ -47,15 +46,7 @@ export function ClaimSetupPage() {
     <Page
       title={t('setupPage.title')}
       text={t('setupPage.text')}
-      actions={
-        <Link
-          href={`/${company.slug}/claims`}
-          className="text-muted hover:text-ink flex items-center gap-1.5 font-medium"
-        >
-          <ArrowLeft aria-hidden className="size-4" />
-          {t('title')}
-        </Link>
-      }
+      tabs={<ClaimTabs current="setup" />}
     >
       {setup.isError && <Notice tone="danger">{errorText(setup.error)}</Notice>}
       {setup.isPending && <Skeleton rows={10} />}

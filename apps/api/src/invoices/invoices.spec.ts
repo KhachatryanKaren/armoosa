@@ -466,8 +466,13 @@ describe('invoices', () => {
       where: { id: late },
       data: { dueOn: new Date('2026-02-01') },
     });
-    expect(await list()).toMatchObject({ total: 2, balanceDue: '100.00', overdue: '40.00' });
-    expect((await list('OVERDUE')).items).toMatchObject([{ id: late, state: 'OVERDUE' }]);
+    const sums = { invoices: 2, balanceDue: '100.00', overdue: '40.00', overdueInvoices: 1 };
+    expect(await list()).toMatchObject({ total: 2, ...sums });
+    expect(await list('OVERDUE')).toMatchObject({
+      total: 1,
+      items: [{ id: late, state: 'OVERDUE' }],
+      ...sums,
+    });
     expect((await list('UNPAID')).total).toBe(2);
     expect((await list('PAID')).total).toBe(0);
   });

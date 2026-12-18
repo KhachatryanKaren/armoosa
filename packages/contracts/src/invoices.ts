@@ -85,8 +85,10 @@ export const invoicePageSchema = z.object({
   total: z.int(),
   pageSize: z.int(),
   /** Over all invoices of the company. */
+  invoices: z.int(),
   balanceDue: amount,
   overdue: amount,
+  overdueInvoices: z.int(),
 });
 export type InvoicePage = z.infer<typeof invoicePageSchema>;
 

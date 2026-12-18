@@ -4,6 +4,7 @@ import {
   isImportKind,
   RECORD_PERIODS,
   recordDefinition,
+  retiredStatusOf,
   type RecordKind,
   type RecordPeriod,
 } from '@armoosa/contracts';
@@ -24,7 +25,7 @@ import { z } from 'zod';
 import { Button } from '@/components/button';
 import { classes } from '@/components/classes';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
-import { SearchInput, Select } from '@/components/field';
+import { SearchInput, Select, Switch } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
 import { Sheet } from '@/components/sheet';
 import { useCompany } from '@/features/auth/session';
@@ -143,20 +144,28 @@ function RecordList({ kind, hrefOf, actions }: RecordListProps) {
   const errorText = useErrorText();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
+  const [showsRetired, setShowsRetired] = useState(false);
   const [page, setPage] = useState(1);
   const settledSearch = useDebounced(search);
   const hasDays = kind === 'runs';
   const [period, setPeriod] = useState<RecordPeriod>(hasDays ? 'UPCOMING' : 'ALL');
-  const records = useRecords(kind, { search: settledSearch, status, page, period });
+  const records = useRecords(kind, {
+    search: settledSearch,
+    status,
+    showsRetired,
+    page,
+    period,
+  });
 
   const statusSchema = recordDefinition(kind).input.shape.status;
   const statuses = statusSchema instanceof z.ZodEnum ? statusSchema.options : [];
+  const retired = retiredStatusOf(kind);
   const specs = [...fieldsOf(kind), ...(RECORD_FORMS[kind].counted ?? [])];
   const columns = RECORD_FORMS[kind].columns.flatMap((name) =>
     specs.filter((spec) => spec.name === name),
   );
   const filtered = search !== '' || status !== '' || (hasDays && period !== 'ALL');
-  const { items = [], total = 0, pageSize = 1, names = {} } = records.data ?? {};
+  const { items = [], total = 0, pageSize = 1, hidden = 0, names = {} } = records.data ?? {};
   const pages = Math.max(1, Math.ceil(total / pageSize));
   // Deleting the last record of the last page leaves that page empty.
   if (records.data !== undefined && !records.isPlaceholderData && page > pages) {
@@ -193,6 +202,18 @@ function RecordList({ kind, hrefOf, actions }: RecordListProps) {
             </Select>
           </div>
         )}
+        {retired !== undefined && status === '' && (
+          <label className="flex cursor-pointer items-center gap-2.5 px-1 font-medium">
+            <Switch
+              checked={showsRetired}
+              onChange={(event) => {
+                setShowsRetired(event.target.checked);
+                setPage(1);
+              }}
+            />
+            {t(`showRetired.${retired}`)}
+          </label>
+        )}
         {hasDays && (
           <span className="flex items-center gap-2">
             <CalendarDays aria-hidden className="text-muted size-4" />
@@ -222,8 +243,14 @@ function RecordList({ kind, hrefOf, actions }: RecordListProps) {
         {records.isPending && <Skeleton />}
         {records.data !== undefined && total === 0 && (
           <EmptyState
-            title={filtered ? t('nothingFound') : kinds(`${kind}.emptyTitle`)}
-            text={filtered ? t('nothingFoundText') : kinds(`${kind}.emptyText`)}
+            title={filtered || hidden > 0 ? t('nothingFound') : kinds(`${kind}.emptyTitle`)}
+            text={
+              hidden > 0 && retired !== undefined
+                ? t(`hidden.${retired}`, { count: hidden })
+                : filtered
+                  ? t('nothingFoundText')
+                  : kinds(`${kind}.emptyText`)
+            }
           />
         )}
         {items.length > 0 && (

@@ -1,21 +1,22 @@
 'use client';
 
 import { claimPreviewQuerySchema, type ClaimPreview } from '@armoosa/contracts';
-import type { ClaimTripProblem } from '@armoosa/domain';
+import { missingForClaims, type ClaimTripProblem } from '@armoosa/domain';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Controller, useWatch } from 'react-hook-form';
 import { Button } from '@/components/button';
-import { Notice } from '@/components/feedback';
+import { EmptyState, Notice } from '@/components/feedback';
 import { Field, fieldAria, Input } from '@/components/field';
-import { Sheet } from '@/components/sheet';
+import { Page, Panel } from '@/components/layout';
 import { useCompany } from '@/features/auth/session';
 import { ReferencePicker } from '@/features/records/reference-picker';
 import { lastMonth, useFormat } from '@/lib/format';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { useZodForm } from '@/lib/use-zod-form';
-import { useClaimPreview, useCreateClaims } from './queries';
+import { ClaimTabs, SetupIncomplete } from './claim-tabs';
+import { useClaimPreview, useClaimSetup, useCreateClaims } from './queries';
 
 type NotReadyTrip = ClaimPreview['notReadyTrips'][number];
 
@@ -51,7 +52,22 @@ function placeOf(problem: ClaimTripProblem, { tripId, memberId }: NotReadyTrip):
   }
 }
 
-export function NewClaimsSheet({ onClose }: { onClose: () => void }) {
+export function NewClaimsPage() {
+  const t = useTranslations('claims');
+  const records = useTranslations('records');
+  const { can } = useCompany();
+
+  if (!can('claims:edit')) {
+    return <EmptyState title={records('noAccessTitle')} text={records('noAccessText')} />;
+  }
+  return (
+    <Page title={t('tabs.new')} text={t('text')} tabs={<ClaimTabs current="new" />}>
+      <NewClaims />
+    </Page>
+  );
+}
+
+function NewClaims() {
   const t = useTranslations('claims');
   const errorText = useErrorText();
   const fieldError = useFieldErrorText();
@@ -59,6 +75,8 @@ export function NewClaimsSheet({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const { company } = useCompany();
   const create = useCreateClaims();
+  const setup = useClaimSetup();
+  const isSetUp = setup.data !== undefined && missingForClaims(setup.data).length === 0;
   const { register, control, handleSubmit, formState, showApiProblems } = useZodForm({
     schema: claimPreviewQuerySchema,
     defaultValues: { payerId: '', ...lastMonth(format.today) },
@@ -69,66 +87,72 @@ export function NewClaimsSheet({ onClose }: { onClose: () => void }) {
   const problem = (name: 'payerId' | 'from' | 'to') => fieldError(formState.errors[name]?.message);
 
   return (
-    <Sheet title={t('new')} closeLabel={t('close')} onClose={onClose}>
-      <form
-        noValidate
-        className="flex min-h-0 flex-1 flex-col"
-        onSubmit={(event) =>
-          void handleSubmit((input) => {
-            if (found !== undefined) {
-              create.mutate(
-                { ...input, expectedTotal: found.total, isTest: found.isTest },
-                {
-                  onSuccess: ({ id }) => router.push(`/${company.slug}/claims/${id}`),
-                  onError: showApiProblems,
-                },
-              );
-            }
-          })(event)
-        }
-      >
-        <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-5">
-          {create.isError && <Notice tone="danger">{errorText(create.error)}</Notice>}
-          <Field id="payerId" label={t('payer')} required error={problem('payerId')}>
-            <Controller
-              name="payerId"
-              control={control}
-              render={({ field }) => (
-                <ReferencePicker
-                  {...fieldAria('payerId', problem('payerId'))}
-                  kind="payers"
-                  value={field.value}
-                  savedName=""
-                  required
-                  onChange={field.onChange}
+    <>
+      {setup.data !== undefined && !isSetUp && <SetupIncomplete />}
+      <Panel>
+        <form
+          noValidate
+          onSubmit={(event) =>
+            void handleSubmit((input) => {
+              if (found !== undefined) {
+                create.mutate(
+                  { ...input, expectedTotal: found.total, isTest: found.isTest },
+                  {
+                    onSuccess: ({ id }) => router.push(`/${company.slug}/claims/${id}`),
+                    onError: showApiProblems,
+                  },
+                );
+              }
+            })(event)
+          }
+        >
+          <div className="flex flex-col gap-5 p-5">
+            {create.isError && <Notice tone="danger">{errorText(create.error)}</Notice>}
+            <div className="grid items-start gap-4 md:grid-cols-[2fr_1fr_1fr]">
+              <Field id="payerId" label={t('payer')} required error={problem('payerId')}>
+                <Controller
+                  name="payerId"
+                  control={control}
+                  render={({ field }) => (
+                    <ReferencePicker
+                      {...fieldAria('payerId', problem('payerId'))}
+                      kind="payers"
+                      value={field.value}
+                      savedName=""
+                      required
+                      onChange={field.onChange}
+                    />
+                  )}
                 />
-              )}
-            />
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="from" label={t('from')} required error={problem('from')}>
-              <Input type="date" {...fieldAria('from', problem('from'))} {...register('from')} />
-            </Field>
-            <Field id="to" label={t('to')} required error={problem('to')}>
-              <Input type="date" {...fieldAria('to', problem('to'))} {...register('to')} />
-            </Field>
+              </Field>
+              <Field id="from" label={t('from')} required error={problem('from')}>
+                <Input type="date" {...fieldAria('from', problem('from'))} {...register('from')} />
+              </Field>
+              <Field id="to" label={t('to')} required error={problem('to')}>
+                <Input type="date" {...fieldAria('to', problem('to'))} {...register('to')} />
+              </Field>
+            </div>
+            {preview.isError && <Notice tone="danger">{errorText(preview.error)}</Notice>}
+            {found !== undefined && <Found found={found} />}
           </div>
-          {preview.isError && <Notice tone="danger">{errorText(preview.error)}</Notice>}
-          {found !== undefined && <Found found={found} />}
-        </div>
-        <footer className="border-line flex justify-end gap-2 border-t px-5 py-3.5">
-          <Button onClick={onClose}>{t('close')}</Button>
-          <Button
-            type="submit"
-            variant="primary"
-            busy={create.isPending}
-            disabled={found === undefined || found.claims === 0 || found.payerProblems.length > 0}
-          >
-            {t(found?.isTest === true ? 'createTest' : 'create')}
-          </Button>
-        </footer>
-      </form>
-    </Sheet>
+          <footer className="border-line flex justify-end gap-2 border-t px-5 py-3.5">
+            <Button
+              type="submit"
+              variant="primary"
+              busy={create.isPending}
+              disabled={
+                !isSetUp ||
+                found === undefined ||
+                found.claims === 0 ||
+                found.payerProblems.length > 0
+              }
+            >
+              {t(found?.isTest === true ? 'createTest' : 'create')}
+            </Button>
+          </footer>
+        </form>
+      </Panel>
+    </>
   );
 }
 

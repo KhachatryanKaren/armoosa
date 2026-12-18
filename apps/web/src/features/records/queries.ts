@@ -14,12 +14,17 @@ import { api } from '@/lib/api-client';
 export interface ListFilter {
   readonly search: string;
   readonly status: string;
+  readonly showsRetired: boolean;
   readonly page: number;
   readonly period: RecordPeriod;
 }
 
-function query({ search, status, page, period }: ListFilter): string {
-  const params = new URLSearchParams({ page: String(page), period });
+function query({ search, status, showsRetired, page, period }: ListFilter): string {
+  const params = new URLSearchParams({
+    page: String(page),
+    period,
+    retired: showsRetired ? 'SHOW' : 'HIDE',
+  });
   if (search !== '') {
     params.set('search', search);
   }

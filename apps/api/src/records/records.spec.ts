@@ -339,6 +339,12 @@ describe('records', () => {
       .send({ ...examples.noShowReasons(), status: 'INACTIVE' })
       .expect(200);
     expect(await options()).toEqual([]);
+    const list = async (query: string) =>
+      recordPageSchema.parse((await owner.get(path('noShowReasons', `?${query}`))).body);
+    expect(await list('')).toMatchObject({ total: 1, hidden: 0 });
+    expect(await list('retired=HIDE')).toMatchObject({ total: 0, hidden: 1, items: [] });
+    expect(await list('retired=HIDE&search=nothing')).toMatchObject({ total: 0, hidden: 0 });
+    expect(await list('retired=HIDE&status=INACTIVE')).toMatchObject({ total: 1, hidden: 0 });
     await owner.put(url).send(examples.noShowReasons()).expect(200);
   });
 

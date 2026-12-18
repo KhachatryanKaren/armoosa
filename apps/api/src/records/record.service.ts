@@ -1,5 +1,7 @@
 import {
   recordDefinition,
+  RETIRED_STATUSES,
+  retiredStatusOf,
   type OpenedRecord,
   type RecordItem,
   type RecordKind,
@@ -48,6 +50,9 @@ async function todayOf(tx: Transaction, companyId: string): Promise<Date> {
   return new Date(toLocal(new Date(), timezone).day);
 }
 
+const IN_USE = { status: { notIn: [...RETIRED_STATUSES] } };
+const NOT_IN_USE = { status: { in: [...RETIRED_STATUSES] } };
+
 @Injectable()
 export class RecordService {
   constructor(private readonly audit: AuditService) {}
@@ -55,7 +60,7 @@ export class RecordService {
   list(
     member: Member,
     kind: RecordKind,
-    { search, status, memberId, period, page }: RecordQuery,
+    { search, status, retired, memberId, period, page }: RecordQuery,
   ): Promise<RecordPage> {
     const { companyId } = member;
     const storage = STORAGE[kind];
@@ -64,18 +69,22 @@ export class RecordService {
 
     return member.run(async (tx) => {
       const isUpcoming = day !== undefined && period === 'UPCOMING';
-      const where = {
+      const hides =
+        retired === 'HIDE' && status === undefined && retiredStatusOf(kind) !== undefined;
+      const all = {
         companyId,
         ...searchFilter(kind, search),
         ...(status !== undefined && hasStatus && { status }),
         ...memberFilter(kind, memberId),
         ...(isUpcoming && { [day]: { gte: await todayOf(tx, companyId) } }),
       };
+      const where = hides ? { ...all, ...IN_USE } : all;
       const orderBy = isUpcoming
         ? [{ [day]: 'asc' }, ...storage.orderBy.slice(1)]
         : storage.orderBy;
-      const [total, rows] = await together(
+      const [total, hidden, rows] = await together(
         () => tableOf(tx, kind).count({ where }),
+        async () => (hides ? tableOf(tx, kind).count({ where: { ...all, ...NOT_IN_USE } }) : 0),
         () =>
           tableOf(tx, kind).findMany({
             where,
@@ -104,6 +113,7 @@ export class RecordService {
         })),
         total,
         pageSize: PAGE_SIZE,
+        hidden,
         names,
       };
     });
@@ -115,14 +125,13 @@ export class RecordService {
     kind: RecordKind,
     { search, memberId }: RecordQuery,
   ): Promise<RecordOptions> {
-    const hasStatus = 'status' in recordDefinition(kind).input.shape;
     return run(async (tx) => {
       const rows = await tableOf(tx, kind).findMany({
         where: {
           companyId,
           ...searchFilter(kind, search),
           ...memberFilter(kind, memberId),
-          ...(hasStatus && { status: { notIn: ['INACTIVE', 'RETIRED'] } }),
+          ...(retiredStatusOf(kind) !== undefined && IN_USE),
         },
         orderBy: STORAGE[kind].orderBy,
         take: OPTION_COUNT,

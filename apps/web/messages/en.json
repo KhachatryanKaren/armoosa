@@ -236,7 +236,7 @@
   },
   "records": {
     "search": "Search",
-    "anyStatus": "Any status",
+    "anyStatus": "All statuses",
     "total": "{count, plural, =0 {No records} one {# record} other {# records}}",
     "nothingFound": "Nothing found",
     "nothingFoundText": "Try a shorter word or another status.",
@@ -276,7 +276,15 @@
     "checkFields": "Some fields need your attention.",
     "noAccessTitle": "You do not have access to this page",
     "noAccessText": "Ask an administrator of your company if you need it.",
-    "reload": "Show the newest version"
+    "reload": "Show the newest version",
+    "showRetired": {
+      "INACTIVE": "Show inactive",
+      "RETIRED": "Show retired"
+    },
+    "hidden": {
+      "INACTIVE": "{count, plural, one {# inactive record is} other {# inactive records are}} hidden. Turn on “Show inactive” to see {count, plural, one {it} other {them}}.",
+      "RETIRED": "{count, plural, one {# retired record is} other {# retired records are}} hidden. Turn on “Show retired” to see {count, plural, one {it} other {them}}."
+    }
   },
   "errors": {
     "internal": "Something went wrong. Try again in a moment.",
@@ -1848,7 +1856,7 @@
     "text": "Bill a payer for the priced trips of a period, and keep track of what is paid.",
     "new": "New invoice",
     "one": "Invoice",
-    "balanceDue": "Waiting for payment",
+    "balanceDue": "Balance due",
     "overdue": "Overdue",
     "filter": "Show",
     "filters": {
@@ -1882,7 +1890,7 @@
     "balance": "Balance due",
     "draft": "Draft",
     "draftTitle": "Draft invoice",
-    "fromTo": "{from} to {to}",
+    "fromTo": "{from} – {to}",
     "from": "From",
     "to": "To",
     "termDays": "Days to pay",
@@ -1950,7 +1958,9 @@
       "service": "Level of service",
       "authorization": "Authorization",
       "codes": "Codes"
-    }
+    },
+    "balanceShort": "Balance",
+    "count": "{count, plural, one {# invoice} other {# invoices}}"
   },
   "reports": {
     "title": "Reports",
@@ -2460,11 +2470,9 @@
   "claims": {
     "title": "Insurance claims",
     "text": "Bill Medicaid and health plans with an electronic 837P file. You upload it to the payer or to your clearinghouse.",
-    "new": "New claims",
-    "setup": "Set-up",
     "filter": "Show",
     "filters": {
-      "ALL": "All files",
+      "ALL": "All batches",
       "TEST": "Tests",
       "READY": "Not sent yet",
       "SENT": "Sent",
@@ -2478,12 +2486,12 @@
       "SENT": "Sent",
       "CANCELLED": "Cancelled"
     },
-    "emptyTitle": "No claims yet",
-    "emptyText": "Complete the set-up, then create the first file for a payer and a period.",
-    "nothingTitle": "No files here",
+    "emptyTitle": "No claim batches yet",
+    "emptyText": "Claim finished trips to a payer as an 837P file or on CMS‑1500 forms.",
+    "nothingTitle": "No batches here",
     "nothingText": "Choose another list.",
-    "file": "File",
-    "fileNumber": "File {number}",
+    "file": "Batch",
+    "fileNumber": "Batch {number}",
     "payer": "Payer",
     "period": "Period",
     "claims": "Claims",
@@ -2491,7 +2499,7 @@
     "total": "Total",
     "state": "Status",
     "created": "Created",
-    "fromTo": "{from} to {to}",
+    "fromTo": "{from} – {to}",
     "from": "From",
     "to": "To",
     "close": "Close",
@@ -2606,7 +2614,7 @@
     "forms": {
       "open": "Paper forms",
       "back": "Back to the claims",
-      "title": "Paper forms for file {number}",
+      "title": "Paper forms for batch {number}",
       "count": "{payer}: {claims, plural, one {# claim} other {# claims}}, {sheets, plural, one {# sheet of paper here} other {# sheets of paper here}}",
       "choose": "Choose claims",
       "range": "Claims {from}–{to} of {total}",
@@ -2815,7 +2823,13 @@
       "stopOf": "Do not cancel with claim {number}",
       "stopQuestion": "Why should the old claims count again?",
       "stopSentQuestion": "What did the payer say? The old claims stay at the payer, and you can try again."
-    }
+    },
+    "tabs": {
+      "batches": "Batches",
+      "new": "New claims",
+      "setup": "Set-up"
+    },
+    "count": "{count, plural, one {# batch} other {# batches}}"
   },
   "tripLog": {
     "title": "Trip log",

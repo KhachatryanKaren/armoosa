@@ -138,13 +138,14 @@ export class InvoiceService {
         ...((state === 'DRAFT' || state === 'PAID' || state === 'VOID') && { status: state }),
       };
       const owed = async (which: Prisma.InvoiceWhereInput) => {
-        const { _sum } = await tx.invoice.aggregate({
+        const { _count, _sum } = await tx.invoice.aggregate({
           where: { companyId, ...which },
+          _count: true,
           _sum: { total: true, paid: true },
         });
-        return _sum.total?.minus(_sum.paid ?? 0).toFixed(2) ?? '0.00';
+        return { count: _count, amount: _sum.total?.minus(_sum.paid ?? 0).toFixed(2) ?? '0.00' };
       };
-      const [total, rows, balanceDue, overdue] = await together(
+      const [total, rows, invoices, unpaid, overdue] = await together(
         () => tx.invoice.count({ where }),
         () =>
           tx.invoice.findMany({
@@ -154,6 +155,7 @@ export class InvoiceService {
             skip: (page - 1) * PAGE_SIZE,
             take: PAGE_SIZE,
           }),
+        () => tx.invoice.count({ where: { companyId } }),
         () => owed({ status: 'ISSUED' }),
         () => owed(late),
       );
@@ -179,8 +181,10 @@ export class InvoiceService {
         }),
         total,
         pageSize: PAGE_SIZE,
-        balanceDue,
-        overdue,
+        invoices,
+        balanceDue: unpaid.amount,
+        overdue: overdue.amount,
+        overdueInvoices: overdue.count,
       };
     });
   }

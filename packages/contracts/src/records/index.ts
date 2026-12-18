@@ -178,12 +178,26 @@ export function isRecordKind(value: string): value is RecordKind {
   return Object.hasOwn(RECORDS, value);
 }
 
+/** Records that are no longer used. Lists hide them, and forms do not offer them. */
+export const RETIRED_STATUSES = ['INACTIVE', 'RETIRED'] as const;
+export type RetiredStatus = (typeof RETIRED_STATUSES)[number];
+
+/** The status that a record of this kind gets when it is no longer used. */
+export function retiredStatusOf(kind: RecordKind): RetiredStatus | undefined {
+  const { status } = recordDefinition(kind).input.shape;
+  return status instanceof z.ZodEnum
+    ? RETIRED_STATUSES.find((name) => status.options.includes(name))
+    : undefined;
+}
+
 export const RECORD_PERIODS = ['UPCOMING', 'ALL'] as const;
 export type RecordPeriod = (typeof RECORD_PERIODS)[number];
 
 export const recordQuerySchema = z.object({
   search: z.string().trim().max(80).optional(),
   status: z.string().max(30).optional(),
+  /** Leaves out what is no longer used, when no status is asked for. */
+  retired: z.enum(['SHOW', 'HIDE']).default('SHOW'),
   /** Only records of this member, for kinds that belong to a member. */
   memberId: idSchema.optional(),
   /** For kinds with a day: from today on, the nearest first. */
@@ -202,6 +216,8 @@ export const recordPageSchema = z.object({
   items: z.array(recordSchema),
   total: z.int(),
   pageSize: z.int(),
+  /** How many more there are that are no longer used. 0 when they are in the list. */
+  hidden: z.int(),
   /** Readable names of the records that the items point to, by id. */
   names: z.record(z.string(), z.string()),
 });

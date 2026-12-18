@@ -2,6 +2,7 @@
 
 import { CLAIM_BATCH_FILTERS } from '@armoosa/contracts';
 import { missingForClaims } from '@armoosa/domain';
+import { Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -14,7 +15,7 @@ import { useCompany } from '@/features/auth/session';
 import { useFormat } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
 import { ClaimStateBadge } from './claim-state';
-import { NewClaimsSheet } from './new-claims-sheet';
+import { ClaimTabs, SetupIncomplete } from './claim-tabs';
 import { useClaimBatches, useClaimSetup } from './queries';
 
 export function ClaimsPage() {
@@ -25,7 +26,6 @@ export function ClaimsPage() {
   const { can, company } = useCompany();
   const [state, setState] = useState('ALL');
   const [page, setPage] = useState(1);
-  const [adding, setAdding] = useState(false);
   const batches = useClaimBatches(state, page);
   const setup = useClaimSetup();
 
@@ -40,28 +40,25 @@ export function ClaimsPage() {
     <Page
       title={t('title')}
       text={t('text')}
+      tabs={<ClaimTabs current="batches" />}
       actions={
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href={`/${company.slug}/claims/setup`}
-            className={buttonClasses('secondary', 'min-h-9 px-3.5')}
-          >
-            {t('setup')}
-          </Link>
-          {can('claims:edit') && (
+        can('claims:edit') && (
+          <>
             <Link
               href={`/${company.slug}/claims/answer-file`}
               className={buttonClasses('secondary', 'min-h-9 px-3.5')}
             >
               {t('answerFile.open')}
             </Link>
-          )}
-          {can('claims:edit') && (
-            <Button variant="primary" disabled={!isSetUp} onClick={() => setAdding(true)}>
-              {t('new')}
-            </Button>
-          )}
-        </div>
+            <Link
+              href={`/${company.slug}/claims/new`}
+              className={buttonClasses('primary', 'min-h-9 px-3.5')}
+            >
+              <Plus aria-hidden className="size-4" />
+              {t('tabs.new')}
+            </Link>
+          </>
+        )
       }
       toolbar={
         <>
@@ -80,22 +77,10 @@ export function ClaimsPage() {
               </option>
             ))}
           </Select>
-          {batches.data !== undefined && (
-            <p role="status" className="text-muted px-1 tabular-nums">
-              {records('total', { count: total })}
-            </p>
-          )}
         </>
       }
     >
-      {setup.data !== undefined && !isSetUp && (
-        <Notice tone="warning">
-          {t('setupIncomplete')}{' '}
-          <Link href={`/${company.slug}/claims/setup`} className="link">
-            {t('openSetup')}
-          </Link>
-        </Notice>
-      )}
+      {setup.data !== undefined && !isSetUp && <SetupIncomplete />}
       {batches.isError && <Notice tone="danger">{errorText(batches.error)}</Notice>}
       <Panel className={classes('overflow-x-auto', batches.isPlaceholderData && 'opacity-70')}>
         {batches.isPending && <Skeleton />}
@@ -175,18 +160,24 @@ export function ClaimsPage() {
           </table>
         )}
       </Panel>
-      {pages > 1 && (
-        <div className="flex items-center justify-end gap-3">
-          <span className="text-muted">{records('pageOf', { page, pages })}</span>
-          <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            {records('previous')}
-          </Button>
-          <Button disabled={page >= pages} onClick={() => setPage(page + 1)}>
-            {records('next')}
-          </Button>
+      {total > 0 && (
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <p role="status" className="text-muted mr-auto">
+            {t('count', { count: total })}
+          </p>
+          {pages > 1 && (
+            <>
+              <span className="text-muted">{records('pageOf', { page, pages })}</span>
+              <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                {records('previous')}
+              </Button>
+              <Button disabled={page >= pages} onClick={() => setPage(page + 1)}>
+                {records('next')}
+              </Button>
+            </>
+          )}
         </div>
       )}
-      {adding && <NewClaimsSheet onClose={() => setAdding(false)} />}
     </Page>
   );
 }

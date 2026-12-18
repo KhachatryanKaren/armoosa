@@ -1,6 +1,7 @@
 'use client';
 
 import { INVOICE_FILTERS } from '@armoosa/contracts';
+import { Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -40,6 +41,7 @@ export function InvoicesPage() {
       actions={
         can('invoices:edit') && (
           <Button variant="primary" onClick={() => setAdding(true)}>
+            <Plus aria-hidden className="size-4" />
             {t('new')}
           </Button>
         )
@@ -61,29 +63,21 @@ export function InvoicesPage() {
               </option>
             ))}
           </Select>
-          {invoices.data !== undefined && (
-            <p role="status" className="text-muted px-1 tabular-nums">
-              {records('total', { count: total })}
-            </p>
-          )}
         </>
       }
     >
       {invoices.data !== undefined && (
-        <dl className="grid gap-3 sm:max-w-xl sm:grid-cols-2">
-          {(['balanceDue', 'overdue'] as const).map((name) => (
-            <Panel key={name} className="px-4 py-3">
-              <dt className="text-muted">{t(name)}</dt>
-              <dd
-                className={classes(
-                  'text-xl font-semibold tabular-nums',
-                  name === 'overdue' && Number(invoices.data.overdue) > 0 && 'text-danger',
-                )}
-              >
-                {format.money(invoices.data[name])}
-              </dd>
-            </Panel>
-          ))}
+        <dl className="grid gap-2.5 sm:grid-cols-3">
+          <Tile label={t('title')} value={format.number(invoices.data.invoices)} />
+          <Tile label={t('balanceDue')} value={format.money(invoices.data.balanceDue)} />
+          <Tile
+            label={t('overdue')}
+            value={format.number(invoices.data.overdueInvoices)}
+            {...(invoices.data.overdueInvoices > 0 && {
+              isBad: true,
+              aside: format.money(invoices.data.overdue),
+            })}
+          />
         </dl>
       )}
       {invoices.isError && <Notice tone="danger">{errorText(invoices.error)}</Notice>}
@@ -102,15 +96,17 @@ export function InvoicesPage() {
                 <th scope="col">{t('number')}</th>
                 <th scope="col">{t('payer')}</th>
                 <th scope="col">{t('period')}</th>
-                <th scope="col">{t('trips')}</th>
-                <th scope="col">{t('dueOn')}</th>
-                <th scope="col">{t('state')}</th>
+                <th scope="col" className="md:text-right">
+                  {t('trips')}
+                </th>
                 <th scope="col" className="md:text-right">
                   {t('total')}
                 </th>
                 <th scope="col" className="md:text-right">
-                  {t('balance')}
+                  {t('balanceShort')}
                 </th>
+                <th scope="col">{t('dueOn')}</th>
+                <th scope="col">{t('state')}</th>
               </tr>
             </thead>
             <tbody>
@@ -120,7 +116,7 @@ export function InvoicesPage() {
                     <Link
                       href={`/${company.slug}/invoices/${invoice.id}`}
                       prefetch={false}
-                      className="font-medium tabular-nums after:absolute after:inset-0"
+                      className="text-accent font-semibold tabular-nums after:absolute after:inset-0"
                     >
                       {invoice.number ?? t('draft')}
                     </Link>
@@ -134,8 +130,14 @@ export function InvoicesPage() {
                   <td data-label={t('period')}>
                     {t('fromTo', { from: format.day(invoice.from), to: format.day(invoice.to) })}
                   </td>
-                  <td data-label={t('trips')} className="tabular-nums">
+                  <td data-label={t('trips')} className="tabular-nums md:text-right">
                     {format.number(invoice.trips)}
+                  </td>
+                  <td data-label={t('total')} className="tabular-nums md:text-right">
+                    {format.money(invoice.total)}
+                  </td>
+                  <td data-label={t('balanceShort')} className="tabular-nums md:text-right">
+                    {invoice.state === 'DRAFT' ? '–' : format.money(invoice.balance)}
                   </td>
                   <td data-label={t('dueOn')} className="whitespace-nowrap">
                     {invoice.dueOn === null ? '–' : format.day(invoice.dueOn)}
@@ -143,27 +145,28 @@ export function InvoicesPage() {
                   <td data-label={t('state')}>
                     <InvoiceStateBadge state={invoice.state} />
                   </td>
-                  <td data-label={t('total')} className="tabular-nums md:text-right">
-                    {format.money(invoice.total)}
-                  </td>
-                  <td data-label={t('balance')} className="tabular-nums md:text-right">
-                    {invoice.state === 'DRAFT' ? '–' : format.money(invoice.balance)}
-                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </Panel>
-      {pages > 1 && (
-        <div className="flex items-center justify-end gap-3">
-          <span className="text-muted">{records('pageOf', { page, pages })}</span>
-          <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            {records('previous')}
-          </Button>
-          <Button disabled={page >= pages} onClick={() => setPage(page + 1)}>
-            {records('next')}
-          </Button>
+      {total > 0 && (
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <p role="status" className="text-muted mr-auto">
+            {t('count', { count: total })}
+          </p>
+          {pages > 1 && (
+            <>
+              <span className="text-muted">{records('pageOf', { page, pages })}</span>
+              <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                {records('previous')}
+              </Button>
+              <Button disabled={page >= pages} onClick={() => setPage(page + 1)}>
+                {records('next')}
+              </Button>
+            </>
+          )}
         </div>
       )}
       {adding && (
@@ -177,5 +180,24 @@ export function InvoicesPage() {
         />
       )}
     </Page>
+  );
+}
+
+interface TileProps {
+  readonly label: string;
+  readonly value: string;
+  readonly aside?: string;
+  readonly isBad?: boolean;
+}
+
+function Tile({ label, value, aside, isBad = false }: TileProps) {
+  return (
+    <Panel className="px-4 py-3">
+      <dt className="text-muted text-xs font-semibold">{label}</dt>
+      <dd className="mt-0.5 flex items-baseline justify-between gap-3 tabular-nums">
+        <span className={classes('text-xl font-semibold', isBad && 'text-danger')}>{value}</span>
+        {aside !== undefined && <span className="text-danger font-medium">{aside}</span>}
+      </dd>
+    </Panel>
   );
 }
