@@ -24,14 +24,22 @@ export interface FieldSpec {
   /** A future date that is worth a warning when it is near or over. */
   readonly deadline?: boolean;
   readonly options?: readonly string[];
+  /** Two places of the row, or the whole row. Long texts always get the whole row. */
+  readonly width?: 'double' | 'full';
+  /** Another hint than the one with the name of the field. */
+  readonly hint?: string;
 }
 
 interface FormSection {
   readonly title: string;
   readonly fields: readonly FieldSpec[];
+  /** Only for the office. Shown with a lock. */
+  readonly isPrivate?: boolean;
 }
 
 interface RecordForm {
+  /** Three fields in a row, for a long form. */
+  readonly isWide?: boolean;
   readonly sections: readonly FormSection[];
   /** Fields shown in the list. The first one opens the record. */
   readonly columns: readonly string[];
@@ -66,11 +74,21 @@ const section = (title: string, ...fields: FieldSpec[][]): FormSection => ({
   fields: fields.flat(),
 });
 
-const ADDRESS = text('street', 'unit', 'city', 'state', 'zip');
+const wide = (name: string, width: 'double' | 'full'): FieldSpec[] => [
+  { name, type: 'text', width },
+];
+
+const ADDRESS = [...wide('street', 'double'), ...text('unit', 'city', 'state', 'zip')];
 const ACTIVE = { status: 'ACTIVE' };
+const placeFields = (side: 'pickup' | 'dropoff') => [
+  reference(`${side}FacilityId`),
+  wide(`${side}Label`, 'full'),
+  wide(`${side}Address`, 'full'),
+];
 
 export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
   members: {
+    isWide: true,
     columns: ['lastName', 'firstName', 'birthDate', 'memberNumber', 'phone', 'payerId', 'status'],
     defaults: {
       ...ACTIVE,
@@ -88,16 +106,18 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
         text('language'),
         choice('status'),
       ),
-      section('contact', text('phone', 'mobile'), ADDRESS, text('mailingAddress')),
+      section('contact', text('phone', 'mobile'), ADDRESS, wide('mailingAddress', 'full')),
       section(
         'transport',
         reference('levelOfServiceId'),
-        number('weightLb', 'escorts', 'careAttendants'),
+        number('weightLb'),
         check('requiresAttendant'),
+        number('escorts', 'careAttendants'),
         area('mobilityNotes'),
       ),
       section('coverage', reference('payerId'), text('policyNumber'), reference('homeFacilityId')),
-      section('alertAndNotes', text('alert'), area('privateComment', 'medicalNotes')),
+      section('alerts', wide('alert', 'full')),
+      { ...section('staffOnly', area('privateComment', 'medicalNotes')), isPrivate: true },
     ],
   },
   drivers: {
@@ -282,7 +302,9 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
         choice('status'),
         check('requiresAuthorization'),
       ),
-      section('contact', text('contact', 'phone', 'email', 'mailingAddress')),
+      section('contact', text('contact', 'phone', 'email'), [
+        { name: 'mailingAddress', type: 'text', width: 'full', hint: 'payerMailingAddress' },
+      ]),
       section(
         'noShow',
         check('paysNoShow'),
@@ -479,8 +501,8 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
       section('days', weekdays('weekdays'), date('validFrom'), deadline('validTo')),
       section('when', time('pickupTime', 'appointmentTime'), number('windowMinutes')),
       section('back', choice('returnTrip'), time('returnTime')),
-      section('pickup', reference('pickupFacilityId'), text('pickupLabel', 'pickupAddress')),
-      section('dropoff', reference('dropoffFacilityId'), text('dropoffLabel', 'dropoffAddress')),
+      section('pickup', ...placeFields('pickup')),
+      section('dropoff', ...placeFields('dropoff')),
       section(
         'coverage',
         reference('levelOfServiceId', 'payerId', 'authorizationId'),

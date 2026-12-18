@@ -4,24 +4,29 @@ import { useTranslations } from 'next-intl';
 import { Controller, useFieldArray, type Path, type UseFormReturn } from 'react-hook-form';
 import { Button } from '@/components/button';
 import { Field, fieldAria, Input } from '@/components/field';
+import { FormSection } from '@/components/form-section';
+import { PlaceNames } from '@/components/place-names';
 import { ReferencePicker } from '@/features/records/reference-picker';
 import type { TripOutput, TripValues } from './trip-form';
 
 export type StopValues = Record<'facilityId' | 'label' | 'address', string>;
 
 interface TripStopsProps {
-  readonly form: Pick<UseFormReturn<TripValues, unknown, TripOutput>, 'control' | 'register'>;
+  readonly form: Pick<
+    UseFormReturn<TripValues, unknown, TripOutput>,
+    'control' | 'register' | 'setValue'
+  >;
   /** Names of the chosen facilities. */
   readonly names: Readonly<Record<string, string>>;
   readonly problem: (name: Path<TripValues>) => string | undefined;
   readonly onFacility: (index: number, id: string, label: string) => void;
-  /** A stop was added, moved or removed. */
+  /** A stop was added, moved, named or removed. */
   readonly onChange: () => void;
 }
 
 /** The places between pickup and drop-off. */
 export function TripStops({
-  form: { control, register },
+  form: { control, register, setValue },
   names,
   problem,
   onFacility,
@@ -31,13 +36,9 @@ export function TripStops({
   const { fields, append, remove, swap } = useFieldArray({ control, name: 'stops' });
 
   return (
-    <section className="flex flex-col gap-3">
-      <div>
-        <h3 className="font-semibold">{t('stops.title')}</h3>
-        <p className="text-muted text-xs">{t('stops.text')}</p>
-      </div>
+    <FormSection title={t('stops.title')} text={t('stops.text')}>
       {fields.length > 0 && (
-        <ol className="flex flex-col gap-3">
+        <ol className="col-span-full flex flex-col gap-3">
           {fields.map(({ id: key }, index) => {
             const number = index + 1;
             const facility = `stops.${index}.facilityId` as const;
@@ -115,6 +116,14 @@ export function TripStops({
                       {...register(label)}
                     />
                   </Field>
+                  <div className="col-span-full">
+                    <PlaceNames
+                      onPick={(name) => {
+                        setValue(label, name, { shouldDirty: true });
+                        onChange();
+                      }}
+                    />
+                  </div>
                   <Field
                     id={address}
                     label={t('stops.address')}
@@ -132,7 +141,7 @@ export function TripStops({
       )}
       {fields.length < MAX_STOPS && (
         <Button
-          className="self-start"
+          className="justify-self-start"
           onClick={() => {
             append({ facilityId: '', label: '', address: '' });
             onChange();
@@ -142,6 +151,6 @@ export function TripStops({
           {t('stops.add')}
         </Button>
       )}
-    </section>
+    </FormSection>
   );
 }

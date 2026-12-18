@@ -6,8 +6,20 @@ import { useState, type ReactNode } from 'react';
 import { Controller, useWatch, type Control, type UseFormRegister } from 'react-hook-form';
 import { z } from 'zod';
 import { Button } from '@/components/button';
+import { classes } from '@/components/classes';
 import { Notice } from '@/components/feedback';
-import { Checkbox, Field, fieldAria, FieldNote, Input, Select, Textarea } from '@/components/field';
+import {
+  Checkbox,
+  Field,
+  fieldAria,
+  FieldNote,
+  Input,
+  Select,
+  SwitchField,
+  Textarea,
+} from '@/components/field';
+import { FormSection } from '@/components/form-section';
+import { PlaceNames } from '@/components/place-names';
 import { Question } from '@/components/question';
 import { Weekdays } from '@/components/weekdays';
 import { useCompany } from '@/features/auth/session';
@@ -41,6 +53,8 @@ interface RecordFormProps {
   readonly asksToDiscard: boolean;
   readonly onKeepEditing: () => void;
   readonly onDirtyChange: (dirty: boolean) => void;
+  /** Starts with the question whether to delete the record. */
+  readonly startsWithDelete?: boolean;
 }
 
 /** A field is required when the API does not accept an empty value for it. */
@@ -58,19 +72,21 @@ export function RecordForm({
   asksToDiscard,
   onKeepEditing,
   onDirtyChange,
+  startsWithDelete = false,
 }: RecordFormProps) {
   const t = useTranslations('records');
   const text = useRecordText();
   const errorText = useErrorText();
   const fieldError = useFieldErrorText();
   const { can } = useCompany();
-  const [asksToDelete, setAsksToDelete] = useState(false);
   const [names, setNames] = useState<Readonly<Record<string, string>>>(opened?.names ?? {});
 
   const id = opened?.item.id ?? null;
   const { area, input: schema } = recordDefinition(kind);
   const mayEdit = can(`${area}:edit` as never);
   const mayDelete = id !== null && can(`${area}:delete` as never);
+  const [asksToDelete, setAsksToDelete] = useState(startsWithDelete && mayDelete);
+  const { sections, isWide = false } = RECORD_FORMS[kind];
 
   const form = useZodForm<FormValues, Record<string, unknown>>({
     schema,
@@ -138,7 +154,9 @@ export function RecordForm({
             {t('delete')}
           </Button>
         )}
-        <Button onClick={onClose}>{mayEdit ? t('cancel') : t('close')}</Button>
+        <Button variant="plain" onClick={onClose}>
+          {mayEdit ? t('cancel') : t('close')}
+        </Button>
         {mayEdit && (
           <Button type="submit" variant="primary" busy={save.isPending}>
             {t('save')}
@@ -155,23 +173,28 @@ export function RecordForm({
       onChange={() => onDirtyChange(true)}
       onSubmit={(event) => void submit(event)}
     >
-      <fieldset disabled={!mayEdit} className="flex flex-1 flex-col gap-7 overflow-y-auto p-5">
-        {hasFieldErrors && <Notice tone="danger">{t('checkFields')}</Notice>}
-        {save.isError && !hasFieldErrors && (
-          <Notice tone="danger">
-            <p>{errorText(save.error)}</p>
-            {save.error instanceof ApiError && save.error.code === 'edited_meanwhile' && (
-              <Button className="mt-2" onClick={onReload}>
-                {t('reload')}
-              </Button>
-            )}
-          </Notice>
-        )}
-        {remove.isError && <Notice tone="danger">{errorText(remove.error)}</Notice>}
-        {RECORD_FORMS[kind].sections.map(({ title, fields }) => (
-          <section key={title}>
-            <h3 className="mb-3 font-semibold">{text.section(title)}</h3>
-            <div className="grid gap-x-4 gap-y-4 sm:grid-cols-2">
+      {/* A fieldset that scrolls itself makes the whole window scroll too. */}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <fieldset disabled={!mayEdit} className="flex flex-col gap-7 p-5">
+          {hasFieldErrors && <Notice tone="danger">{t('checkFields')}</Notice>}
+          {save.isError && !hasFieldErrors && (
+            <Notice tone="danger">
+              <p>{errorText(save.error)}</p>
+              {save.error instanceof ApiError && save.error.code === 'edited_meanwhile' && (
+                <Button className="mt-2" onClick={onReload}>
+                  {t('reload')}
+                </Button>
+              )}
+            </Notice>
+          )}
+          {remove.isError && <Notice tone="danger">{errorText(remove.error)}</Notice>}
+          {sections.map(({ title, fields, isPrivate = false }) => (
+            <FormSection
+              key={title}
+              title={text.section(title)}
+              columns={isWide ? 3 : 2}
+              isPrivate={isPrivate}
+            >
               {fields.map((spec) => (
                 <RecordField
                   key={spec.name}
@@ -182,10 +205,14 @@ export function RecordForm({
                   control={form.control}
                   names={names}
                   onPick={onPick}
+                  onFill={(value) => {
+                    form.setValue(spec.name, value, { shouldDirty: true });
+                    onDirtyChange(true);
+                  }}
                 />
               ))}
               {kind === 'standingOrders' && title === 'coverage' && (
-                <div className="empty:hidden sm:col-span-2">
+                <div className="col-span-full empty:hidden">
                   <StandingOrderHelp
                     control={form.control}
                     isSaved={id !== null}
@@ -196,10 +223,10 @@ export function RecordForm({
                   />
                 </div>
               )}
-            </div>
-          </section>
-        ))}
-      </fieldset>
+            </FormSection>
+          ))}
+        </fieldset>
+      </div>
       <footer className="border-line bg-surface flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3.5">
         {footer}
       </footer>
@@ -239,16 +266,27 @@ interface RecordFieldProps {
   readonly control: Control<FormValues, unknown, Record<string, unknown>>;
   readonly names: Readonly<Record<string, string>>;
   readonly onPick: (name: string, value: string) => void;
+  /** A button next to the field gives its value. */
+  readonly onFill: (value: string) => void;
 }
 
-function RecordField({ kind, spec, error, register, control, names, onPick }: RecordFieldProps) {
+function RecordField({
+  kind,
+  spec,
+  error,
+  register,
+  control,
+  names,
+  onPick,
+  onFill,
+}: RecordFieldProps) {
   const t = useTranslations('records');
   const text = useRecordText();
   const { name, type } = spec;
   const id = `field-${name}`;
   const required = isRequired(kind, spec);
   const label = text.field(name);
-  const hint = text.hint(name);
+  const hint = text.hint(spec.hint ?? name);
   const aria = fieldAria(id, error, hint);
 
   // An authorization can be used only for its own member.
@@ -256,7 +294,7 @@ function RecordField({ kind, spec, error, register, control, names, onPick }: Re
   const ofMember = name === 'authorizationId' && typeof memberId === 'string' && memberId !== '';
 
   if (type === 'check') {
-    return <Checkbox label={label} className="self-end" {...register(name)} />;
+    return <SwitchField label={label} className="self-start sm:mt-6.5" {...register(name)} />;
   }
   if (type === 'weekdays') {
     return (
@@ -287,8 +325,8 @@ function RecordField({ kind, spec, error, register, control, names, onPick }: Re
         render={({ field }) => {
           const chosen = Array.isArray(field.value) ? field.value : [];
           return (
-            <fieldset className="sm:col-span-2" aria-describedby={aria['aria-describedby']}>
-              <legend className="mb-1 font-medium">{label}</legend>
+            <fieldset className="col-span-full" aria-describedby={aria['aria-describedby']}>
+              <legend className="mb-1 font-semibold">{label}</legend>
               <div className="grid gap-x-4 sm:grid-cols-2">
                 {(spec.options ?? []).map((option) => (
                   <Checkbox
@@ -382,9 +420,13 @@ function RecordField({ kind, spec, error, register, control, names, onPick }: Re
       required={required}
       hint={hint}
       error={error}
-      className={type === 'area' ? 'sm:col-span-2' : ''}
+      className={classes(
+        (type === 'area' || spec.width === 'full') && 'col-span-full',
+        spec.width === 'double' && 'sm:col-span-2 sm:col-start-1',
+      )}
     >
       {input}
+      {(name === 'pickupLabel' || name === 'dropoffLabel') && <PlaceNames onPick={onFill} />}
     </Field>
   );
 }

@@ -11,6 +11,9 @@ const GROUPS = {
   even: ['TUE', 'THU', 'SAT'],
 } as const satisfies Record<string, readonly Weekday[]>;
 
+/** A week in a calendar of the United States begins on Sunday. */
+const SHOWN = ['SUN', ...WEEKDAYS.filter((day) => day !== 'SUN')] as const;
+
 interface WeekdaysProps {
   readonly id: string;
   readonly label: string;
@@ -29,24 +32,26 @@ export function Weekdays({ id, label, value, error, onChange }: WeekdaysProps) {
 
   return (
     <fieldset
-      className="flex flex-col gap-2 sm:col-span-2"
+      className="flex flex-col gap-2 col-span-full"
       aria-describedby={error === undefined ? undefined : `${id}-note`}
     >
-      <legend className="mb-1.5 font-medium">
+      <legend className="mb-1.5 font-semibold">
         {label}
         <span aria-hidden className="text-danger">
           {' *'}
         </span>
       </legend>
       <div className="flex flex-wrap gap-1.5">
-        {WEEKDAYS.map((day) => {
+        {SHOWN.map((day) => {
           const chosen = value.includes(day);
           return (
             <label
               key={day}
               className={classes(
-                'has-focus-visible:outline-accent cursor-pointer rounded-lg border px-3 py-1.5 has-focus-visible:outline-2 has-focus-visible:outline-offset-2',
-                chosen ? 'border-accent bg-accent-soft font-semibold' : 'border-line bg-surface',
+                'has-focus-visible:outline-accent cursor-pointer rounded-full border px-3.5 py-1 font-semibold transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2',
+                chosen
+                  ? 'border-accent bg-accent text-accent-ink'
+                  : 'border-line bg-surface hover:bg-canvas',
               )}
             >
               <input
@@ -61,12 +66,13 @@ export function Weekdays({ id, label, value, error, onChange }: WeekdaysProps) {
           );
         })}
       </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-muted mr-1">{t('quick')}</span>
         {Object.entries(GROUPS).map(([name, days]) => (
           <button
             key={name}
             type="button"
-            className="link text-xs"
+            className="chip px-3.5 py-1"
             onClick={() => onChange([...days])}
           >
             {t(name as keyof typeof GROUPS)}

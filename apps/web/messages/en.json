@@ -261,6 +261,9 @@
     "pageOf": "Page {page} of {pages}",
     "showing": "Showing {from}–{to} of {total}",
     "actions": "Actions",
+    "open": "Open",
+    "edit": "Edit",
+    "more": "More actions",
     "previous": "Previous",
     "next": "Next",
     "save": "Save",
@@ -443,6 +446,15 @@
     "odometer_too_low": "This is less than the odometer at the pickup.",
     "log_too_long": "Choose at most 7 days."
   },
+  "placeNames": {
+    "title": "Usual names of places",
+    "home": "Home",
+    "clinic": "Clinic",
+    "hospital": "Hospital",
+    "pharmacy": "Pharmacy",
+    "pickup": "Pickup location",
+    "dropoff": "Drop-off location"
+  },
   "recordSections": {
     "referrer": "Doctor who ordered the transport",
     "ambulance": "Only for rides in an ambulance",
@@ -450,7 +462,8 @@
     "contact": "Contact",
     "transport": "Transport needs",
     "coverage": "Coverage",
-    "alertAndNotes": "Alert and private notes",
+    "alerts": "Alert",
+    "staffOnly": "Staff only",
     "license": "Driving license",
     "assignment": "Assignment",
     "details": "Details",
@@ -904,7 +917,7 @@
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
-    "mailingAddress": "For private pay: leave it empty when this payer stands for all private clients. Then each passenger gets a separate invoice with the home address.",
+    "payerMailingAddress": "For private pay: leave it empty when this payer stands for all private clients. Then each passenger gets a separate invoice with the home address.",
     "privateComment": "Only the office sees this. Saved encrypted.",
     "medicalNotes": "Saved encrypted. Every opening is recorded.",
     "mobilityNotes": "Saved encrypted.",
@@ -1379,12 +1392,12 @@
     "history": "History",
     "created": "Trip added",
     "sections": {
-      "who": "Passenger",
-      "when": "Date and time",
+      "who": "Passenger & date",
+      "when": "Times",
       "pickup": "Pickup",
       "dropoff": "Drop-off",
-      "coverage": "Service and payer",
-      "back": "Way back",
+      "coverage": "Coverage",
+      "notes": "Notes",
       "crew": "Who drove",
       "done": "What really happened",
       "reason": "Correction"
@@ -1552,9 +1565,10 @@
   },
   "schedules": {
     "weekdayGroups": {
-      "work": "Monday to Friday",
-      "odd": "Mon, Wed, Fri",
-      "even": "Tue, Thu, Sat"
+      "quick": "Quick select",
+      "work": "Weekdays",
+      "odd": "Mon/Wed/Fri",
+      "even": "Tue/Thu/Sat"
     },
     "standingOrders": {
       "open": "Create trips",

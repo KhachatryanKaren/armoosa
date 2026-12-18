@@ -13,9 +13,12 @@ import {
   CalendarSync,
   CalendarX2,
   Gauge,
+  History,
   Pencil,
   Plus,
+  Trash2,
   UserRoundCog,
+  type LucideIcon,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
@@ -27,6 +30,7 @@ import { classes } from '@/components/classes';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { SearchInput, Select, Switch } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
+import { ACTIONS_CELL, rowButton, RowMenu, RowMenuLink } from '@/components/row-menu';
 import { Sheet } from '@/components/sheet';
 import { useCompany } from '@/features/auth/session';
 import { DriverDispatchers } from '@/features/dispatchers/dispatcher-form';
@@ -46,6 +50,40 @@ import { useRecordText } from './use-record-text';
 
 const NEW = 'new';
 
+/** What can be done with one record besides changing it. The address can open it directly. */
+const TASKS = ['cancelTrips', 'updateRuns', 'dispatchers', 'odometer', 'delete'] as const;
+type Task = (typeof TASKS)[number];
+const TASK_ICONS: Readonly<Record<Task, LucideIcon>> = {
+  cancelTrips: CalendarX2,
+  updateRuns: CalendarSync,
+  dispatchers: UserRoundCog,
+  odometer: Gauge,
+  delete: Trash2,
+};
+
+function useTasks(kind: RecordKind) {
+  const { can } = useCompany();
+  const records = useTranslations('records');
+  const schedules = useTranslations('schedules');
+  const dispatchers = useTranslations('dispatchers');
+  const odometer = useTranslations('odometer');
+  const offered: Readonly<Record<Task, boolean>> = {
+    cancelTrips: kind === 'standingOrders' && can('schedules:edit'),
+    updateRuns: kind === 'runSchedules' && can('schedules:edit'),
+    dispatchers: kind === 'drivers' && can('dispatcherAssignment:edit'),
+    odometer: kind === 'vehicles',
+    delete: can(`${recordDefinition(kind).area}:delete` as never),
+  };
+  const names: Readonly<Record<Task, string>> = {
+    cancelTrips: schedules('cancelTrips.open'),
+    updateRuns: schedules('updateRuns.open'),
+    dispatchers: dispatchers('title'),
+    odometer: odometer('title'),
+    delete: records('delete'),
+  };
+  return { tasks: TASKS.filter((task) => offered[task]), names };
+}
+
 /** The tab and the opened record are in the address, so a page can be shared and reloaded. */
 export function RecordsPage({ section }: { section: Section }) {
   const t = useTranslations('records');
@@ -59,16 +97,21 @@ export function RecordsPage({ section }: { section: Section }) {
   const tabs: readonly RecordKind[] = SECTIONS[section];
   const kind = tabs.find((tab) => tab === params.get('tab')) ?? SECTIONS[section][0];
   const opened = params.get('open');
+  const { tasks } = useTasks(kind);
+  const task = tasks.find((name) => name === params.get('task')) ?? null;
   const mayEdit = can(`${recordDefinition(kind).area}:edit` as never);
 
   if (!can(viewPermission(section))) {
     return <EmptyState title={t('noAccessTitle')} text={t('noAccessText')} />;
   }
 
-  const address = (open?: string) => {
+  const address = (open?: string, what?: Task) => {
     const next = new URLSearchParams({ ...(kind !== tabs[0] && { tab: kind }) });
     if (open !== undefined) {
       next.set('open', open);
+    }
+    if (what !== undefined) {
+      next.set('task', what);
     }
     const query = next.toString();
     return query === '' ? pathname : `${pathname}?${query}`;
@@ -120,9 +163,10 @@ export function RecordsPage({ section }: { section: Section }) {
       />
       {opened !== null && (
         <RecordSheet
-          key={`${kind}-${opened}`}
+          key={`${kind}-${opened}-${task}`}
           kind={kind}
           id={opened === NEW ? null : opened}
+          startsWith={task}
           onClose={() => router.push(address(), { scroll: false })}
         />
       )}
@@ -132,7 +176,7 @@ export function RecordsPage({ section }: { section: Section }) {
 
 interface RecordListProps {
   readonly kind: RecordKind;
-  readonly hrefOf: (id: string) => string;
+  readonly hrefOf: (id: string, task?: Task) => string;
   /** Buttons at the end of the filters. */
   readonly actions: ReactNode;
 }
@@ -164,6 +208,8 @@ function RecordList({ kind, hrefOf, actions }: RecordListProps) {
   const columns = RECORD_FORMS[kind].columns.flatMap((name) =>
     specs.filter((spec) => spec.name === name),
   );
+  const { tasks, names: taskNames } = useTasks(kind);
+  const mayEdit = useCompany().can(`${recordDefinition(kind).area}:edit` as never);
   const filtered = search !== '' || status !== '' || (hasDays && period !== 'ALL');
   const { items = [], total = 0, pageSize = 1, hidden = 0, names = {} } = records.data ?? {};
   const pages = Math.max(1, Math.ceil(total / pageSize));
@@ -262,7 +308,7 @@ function RecordList({ kind, hrefOf, actions }: RecordListProps) {
                     {text.field(name)}
                   </th>
                 ))}
-                <th scope="col" className="w-0 text-right">
+                <th scope="col" className={ACTIONS_CELL}>
                   {t('actions')}
                 </th>
               </tr>
@@ -287,9 +333,48 @@ function RecordList({ kind, hrefOf, actions }: RecordListProps) {
                       )}
                     </td>
                   ))}
-                  {/* The whole row opens the record. The pencil only shows it. */}
-                  <td aria-hidden className="text-muted text-right max-md:hidden">
-                    <Pencil className="inline size-4" />
+                  <td data-label={t('actions')} className={ACTIONS_CELL}>
+                    <span className="relative z-1 flex justify-end">
+                      {tasks.includes('odometer') && (
+                        <Link
+                          href={hrefOf(item.id, 'odometer')}
+                          scroll={false}
+                          prefetch={false}
+                          title={taskNames.odometer}
+                          aria-label={taskNames.odometer}
+                          className={rowButton}
+                        >
+                          <History aria-hidden className="size-4" />
+                        </Link>
+                      )}
+                      <Link
+                        href={hrefOf(item.id)}
+                        scroll={false}
+                        prefetch={false}
+                        title={t(mayEdit ? 'edit' : 'open')}
+                        aria-label={t(mayEdit ? 'edit' : 'open')}
+                        className={rowButton}
+                      >
+                        <Pencil aria-hidden className="size-4" />
+                      </Link>
+                      {tasks.length > 0 && (
+                        <RowMenu label={t('more')}>
+                          <RowMenuLink href={hrefOf(item.id)} icon={Pencil}>
+                            {t(mayEdit ? 'edit' : 'open')}
+                          </RowMenuLink>
+                          {tasks.map((task) => (
+                            <RowMenuLink
+                              key={task}
+                              href={hrefOf(item.id, task)}
+                              icon={TASK_ICONS[task]}
+                              isDanger={task === 'delete'}
+                            >
+                              {taskNames[task]}
+                            </RowMenuLink>
+                          ))}
+                        </RowMenu>
+                      )}
+                    </span>
                   </td>
                 </tr>
               ))}
@@ -326,36 +411,34 @@ function RecordList({ kind, hrefOf, actions }: RecordListProps) {
 interface RecordSheetProps {
   readonly kind: RecordKind;
   readonly id: string | null;
+  /** A task that was chosen in the list. */
+  readonly startsWith: Task | null;
   readonly onClose: () => void;
 }
 
-function RecordSheet({ kind, id, onClose }: RecordSheetProps) {
+function RecordSheet({ kind, id, startsWith, onClose }: RecordSheetProps) {
   const t = useTranslations('records');
   const kinds = useTranslations('recordKinds');
-  const schedules = useTranslations('schedules');
-  const dispatchers = useTranslations('dispatchers');
-  const odometer = useTranslations('odometer');
   const errorText = useErrorText();
+  const { tasks, names } = useTasks(kind);
   const record = useRecord(kind, id);
   const [dirty, setDirty] = useState(false);
   const [asksToDiscard, setAsksToDiscard] = useState(false);
   /** Something else than the form is open. */
-  const [task, setTask] = useState<
-    'cancelTrips' | 'dispatchers' | 'odometer' | 'updateRuns' | 'updateRunsAfterSave' | null
-  >(null);
+  const [task, setTask] = useState<Exclude<Task, 'delete'> | 'updateRunsAfterSave' | null>(
+    startsWith === 'delete' ? null : startsWith,
+  );
   const endTask = () => setTask(null);
-  const { can } = useCompany();
   const ready = id === null || record.data !== undefined;
-  const offersCancel = kind === 'standingOrders' && can('schedules:edit');
-  const offersUpdate = kind === 'runSchedules' && can('schedules:edit');
   const hasDifferences = useHasDifferences(id ?? '');
-  const offersDispatchers = kind === 'drivers' && can('dispatcherAssignment:edit');
-  const offersOdometer = kind === 'vehicles';
+  // The form has its own button to delete.
+  const others = tasks.filter((name) => name !== 'delete');
 
   return (
     <Sheet
       title={id === null ? kinds(`${kind}.add`) : kinds(`${kind}.one`)}
       closeLabel={t('close')}
+      size={RECORD_FORMS[kind].isWide === true ? 'large' : 'small'}
       onClose={() => (dirty ? setAsksToDiscard(true) : onClose())}
     >
       {record.isError && (
@@ -377,38 +460,20 @@ function RecordSheet({ kind, id, onClose }: RecordSheetProps) {
           onBack={task === 'updateRuns' ? endTask : onClose}
         />
       )}
-      {(offersCancel || offersUpdate || offersDispatchers || offersOdometer) &&
-        id !== null &&
-        ready &&
-        task === null && (
-          // Leaving the form would lose what was typed.
-          <div className="border-line border-b px-5 py-2.5">
-            {offersCancel && (
-              <Button disabled={dirty} onClick={() => setTask('cancelTrips')}>
-                <CalendarX2 aria-hidden className="size-4" />
-                {schedules('cancelTrips.open')}
+      {others.length > 0 && id !== null && ready && task === null && (
+        // Leaving the form would lose what was typed.
+        <div className="border-line flex flex-wrap gap-2 border-b px-5 py-2.5">
+          {others.map((name) => {
+            const Icon = TASK_ICONS[name];
+            return (
+              <Button key={name} disabled={dirty} onClick={() => setTask(name)}>
+                <Icon aria-hidden className="size-4" />
+                {names[name]}
               </Button>
-            )}
-            {offersUpdate && (
-              <Button disabled={dirty} onClick={() => setTask('updateRuns')}>
-                <CalendarSync aria-hidden className="size-4" />
-                {schedules('updateRuns.open')}
-              </Button>
-            )}
-            {offersDispatchers && (
-              <Button disabled={dirty} onClick={() => setTask('dispatchers')}>
-                <UserRoundCog aria-hidden className="size-4" />
-                {dispatchers('title')}
-              </Button>
-            )}
-            {offersOdometer && (
-              <Button disabled={dirty} onClick={() => setTask('odometer')}>
-                <Gauge aria-hidden className="size-4" />
-                {odometer('title')}
-              </Button>
-            )}
-          </div>
-        )}
+            );
+          })}
+        </div>
+      )}
       {ready && task === null && (
         <RecordForm
           // A newer version starts the form again with its values.
@@ -418,7 +483,7 @@ function RecordSheet({ kind, id, onClose }: RecordSheetProps) {
           onClose={onClose}
           onReload={() => void record.refetch().then(() => setDirty(false))}
           onSaved={
-            offersUpdate && id !== null
+            tasks.includes('updateRuns') && id !== null
               ? () => {
                   setDirty(false);
                   void hasDifferences().then((found) =>
@@ -427,6 +492,7 @@ function RecordSheet({ kind, id, onClose }: RecordSheetProps) {
                 }
               : undefined
           }
+          startsWithDelete={startsWith === 'delete'}
           asksToDiscard={asksToDiscard}
           onKeepEditing={() => setAsksToDiscard(false)}
           onDirtyChange={setDirty}

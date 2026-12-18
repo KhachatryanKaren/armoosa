@@ -1,14 +1,18 @@
 'use client';
 
+import { canEditTrip } from '@armoosa/domain';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Notice, Skeleton } from '@/components/feedback';
 import { Sheet } from '@/components/sheet';
+import { useCompany } from '@/features/auth/session';
 import { useErrorText } from '@/lib/use-error-text';
 import { useOpenedTrip } from './queries';
 import { TripDetails } from './trip-details';
 import { TripForm } from './trip-form';
 
+export const TRIP_TASKS = ['edit', 'cancel'] as const;
+export type TripTask = (typeof TRIP_TASKS)[number];
 export const NEW_TRIP = 'new';
 export const OUTSIDE_TRIP = 'outside';
 
@@ -19,15 +23,30 @@ interface TripSheetProps {
   readonly outside?: boolean;
   /** Day of a new trip. Today when it is missing. */
   readonly day?: string;
+  /** What was chosen in the list. Ignored when the trip does not allow it any more. */
+  readonly startsWith?: TripTask | null;
   readonly onClose: () => void;
 }
 
-export function TripSheet({ id, outside = false, day, onClose }: TripSheetProps) {
+export function TripSheet({
+  id,
+  outside = false,
+  day,
+  startsWith = null,
+  onClose,
+}: TripSheetProps) {
   const t = useTranslations('trips');
   const errorText = useErrorText();
   const opened = useOpenedTrip(id);
-  const [editing, setEditing] = useState<'plan' | 'correct' | null>(null);
+  const { can } = useCompany();
+  const [chosen, setEditing] = useState<'plan' | 'correct' | null>(
+    startsWith === 'edit' && can('trips:edit') ? 'plan' : null,
+  );
   const [dirty, setDirty] = useState(false);
+  // The list can be older than the trip: the driver may have finished it already.
+  const isTooLate =
+    chosen === 'plan' && !dirty && opened.data && !canEditTrip(opened.data.trip.status);
+  const editing = isTooLate ? null : chosen;
   const [asksToDiscard, setAsksToDiscard] = useState(false);
   const stopEditing = () => {
     setEditing(null);
@@ -52,6 +71,7 @@ export function TripSheet({ id, outside = false, day, onClose }: TripSheetProps)
     <Sheet
       title={title}
       closeLabel={t('close')}
+      size={id === null || editing !== null ? 'large' : 'medium'}
       onClose={() => (dirty ? setAsksToDiscard(true) : onClose())}
     >
       {opened.isError && (
@@ -72,7 +92,11 @@ export function TripSheet({ id, outside = false, day, onClose }: TripSheetProps)
       )}
       {opened.data !== undefined &&
         (editing === null ? (
-          <TripDetails opened={opened.data} onEdit={setEditing} />
+          <TripDetails
+            opened={opened.data}
+            startsWithCancel={startsWith === 'cancel'}
+            onEdit={setEditing}
+          />
         ) : (
           <TripForm
             opened={opened.data}

@@ -24,6 +24,7 @@ import { companionsOf, placeOf, TripStatusBadge } from './trip-status';
 
 interface TripDetailsProps {
   readonly opened: OpenedTrip;
+  readonly startsWithCancel: boolean;
   readonly onEdit: (mode: 'plan' | 'correct') => void;
 }
 
@@ -42,6 +43,7 @@ export function TripDetails({
     driverDispatcherIds,
     canCorrect,
   },
+  startsWithCancel,
   onEdit,
 }: TripDetailsProps) {
   const t = useTranslations('trips');
@@ -52,13 +54,15 @@ export function TripDetails({
   const errorText = useErrorText();
   const { can, company } = useCompany();
   const step = useTripStep(trip.id);
-  const [asking, setAsking] = useState<TripStatus | null>(null);
   const [task, setTask] = useState<'correct' | 'dispatchers' | null>(null);
   const namesOf = useDispatcherNames();
   const ownDispatchers = namesOf(trip.dispatcherIds);
   const driverDispatchers = namesOf(driverDispatcherIds);
 
   const steps = can('dispatch:edit') ? nextSteps(trip.status) : [];
+  const [asking, setAsking] = useState<TripStatus | null>(
+    startsWithCancel && steps.includes('CANCELLED') ? 'CANCELLED' : null,
+  );
   const companions = companionsOf(trip);
   const planned =
     trip.pickupAt === null || trip.pickupUntil === null

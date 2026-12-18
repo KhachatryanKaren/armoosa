@@ -1,7 +1,7 @@
 'use client';
 
-import { TRIP_STATUSES } from '@armoosa/domain';
-import { CalendarDays, ClipboardCheck, Plus } from 'lucide-react';
+import { canEditTrip, nextSteps, TRIP_STATUSES } from '@armoosa/domain';
+import { Ban, CalendarDays, ClipboardCheck, Eye, MessageSquare, Pencil, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -11,13 +11,14 @@ import { classes } from '@/components/classes';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { SearchInput, Select } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
+import { ACTIONS_CELL, rowButton, RowMenu, RowMenuLink } from '@/components/row-menu';
 import { useCompany } from '@/features/auth/session';
 import { ImportTrips } from '@/features/import/import-trips';
 import { addDays, useFormat } from '@/lib/format';
 import { useDebounced } from '@/lib/use-debounced';
 import { useErrorText } from '@/lib/use-error-text';
 import { useTrips } from './queries';
-import { NEW_TRIP, OUTSIDE_TRIP, TripSheet } from './trip-sheet';
+import { NEW_TRIP, OUTSIDE_TRIP, TRIP_TASKS, TripSheet, type TripTask } from './trip-sheet';
 import { placeOf, TripStatusBadge } from './trip-status';
 
 const PERIODS = ['today', 'tomorrow', 'week', 'upcoming', 'all'] as const;
@@ -43,10 +44,12 @@ export function TripsPage() {
   const records = useTranslations('records');
   const errorText = useErrorText();
   const format = useFormat();
-  const { can } = useCompany();
+  const { can, company } = useCompany();
   const pathname = usePathname();
   const router = useRouter();
-  const opened = useSearchParams().get('open');
+  const params = useSearchParams();
+  const opened = params.get('open');
+  const task = TRIP_TASKS.find((name) => name === params.get('task')) ?? null;
   const [period, setPeriod] = useState<Period>('upcoming');
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
@@ -68,7 +71,9 @@ export function TripsPage() {
   if (trips.data !== undefined && !trips.isPlaceholderData && page > pages) {
     setPage(pages);
   }
-  const open = (id: string) => router.push(`${pathname}?open=${id}`, { scroll: false });
+  const hrefOf = (id: string, what?: TripTask) =>
+    `${pathname}?open=${id}${what === undefined ? '' : `&task=${what}`}`;
+  const open = (id: string) => router.push(hrefOf(id), { scroll: false });
 
   return (
     <Page
@@ -160,6 +165,9 @@ export function TripsPage() {
                 <th scope="col">{t('run')}</th>
                 <th scope="col">{t('payer')}</th>
                 <th scope="col">{t('statusTitle')}</th>
+                <th scope="col" className={ACTIONS_CELL}>
+                  {records('actions')}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -184,7 +192,7 @@ export function TripsPage() {
                   </td>
                   <td data-label={t('passenger')}>
                     <Link
-                      href={`${pathname}?open=${trip.id}`}
+                      href={hrefOf(trip.id)}
                       scroll={false}
                       prefetch={false}
                       className="font-medium whitespace-nowrap after:absolute after:inset-0"
@@ -224,6 +232,26 @@ export function TripsPage() {
                       )}
                     </span>
                   </td>
+                  <td data-label={records('actions')} className={ACTIONS_CELL}>
+                    <TripActions
+                      href={hrefOf(trip.id)}
+                      editHref={
+                        can('trips:edit') && canEditTrip(trip.status)
+                          ? hrefOf(trip.id, 'edit')
+                          : null
+                      }
+                      messagesHref={
+                        can('dispatch:view') && trip.runName !== null
+                          ? `/${company.slug}/messages?trip=${trip.id}`
+                          : null
+                      }
+                      cancelHref={
+                        can('dispatch:edit') && nextSteps(trip.status).includes('CANCELLED')
+                          ? hrefOf(trip.id, 'cancel')
+                          : null
+                      }
+                    />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -258,12 +286,62 @@ export function TripsPage() {
       )}
       {opened !== null && (
         <TripSheet
-          key={opened}
+          key={`${opened}-${task}`}
+          startsWith={task}
           id={opened === NEW_TRIP || opened === OUTSIDE_TRIP ? null : opened}
           outside={opened === OUTSIDE_TRIP}
           onClose={() => router.push(pathname, { scroll: false })}
         />
       )}
     </Page>
+  );
+}
+
+interface TripActionsProps {
+  readonly href: string;
+  /** `null` for what this person may not do, or not with this trip. */
+  readonly editHref: string | null;
+  readonly messagesHref: string | null;
+  readonly cancelHref: string | null;
+}
+
+function TripActions({ href, editHref, messagesHref, cancelHref }: TripActionsProps) {
+  const t = useTranslations('trips');
+  const records = useTranslations('records');
+  return (
+    <span className="relative z-1 flex justify-end">
+      {editHref !== null && (
+        <Link
+          href={editHref}
+          scroll={false}
+          prefetch={false}
+          title={t('edit')}
+          aria-label={t('edit')}
+          className={rowButton}
+        >
+          <Pencil aria-hidden className="size-4" />
+        </Link>
+      )}
+      <RowMenu label={records('more')}>
+        <RowMenuLink href={href} icon={Eye}>
+          {records('open')}
+        </RowMenuLink>
+        {editHref !== null && (
+          <RowMenuLink href={editHref} icon={Pencil}>
+            {t('edit')}
+          </RowMenuLink>
+        )}
+        {messagesHref !== null && (
+          <RowMenuLink href={messagesHref} icon={MessageSquare}>
+            {t('chat')}
+          </RowMenuLink>
+        )}
+        {cancelHref !== null && (
+          <RowMenuLink href={cancelHref} icon={Ban} isDanger>
+            {t('step.CANCELLED')}
+          </RowMenuLink>
+        )}
+      </RowMenu>
+    </span>
   );
 }

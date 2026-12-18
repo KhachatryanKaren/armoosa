@@ -4,17 +4,28 @@ import { X } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { classes } from './classes';
 
+const WIDTHS = { small: 'md:max-w-160', medium: 'md:max-w-3xl', large: 'md:max-w-220' } as const;
+
 interface SheetProps {
   readonly title: string;
   readonly closeLabel: string;
   readonly onClose: () => void;
   /** `side` covers one edge of the screen, for the menu on a phone. */
   readonly variant?: 'window' | 'side';
+  /** `small` for two fields in a row, `large` for three. */
+  readonly size?: keyof typeof WIDTHS;
   readonly children: ReactNode;
 }
 
 /** A panel over the page. It opens when it is rendered and asks to close through `onClose`. */
-export function Sheet({ title, closeLabel, onClose, variant = 'window', children }: SheetProps) {
+export function Sheet({
+  title,
+  closeLabel,
+  onClose,
+  variant = 'window',
+  size = 'medium',
+  children,
+}: SheetProps) {
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -51,7 +62,8 @@ export function Sheet({ title, closeLabel, onClose, variant = 'window', children
         'bg-surface p-0 shadow-2xl',
         variant === 'side'
           ? 'border-line m-0 ml-auto h-dvh max-h-none w-full max-w-sm border-l'
-          : 'm-auto h-dvh max-h-none w-full max-w-none md:h-fit md:max-h-[min(48rem,calc(100dvh-4rem))] md:w-[calc(100%-3rem)] md:max-w-3xl md:rounded-2xl',
+          : 'm-auto h-dvh max-h-none w-full max-w-none md:h-fit md:max-h-[min(48rem,calc(100dvh-4rem))] md:w-[calc(100%-3rem)] md:rounded-2xl',
+        variant === 'window' && WIDTHS[size],
       )}
     >
       <div

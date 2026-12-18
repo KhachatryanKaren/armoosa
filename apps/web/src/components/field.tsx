@@ -108,6 +108,16 @@ export function SearchInput({ label, value, onChange }: SearchInputProps) {
   );
 }
 
+/** A switch with its name, for yes or no in a form. */
+export function SwitchField({ label, className, ...props }: Omit<CheckboxProps, 'type'>) {
+  return (
+    <label className={classes('flex min-h-10 cursor-pointer items-center gap-2.5', className)}>
+      <Switch {...props} />
+      <span className="font-medium">{label}</span>
+    </label>
+  );
+}
+
 /** An on/off control. Put it inside a label that names it. */
 export function Switch({ className, ...props }: Omit<ComponentProps<'input'>, 'type'>) {
   return (

@@ -15,11 +15,13 @@ import {
 } from '@armoosa/contracts';
 import { keepsCrew } from '@armoosa/domain';
 import { useTranslations } from 'next-intl';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Controller, useWatch, type Path } from 'react-hook-form';
 import { Button } from '@/components/button';
 import { Notice } from '@/components/feedback';
-import { Checkbox, Field, fieldAria, Input, Select, Textarea } from '@/components/field';
+import { Field, fieldAria, Input, Select, SwitchField, Textarea } from '@/components/field';
+import { FormSection } from '@/components/form-section';
+import { PlaceNames } from '@/components/place-names';
 import { Question } from '@/components/question';
 import { AuthorizationHelp } from '@/features/records/authorization-help';
 import { ReferencePicker } from '@/features/records/reference-picker';
@@ -250,10 +252,18 @@ export function TripForm({
   );
 
   const place = (side: 'pickup' | 'dropoff') => (
-    <FormSection title={t(`sections.${side}`)}>
+    <FormSection title={t(`sections.${side}`)} columns={3}>
       {picker(`${side}FacilityId`, 'facilities', (id) => filling.fromFacility(side, id))}
-      {input(`${side}Label`, 'text', { hint: t('labelHint') })}
-      <div className="sm:col-span-2">{input(`${side}Address`, 'text', { required: true })}</div>
+      <div className="col-span-full flex flex-col gap-2">
+        {input(`${side}Label`, 'text', { hint: t('labelHint') })}
+        <PlaceNames
+          onPick={(name) => {
+            form.setValue(`${side}Label`, name, { shouldDirty: true });
+            onDirtyChange(true);
+          }}
+        />
+      </div>
+      <div className="col-span-full">{input(`${side}Address`, 'text', { required: true })}</div>
     </FormSection>
   );
 
@@ -276,13 +286,13 @@ export function TripForm({
         {corrected !== null && (
           <>
             <p className="text-muted">{t('correct.detailsText')}</p>
-            <FormSection title={t('sections.reason')}>
+            <FormSection title={t('sections.reason')} columns={3}>
               <Field
                 id="reason"
                 label={t('correct.why')}
                 required
                 error={problem('reason')}
-                className="sm:col-span-2"
+                className="col-span-full"
               >
                 <Input
                   maxLength={300}
@@ -292,7 +302,7 @@ export function TripForm({
               </Field>
             </FormSection>
             {keepsCrew(corrected.trip.status) && (
-              <FormSection title={t('sections.done')}>
+              <FormSection title={t('sections.done')} columns={3}>
                 {corrected.trip.status === 'COMPLETED' && (
                   <>
                     {input('pickedUpAt', 'datetime-local', {
@@ -315,34 +325,34 @@ export function TripForm({
           </>
         )}
         {corrected === null && (
-          <>
-            <FormSection title={t('sections.who')}>
-              {picker('memberId', 'members', async (id) => {
-                if (await filling.fromMember(id)) {
-                  setFilled(true);
-                }
-              })}
-              {input('serviceDate', 'date', { required: true })}
-              {filled && (
-                <p role="status" className="text-muted text-xs sm:col-span-2">
-                  {t('memberFilled')}
-                </p>
-              )}
-            </FormSection>
-            <FormSection title={t('sections.when')}>
-              {isPlan && (
-                <Checkbox
-                  className="sm:col-span-2"
-                  label={t('willCallText')}
-                  {...register('willCall')}
-                />
-              )}
-              {!willCall && input('pickupTime', 'time', { required: true })}
-              {outside && input('dropoffTime', 'time', { required: true })}
-              {!willCall && isPlan && input('windowMinutes', 'number', { hint: t('windowHint') })}
-              {input('appointmentTime', 'time')}
-            </FormSection>
-          </>
+          <FormSection title={t('sections.who')} columns={3}>
+            {picker('memberId', 'members', async (id) => {
+              if (await filling.fromMember(id)) {
+                setFilled(true);
+              }
+            })}
+            {input('serviceDate', 'date', { required: true })}
+            {isNew && (
+              <Field id="returnTrip" label={text.field('returnTrip')}>
+                <Select id="returnTrip" {...register('returnTrip')}>
+                  {RETURN_TRIPS.map((name) => (
+                    <option key={name} value={name}>
+                      {t(`return.${name}`)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+            {isNew && returnTrip === 'TIMED' && input('returnTime', 'time', { required: true })}
+            {isNew && returnTrip !== 'NONE' && stops.length > 0 && (
+              <p className="text-muted col-span-full text-xs">{t('stops.notBack')}</p>
+            )}
+            {filled && (
+              <p role="status" className="text-muted col-span-full text-xs">
+                {t('memberFilled')}
+              </p>
+            )}
+          </FormSection>
         )}
         {place('pickup')}
         <TripStops
@@ -356,8 +366,23 @@ export function TripForm({
           onChange={() => onDirtyChange(true)}
         />
         {place('dropoff')}
+        {corrected === null && (
+          <FormSection title={t('sections.when')} columns={3}>
+            {isPlan && (
+              <SwitchField
+                className="col-span-full"
+                label={t('willCallText')}
+                {...register('willCall')}
+              />
+            )}
+            {!willCall && input('pickupTime', 'time', { required: true })}
+            {outside && input('dropoffTime', 'time', { required: true })}
+            {!willCall && isPlan && input('windowMinutes', 'number', { hint: t('windowHint') })}
+            {input('appointmentTime', 'time')}
+          </FormSection>
+        )}
         {outside && (
-          <FormSection title={t('sections.crew')}>
+          <FormSection title={t('sections.crew')} columns={3}>
             {picker('driverId', 'drivers')}
             {picker('vehicleId', 'vehicles')}
             {input('pickupOdometer', 'number')}
@@ -365,7 +390,7 @@ export function TripForm({
             {input('unsignedReason', 'text', { hint: t('unsignedHint') })}
           </FormSection>
         )}
-        <FormSection title={t('sections.coverage')}>
+        <FormSection title={t('sections.coverage')} columns={3}>
           {picker('levelOfServiceId', 'levelsOfService')}
           {picker('payerId', 'payers')}
           <div>
@@ -386,12 +411,14 @@ export function TripForm({
           {input('payerMiles', 'text', { hint: t('milesHint') })}
           {input('escorts', 'number')}
           {input('careAttendants', 'number')}
+        </FormSection>
+        <FormSection title={t('sections.notes')} columns={3}>
           <Field
             id="notes"
             label={text.field('notes')}
             hint={t('notesHint')}
             error={problem('notes')}
-            className="sm:col-span-2"
+            className="col-span-full"
           >
             <Textarea
               {...fieldAria('notes', problem('notes'), t('notesHint'))}
@@ -399,23 +426,6 @@ export function TripForm({
             />
           </Field>
         </FormSection>
-        {isNew && (
-          <FormSection title={t('sections.back')}>
-            <Field id="returnTrip" label={text.field('returnTrip')}>
-              <Select id="returnTrip" {...register('returnTrip')}>
-                {RETURN_TRIPS.map((name) => (
-                  <option key={name} value={name}>
-                    {t(`return.${name}`)}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            {returnTrip === 'TIMED' && input('returnTime', 'time', { required: true })}
-            {returnTrip !== 'NONE' && stops.length > 0 && (
-              <p className="text-muted text-xs sm:col-span-2">{t('stops.notBack')}</p>
-            )}
-          </FormSection>
-        )}
       </div>
       <footer className="border-line flex justify-end gap-2 border-t px-5 py-3.5">
         {asksToDiscard ? (
@@ -427,7 +437,9 @@ export function TripForm({
           </Question>
         ) : (
           <>
-            <Button onClick={onCancel}>{t('cancel')}</Button>
+            <Button variant="plain" onClick={onCancel}>
+              {t('cancel')}
+            </Button>
             <Button type="submit" variant="primary" busy={save.isPending}>
               {corrected === null ? t('save') : t('correct.save')}
             </Button>
@@ -435,16 +447,5 @@ export function TripForm({
         )}
       </footer>
     </form>
-  );
-}
-
-function FormSection({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section>
-      <h3 className="text-muted border-line mb-4 border-b pb-2 text-xs font-semibold tracking-wider uppercase">
-        {title}
-      </h3>
-      <div className="grid gap-4 sm:grid-cols-2">{children}</div>
-    </section>
   );
 }

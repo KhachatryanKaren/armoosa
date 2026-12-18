@@ -161,6 +161,11 @@
     }
   }
 
+  /* A round button that fills in a usual value. */
+  .chip {
+    @apply border-line bg-surface hover:bg-canvas rounded-full border font-semibold transition-colors;
+  }
+
   .data-table {
     @apply w-full border-collapse text-left;
   }
