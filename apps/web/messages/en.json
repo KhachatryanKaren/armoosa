@@ -71,7 +71,8 @@
     },
     "time": "Time of the company",
     "alerts": "Alerts",
-    "account": "Your account"
+    "account": "Your account",
+    "messages": "Messages"
   },
   "navigation": {
     "label": "Main menu",
@@ -375,7 +376,8 @@
     "claim_refused": "The payer has refused a claim, so there is nothing to cancel there. Cancel it only here.",
     "claim_void_done": "The payer has already cancelled the old claim.",
     "claim_trips_billed": "These trips are already on a new claim, so the file must have been sent.",
-    "log_too_big": "A log can have at most 1,000 trips. Choose fewer days."
+    "log_too_big": "A log can have at most 1,000 trips. Choose fewer days.",
+    "group_needs_office": "Somebody else from the office has to be in the group before you leave. Drivers cannot manage it."
   },
   "fieldErrors": {
     "invalid": "Check this value.",
@@ -1325,7 +1327,7 @@
       "appointment": "Appointment",
       "levelOfService": "Level of service"
     },
-    "anyStatus": "Any status",
+    "anyStatus": "All statuses",
     "period": "Period",
     "periods": {
       "today": "Today",
@@ -2255,14 +2257,12 @@
   },
   "messages": {
     "title": "Messages",
-    "text": "Between the office and the drivers. The whole office sees them, and each driver sees only their own.",
+    "text": "Between the office, the drivers and your colleagues.",
     "waiting": "unread messages",
     "none": "No messages yet",
-    "noDrivers": "No driver can get messages yet",
-    "noDriversText": "Add a driver and invite them on the Team page. They read messages in the driver app or on this website.",
-    "choose": "Choose a driver",
+    "choose": "Choose a conversation, or start a new one.",
     "lastOfOffice": "Office: {text}",
-    "back": "Back to all drivers",
+    "back": "Back to all conversations",
     "older": "Show older messages",
     "notRead": "not read yet",
     "readAt": "read {time}",
@@ -2277,7 +2277,44 @@
     "all": "All drivers",
     "close": "Close",
     "noLogin": "This driver has no login, so they cannot read messages.",
-    "onlyRead": "You can read messages but not write them."
+    "onlyRead": "You can read messages but not write them.",
+    "search": "Search conversations",
+    "nothingFound": "No conversation has this name.",
+    "empty": "No conversations yet.",
+    "you": "You",
+    "lastOf": "{author}: {text}",
+    "withOffice": "The whole office sees these messages.",
+    "gone": "Former colleague",
+    "nobodyElse": "Nobody else is in this conversation any more.",
+    "people": "{count, plural, one {# person} other {# people}}",
+    "readByAll": "read by everybody",
+    "newGroup": "New group",
+    "group": "Group",
+    "groupName": "Name of the group",
+    "inGroup": "People in the group",
+    "searchPeople": "Search people",
+    "nobodyFound": "Nobody has this name.",
+    "groupText": "People who join later do not see what was written before. Everybody in the group can write.",
+    "createGroup": "Create group",
+    "save": "Save",
+    "cancel": "Cancel",
+    "leave": "Leave group",
+    "leaveQuestion": "Leave this group? You will not see its messages any more.",
+    "stay": "Stay",
+    "driver": "Driver",
+    "office": "Office",
+    "newMessage": "New message",
+    "toOne": "Choose one person",
+    "toSeveral": "Several drivers, each alone",
+    "asGroup": "A new group",
+    "noPeople": "There is nobody to write to yet. Invite people on the Team page.",
+    "events": {
+      "CREATED": "{who, select, own {You} other {{author}}} created the group “{text}”",
+      "RENAMED": "{who, select, own {You} other {{author}}} named the group “{text}”",
+      "ADDED": "{who, select, own {You} other {{author}}} added {text}",
+      "REMOVED": "{who, select, own {You} other {{author}}} removed {text}",
+      "LEFT": "{who, select, own {You} other {{author}}} left the group"
+    }
   },
   "accountPage": {
     "title": "Your profile",

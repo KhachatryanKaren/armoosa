@@ -190,7 +190,7 @@ export const driverWorkSchema = z.object({
   asksOdometer: z.boolean().default(false),
   noShowReasons: z.array(z.object({ id: idSchema, label: z.string() })),
   runs: z.array(driverRunSchema),
-  /** Messages of the office that the driver has not read. */
+  /** Messages of the office and of groups that the driver has not read. */
   unreadMessages: z.int().default(0),
 });
 export type DriverWork = z.infer<typeof driverWorkSchema>;

@@ -1,4 +1,10 @@
-import { conversationSchema, MOST_MESSAGE_LETTERS, type Conversation } from '@armoosa/contracts';
+import {
+  conversationSchema,
+  driverChatsSchema,
+  MOST_MESSAGE_LETTERS,
+  openedChatSchema,
+  type DriverChats,
+} from '@armoosa/contracts';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import type { Account } from '../lib/account';
@@ -40,7 +46,75 @@ interface MessagesScreenProps {
   readonly onBack: () => void;
 }
 
-/** The messages with the office. They need internet, so nothing is saved on the phone. */
+/** One conversation as the screen shows it. */
+interface Shown {
+  readonly messages: readonly {
+    readonly id: string;
+    readonly isOwn: boolean;
+    readonly isEvent: boolean;
+    readonly text: string;
+    readonly details: readonly (string | null)[];
+  }[];
+  /** The newest message that the driver has not seen yet. */
+  readonly unreadId: string | null;
+}
+
+/** Where a conversation is on the server. */
+interface Place {
+  readonly title: string;
+  readonly path: string;
+  readonly sendPath: string;
+  readonly read: (path: string, timezone: string) => Promise<Shown>;
+}
+
+async function readOffice(path: string, timezone: string): Promise<Shown> {
+  const { messages } = await api.get(path, conversationSchema);
+  const last = messages.findLast(({ byDriver }) => !byDriver);
+  return {
+    messages: messages.map(({ id, byDriver, text, authorName, sentAt, readAt }) => ({
+      id,
+      isOwn: byDriver,
+      isEvent: false,
+      text,
+      details: [
+        byDriver ? null : authorName,
+        formatMoment(sentAt, timezone),
+        byDriver && readAt !== null ? texts.messages.seen : null,
+      ],
+    })),
+    unreadId: last?.readAt === null ? last.id : null,
+  };
+}
+
+/** `hasUnread` comes from the list, because a group does not say it for each message. */
+const readChat =
+  (hasUnread: boolean) =>
+  async (path: string, timezone: string): Promise<Shown> => {
+    const { messages } = await api.get(path, openedChatSchema);
+    return {
+      messages: messages.map(({ id, isOwn, event, text, authorName, sentAt }) => ({
+        id,
+        isOwn,
+        isEvent: event !== null,
+        text:
+          event === null
+            ? text
+            : texts.messages.events[event](isOwn ? texts.messages.you : authorName, text),
+        details: [isOwn || event !== null ? null : authorName, formatMoment(sentAt, timezone)],
+      })),
+      unreadId: hasUnread
+        ? (messages.findLast(({ isOwn, event }) => !isOwn && event === null)?.id ?? null)
+        : null,
+    };
+  };
+
+const problemOf = (error: unknown): string =>
+  error instanceof RefusedError ? error.code : 'unreachable';
+
+/**
+ * The messages with the office, and the groups of the driver. They need internet, so nothing is
+ * saved on the phone.
+ */
 export function MessagesScreen({
   account,
   timezone,
@@ -48,9 +122,150 @@ export function MessagesScreen({
   onRead,
   onBack,
 }: MessagesScreenProps) {
+  const path = `companies/${account.companyId}/driver`;
+  const [found, setFound] = useState<DriverChats | null>(null);
+  const [openedId, setOpenedId] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isOld = false;
+    api
+      .get(`${path}/chats`, driverChatsSchema)
+      .then((chats) => {
+        if (!isOld) {
+          setFound(chats);
+          setProblem(null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!isOld) {
+          setProblem(problemOf(error));
+        }
+      });
+    return () => {
+      isOld = true;
+    };
+  }, [path, version]);
+
+  const office: Place = {
+    title: texts.messages.office,
+    path: `${path}/messages`,
+    sendPath: `${path}/messages`,
+    read: readOffice,
+  };
+  const chat = found?.chats.find(({ id }) => id === openedId);
+  const hasGroups = (found?.chats.length ?? 0) > 0;
+  const place =
+    chat !== undefined
+      ? {
+          title: chat.name ?? texts.messages.title,
+          path: `${path}/chats/${chat.id}`,
+          sendPath: `${path}/chats/${chat.id}/messages`,
+          read: readChat(chat.unread > 0),
+        }
+      : openedId === OFFICE || (openedId === null && found !== null && !hasGroups)
+        ? office
+        : null;
+
+  if (place !== null) {
+    return (
+      <ConversationScreen
+        key={place.path}
+        place={place}
+        timezone={timezone}
+        version={found}
+        onRead={onRead}
+        backTitle={hasGroups ? texts.messages.all : texts.back}
+        onBack={hasGroups ? () => setOpenedId(null) : onBack}
+      />
+    );
+  }
+  return (
+    <ChatList
+      found={found}
+      problem={problem}
+      // The group was open, and the office has taken the driver out of it.
+      isGone={openedId !== null && found !== null}
+      onOpen={setOpenedId}
+      onBack={onBack}
+    />
+  );
+}
+
+const OFFICE = 'office';
+
+interface ChatListProps {
+  readonly found: DriverChats | null;
+  readonly problem: string | null;
+  readonly isGone: boolean;
+  readonly onOpen: (id: string) => void;
+  readonly onBack: () => void;
+}
+
+function ChatList({ found, problem, isGone, onOpen, onBack }: ChatListProps) {
   const colors = useColors();
-  const path = `companies/${account.companyId}/driver/messages`;
-  const [conversation, setConversation] = useState<Conversation | null>(null);
+  const rows =
+    found === null
+      ? []
+      : [
+          { id: OFFICE, name: texts.messages.office, unread: found.officeUnread },
+          ...found.chats.map(({ id, name, unread }) => ({
+            id,
+            name: name ?? texts.messages.title,
+            unread,
+          })),
+        ];
+  return (
+    <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }}>
+      <Label size="title" strong accessibilityRole="header">
+        {texts.messages.title}
+      </Label>
+      {isGone && <Notice tone="warning">{texts.messages.gone}</Notice>}
+      {problem !== null && <ProblemNotice problem={problem} />}
+      {found === null && problem === null && <ActivityIndicator color={colors.accent} />}
+      {rows.map(({ id, name, unread }) => (
+        <Button
+          key={id}
+          kind={unread > 0 ? 'primary' : 'secondary'}
+          title={unread > 0 ? `${name}: ${texts.messages.newInChat(unread)}` : name}
+          onPress={() => onOpen(id)}
+        />
+      ))}
+      <Button kind="quiet" title={texts.back} onPress={onBack} />
+    </ScrollView>
+  );
+}
+
+const ProblemNotice = ({ problem }: { readonly problem: string }) => (
+  <Notice tone="danger">
+    {problem === 'unreachable'
+      ? texts.messages.offline
+      : problem === 'not_found'
+        ? texts.messages.gone
+        : errorText(problem)}
+  </Notice>
+);
+
+interface ConversationScreenProps {
+  readonly place: Place;
+  readonly timezone: string;
+  readonly version: unknown;
+  readonly onRead: () => void;
+  readonly backTitle: string;
+  readonly onBack: () => void;
+}
+
+function ConversationScreen({
+  place,
+  timezone,
+  version,
+  onRead,
+  backTitle,
+  onBack,
+}: ConversationScreenProps) {
+  const colors = useColors();
+  const { path, title } = place;
+  const [shown, setShown] = useState<Shown | null>(null);
   const [text, setText] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
@@ -62,21 +277,20 @@ export function MessagesScreen({
   useEffect(() => {
     let isOld = false;
     const read = async () => {
-      const found = await api.get(path, conversationSchema);
+      const found = await place.read(path, timezone);
       if (isOld) {
         return;
       }
-      setConversation(found);
+      setShown(found);
       setProblem(null);
-      const last = found.messages.findLast(({ byDriver }) => !byDriver);
-      if (last?.readAt === null) {
-        await api.send(`${path}/read`, { lastId: last.id });
+      if (found.unreadId !== null) {
+        await api.send(`${path}/read`, { lastId: found.unreadId });
         onRead();
       }
     };
     read().catch((error: unknown) => {
       if (!isOld) {
-        setProblem(error instanceof RefusedError ? error.code : 'unreachable');
+        setProblem(problemOf(error));
       }
     });
     return () => {
@@ -88,13 +302,13 @@ export function MessagesScreen({
     setIsSending(true);
     requestId.current ??= randomId();
     try {
-      await api.send(path, { requestId: requestId.current, text });
+      await api.send(place.sendPath, { requestId: requestId.current, text });
       requestId.current = null;
       setText('');
       setProblem(null);
       setSentCount((count) => count + 1);
     } catch (error) {
-      setProblem(error instanceof RefusedError ? error.code : 'unreachable');
+      setProblem(problemOf(error));
     }
     setIsSending(false);
   };
@@ -107,42 +321,39 @@ export function MessagesScreen({
       onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
     >
       <Label size="title" strong accessibilityRole="header">
-        {texts.messages.title}
+        {title}
       </Label>
-      {conversation === null && problem === null && <ActivityIndicator color={colors.accent} />}
-      {conversation?.messages.length === 0 && <Label tone="muted">{texts.messages.none}</Label>}
-      {conversation?.messages.map((message) => (
-        <View
-          key={message.id}
-          style={{
-            alignSelf: message.byDriver ? 'flex-end' : 'flex-start',
-            maxWidth: '88%',
-            paddingHorizontal: 14,
-            paddingVertical: 10,
-            gap: 4,
-            borderRadius: 14,
-            borderWidth: 1,
-            borderColor: message.byDriver ? colors.accentSoft : colors.line,
-            backgroundColor: message.byDriver ? colors.accentSoft : colors.surface,
-          }}
-        >
-          <Label>{message.text}</Label>
-          <Label size="small" tone="muted">
-            {[
-              message.byDriver ? null : message.authorName,
-              formatMoment(message.sentAt, timezone),
-              message.byDriver && message.readAt !== null ? texts.messages.seen : null,
-            ]
-              .filter((part) => part !== null)
-              .join(', ')}
+      {shown === null && problem === null && <ActivityIndicator color={colors.accent} />}
+      {shown?.messages.length === 0 && <Label tone="muted">{texts.messages.none}</Label>}
+      {shown?.messages.map(({ id, isOwn, isEvent, text: content, details }) => {
+        const line = details.filter((part) => part !== null).join(', ');
+        return isEvent ? (
+          <Label key={id} size="small" tone="muted" style={{ textAlign: 'center' }}>
+            {`${content}, ${line}`}
           </Label>
-        </View>
-      ))}
-      {problem !== null && (
-        <Notice tone="danger">
-          {problem === 'unreachable' ? texts.messages.offline : errorText(problem)}
-        </Notice>
-      )}
+        ) : (
+          <View
+            key={id}
+            style={{
+              alignSelf: isOwn ? 'flex-end' : 'flex-start',
+              maxWidth: '88%',
+              paddingHorizontal: 14,
+              paddingVertical: 10,
+              gap: 4,
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: isOwn ? colors.accentSoft : colors.line,
+              backgroundColor: isOwn ? colors.accentSoft : colors.surface,
+            }}
+          >
+            <Label>{content}</Label>
+            <Label size="small" tone="muted">
+              {line}
+            </Label>
+          </View>
+        );
+      })}
+      {problem !== null && <ProblemNotice problem={problem} />}
       <Input
         label={texts.messages.write}
         value={text}
@@ -161,7 +372,7 @@ export function MessagesScreen({
         disabled={text.trim() === ''}
         onPress={() => void send()}
       />
-      <Button title={texts.back} onPress={onBack} />
+      <Button title={backTitle} onPress={onBack} />
     </ScrollView>
   );
 }

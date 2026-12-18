@@ -6,16 +6,20 @@ import {
   Check,
   LogOut,
   Menu,
+  MessageSquare,
   Moon,
   Settings,
   Sun,
   UserRound,
+  type LucideIcon,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useMyOpenAlerts } from '@/features/alerts/queries';
 import { useCompany, useSession, useSignOut } from '@/features/auth/session';
+import { useUnread } from '@/features/messages/queries';
 import { setTheme, useTheme } from '@/lib/display';
 import { useFormat } from '@/lib/format';
 import { TopBarSlot } from './top-bar-action';
@@ -44,26 +48,38 @@ function Clock() {
   );
 }
 
-function AlertBell() {
+interface CountedLinkProps {
+  readonly page: 'alerts' | 'messages';
+  readonly icon: LucideIcon;
+  readonly count: number;
+}
+
+function CountedLink({ page, icon: Icon, count }: CountedLinkProps) {
   const t = useTranslations('shell');
-  const { company } = useCompany();
-  const { length } = useMyOpenAlerts();
+  const href = `/${useCompany().company.slug}/${page}`;
+  const isHere = usePathname() === href;
   return (
     <Link
-      href={`/${company.slug}/alerts`}
-      title={t('alerts')}
-      aria-label={t('alerts')}
-      className={iconButton}
+      href={href}
+      title={t(page)}
+      aria-label={t(page)}
+      aria-current={isHere ? 'page' : undefined}
+      className={`${iconButton} aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent`}
     >
-      <Bell aria-hidden className="size-5" />
-      {length > 0 && (
+      <Icon aria-hidden className="size-5" />
+      {count > 0 && (
         <span className="bg-danger text-surface absolute -top-0.5 -right-1 min-w-5 rounded-full px-1 text-center text-[0.6875rem] leading-5 font-bold tabular-nums">
-          {length > 9 ? '9+' : length}
+          {count > 9 ? '9+' : count}
         </span>
       )}
     </Link>
   );
 }
+
+const AlertBell = () => <CountedLink page="alerts" icon={Bell} count={useMyOpenAlerts().length} />;
+const MessageBubble = () => (
+  <CountedLink page="messages" icon={MessageSquare} count={useUnread()} />
+);
 
 function Account() {
   const t = useTranslations('account');
@@ -198,6 +214,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
         <TopBarSlot />
         <Clock />
         <span aria-hidden className="bg-line mx-2 h-6 w-px max-sm:hidden" />
+        <MessageBubble />
         {can('dispatch:view') && <AlertBell />}
         <button
           type="button"

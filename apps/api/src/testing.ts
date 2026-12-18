@@ -41,7 +41,7 @@ export interface TestApi {
   browser(): Browser;
   createCompany(slug: string): Promise<{ companyId: string; ownerEmail: string; token: string }>;
   /** Accepts an invitation as a new person and returns their browser. */
-  join(token: string): Promise<Browser>;
+  join(token: string, firstName?: string): Promise<Browser>;
   /** Gives the password again, so this browser may read the change history. */
   openHistory(browser: Browser, companyId: string, password?: string): Promise<void>;
   /** What the server does after each midnight. */
@@ -132,14 +132,14 @@ export async function startTestApi(): Promise<TestApi> {
       });
       return { companyId: company.id, ownerEmail, token };
     },
-    async join(token) {
+    async join(token, firstName = 'Test') {
       const agent = browser();
       await agent
         .post('/api/v1/auth/invitations/accept')
         .send({
           token,
           hasAccount: false,
-          firstName: 'Test',
+          firstName,
           lastName: 'Person',
           password: PASSWORD,
         })

@@ -74,8 +74,8 @@ export function TripsPage() {
     <Page
       title={t('title')}
       text={t('text')}
-      actions={
-        <div className="flex w-full flex-wrap items-center gap-2">
+      toolbar={
+        <>
           <SearchInput
             label={t('search')}
             value={search}
@@ -120,22 +120,24 @@ export function TripsPage() {
               </Select>
             </span>
           </span>
-          {can('trips:edit') && (
-            <div className="flex flex-wrap gap-2 lg:ml-auto">
-              <ImportTrips />
-              {can('dispatch:edit') && (
-                <Button onClick={() => open(OUTSIDE_TRIP)}>
-                  <ClipboardCheck aria-hidden className="size-4" />
-                  {t('outside.add')}
-                </Button>
-              )}
-              <Button variant="primary" onClick={() => open(NEW_TRIP)}>
-                <Plus aria-hidden className="size-4" />
-                {t('add')}
+        </>
+      }
+      actions={
+        can('trips:edit') && (
+          <>
+            <ImportTrips />
+            {can('dispatch:edit') && (
+              <Button onClick={() => open(OUTSIDE_TRIP)}>
+                <ClipboardCheck aria-hidden className="size-4" />
+                {t('outside.add')}
               </Button>
-            </div>
-          )}
-        </div>
+            )}
+            <Button variant="primary" onClick={() => open(NEW_TRIP)}>
+              <Plus aria-hidden className="size-4" />
+              {t('add')}
+            </Button>
+          </>
+        )
       }
     >
       {trips.isError && <Notice tone="danger">{errorText(trips.error)}</Notice>}

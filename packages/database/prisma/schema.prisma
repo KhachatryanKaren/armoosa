@@ -166,6 +166,9 @@ model Company {
   runReadings        RunReading[]
   driverPositions    DriverPosition[]
   driverMessages     DriverMessage[]
+  chats              Chat[]
+  chatMembers        ChatMember[]
+  chatMessages       ChatMessage[]
   handledAlerts      HandledAlert[]
   tripSignatures     TripSignature[]
 
@@ -231,6 +234,7 @@ model Membership {
 
   driverDispatchers DriverDispatcher[]
   tripDispatchers   TripDispatcher[]
+  chats             ChatMember[]
 
   @@unique([companyId, userId])
   @@unique([companyId, driverId])
@@ -1696,6 +1700,68 @@ model DriverMessage {
   @@unique([companyId, driverId, requestId])
   @@index([companyId, driverId, id])
   @@map("driver_message")
+}
+
+/// A group with a name, or the messages between two colleagues.
+model Chat {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  /// Only a group has one.
+  name      String?
+  /// Both user ids in order, so two colleagues never get a second chat. Only without a name.
+  pair      String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company  Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  members  ChatMember[]
+  messages ChatMessage[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, pair])
+  @@map("chat")
+}
+
+/// Who is in a chat now.
+model ChatMember {
+  companyId String   @map("company_id") @db.Uuid
+  chatId    String   @map("chat_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  /// Nobody sees what was written before they joined.
+  since     DateTime @db.Timestamptz(3)
+  /// The newest message that this person has seen.
+  readId    String?  @map("read_id") @db.Uuid
+
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  chat       Chat       @relation(fields: [companyId, chatId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  membership Membership @relation(fields: [companyId, userId], references: [companyId, userId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([companyId, chatId, userId])
+  @@index([companyId, userId])
+  @@map("chat_member")
+}
+
+/// Append-only.
+model ChatMessage {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  chatId     String   @map("chat_id") @db.Uuid
+  authorId   String   @map("author_id") @db.Uuid
+  authorName String   @map("author_name")
+  /// What happened to the group. Null: somebody wrote this.
+  event      String?
+  /// Encrypted, because people write about passengers here. For an event: the name of the group or
+  /// of the people.
+  text       String
+  /// Chosen by the sender, so a message that is sent twice is saved once.
+  requestId  String   @map("request_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  chat    Chat    @relation(fields: [companyId, chatId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, chatId, requestId])
+  @@index([companyId, chatId, id])
+  @@map("chat_message")
 }
 
 /// Who confirmed the end of a trip. Append-only.

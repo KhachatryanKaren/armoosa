@@ -50,6 +50,11 @@ export function useFormat() {
       hourCycle: 'h23',
       timeZone: timezone,
     });
+    const monthDay = new Intl.DateTimeFormat(locale, {
+      month: 'short',
+      day: 'numeric',
+      timeZone: timezone,
+    });
     const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
     const amount = new Intl.NumberFormat(locale, { style: 'currency', currency });
     const number = new Intl.NumberFormat(locale);
@@ -59,6 +64,8 @@ export function useFormat() {
       day: (value: string) => day.format(new Date(value)),
       moment: (value: string) => moment.format(new Date(value)),
       time: (value: string) => time.format(new Date(value)),
+      /** A saved moment without its year and time, for example `Nov 17`. */
+      monthDay: (value: string) => monthDay.format(new Date(value)),
       /** From 00:00 to 23:59, as payers want it in a trip log. */
       fullTime: (value: string) => fullTime.format(new Date(value)),
       /** A saved clock time, for example `14:00`. */

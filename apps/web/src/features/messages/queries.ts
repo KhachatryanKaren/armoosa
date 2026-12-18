@@ -1,7 +1,12 @@
 import {
+  chatPeopleSchema,
+  chatsSchema,
   conversationSchema,
+  createdChatSchema,
   messageThreadsSchema,
-  type MessageThread,
+  openedChatSchema,
+  type ChatTextInput,
+  type GroupInput,
   type OfficeMessageInput,
 } from '@armoosa/contracts';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -11,7 +16,7 @@ import { api } from '@/lib/api-client';
 /** For the case that the feed of changes does not work. */
 const REFRESH_MS = 30_000;
 
-/** The same question for the menu and the page, so it is sent once. */
+/** The messages with each driver. The same question for the menu and the page is sent once. */
 export function useThreads() {
   const { can, path } = useCompany();
   const url = path('messages');
@@ -23,8 +28,22 @@ export function useThreads() {
   });
 }
 
-export const unreadIn = (threads: readonly MessageThread[]): number =>
-  threads.reduce((sum, { unread }) => sum + unread, 0);
+/** The groups of this person, and the messages with colleagues. */
+export function useChats() {
+  const url = useCompany().path('chats');
+  return useQuery({
+    queryKey: [url],
+    queryFn: () => api.get(url, chatsSchema),
+    refetchInterval: REFRESH_MS,
+  });
+}
+
+/** How many messages wait for this person. */
+export function useUnread(): number {
+  const threads = useThreads().data ?? [];
+  const chats = useChats().data ?? [];
+  return [...threads, ...chats].reduce((sum, { unread }) => sum + unread, 0);
+}
 
 export function useConversation(driverId: string, count: number) {
   const { path } = useCompany();
@@ -39,20 +58,65 @@ export function useConversation(driverId: string, count: number) {
   });
 }
 
-export function useSendMessage() {
-  const { path } = useCompany();
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (input: OfficeMessageInput) => api.send('POST', path('messages'), input),
-    onSuccess: () => client.invalidateQueries({ queryKey: [path('messages')] }),
+export function useOpenedChat(id: string, count: number) {
+  const url = useCompany().path('chats');
+  return useQuery({
+    queryKey: [url, id, count],
+    queryFn: () => api.get(`${url}/${id}?count=${count}`, openedChatSchema),
+    placeholderData: keepPreviousData,
+    refetchInterval: REFRESH_MS,
   });
 }
 
-export function useReadMessages(driverId: string) {
-  const { path } = useCompany();
+/** Everybody who can be in a group. */
+export function usePeople() {
+  const url = useCompany().path('chats/people');
+  return useQuery({ queryKey: [url], queryFn: () => api.get(url, chatPeopleSchema) });
+}
+
+/** Refreshes the list and what is open in it. */
+function useChange<Input, Result>(
+  list: 'messages' | 'chats',
+  change: (url: string, input: Input) => Promise<Result>,
+) {
+  const url = useCompany().path(list);
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (lastId: string) => api.send('POST', path(`messages/${driverId}/read`), { lastId }),
-    onSuccess: () => client.invalidateQueries({ queryKey: [path('messages')] }),
+    mutationFn: (input: Input) => change(url, input),
+    onSuccess: () => client.invalidateQueries({ queryKey: [url] }),
   });
 }
+
+export const useSendToDrivers = () =>
+  useChange('messages', (url, input: OfficeMessageInput) => api.send('POST', url, input));
+
+export const useReadDriver = (driverId: string) =>
+  useChange('messages', (url, lastId: string) =>
+    api.send('POST', `${url}/${driverId}/read`, { lastId }),
+  );
+
+export const useSendToChat = (id: string) =>
+  useChange('chats', (url, input: ChatTextInput) =>
+    api.send('POST', `${url}/${id}/messages`, input),
+  );
+
+export const useReadChat = (id: string) =>
+  useChange('chats', (url, lastId: string) => api.send('POST', `${url}/${id}/read`, { lastId }));
+
+export const useOpenPair = () =>
+  useChange('chats', (url, userId: string) =>
+    api.submit('POST', `${url}/pairs`, { userId }, createdChatSchema),
+  );
+
+/** Without an id it is a new group. */
+export const useSaveGroup = (id: string | null) =>
+  useChange('chats', async (url, input: GroupInput): Promise<string> => {
+    if (id === null) {
+      return (await api.submit('POST', url, input, createdChatSchema)).id;
+    }
+    await api.send('PUT', `${url}/${id}`, input);
+    return id;
+  });
+
+export const useLeaveGroup = (id: string) =>
+  useChange('chats', (url) => api.send('POST', `${url}/${id}/leave`));

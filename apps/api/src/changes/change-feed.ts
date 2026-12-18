@@ -3,6 +3,7 @@ import { filter, map, Subject, type Observable } from 'rxjs';
 
 interface Change {
   readonly companyId: string;
+  /** Done by a driver, and nothing that other drivers have to learn. */
   readonly byDriver: boolean;
 }
 

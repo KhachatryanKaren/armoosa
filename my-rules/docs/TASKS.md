@@ -177,6 +177,7 @@ How it works and where the rules come from: [CLAIMS.md](CLAIMS.md).
 
 ## 8. Extras
 
+- [x] Groups of office people and drivers, and messages between two colleagues, on the website and in the driver app. Who joins later does not see what was written before
 - [x] Messages between the office and drivers, on the website and in the driver app, also one text for several drivers. Each side sees what the other one has read. They need internet, and a closed app tells nothing (see the notification in part 4)
 - [ ] Calls from the website (needs a phone provider), and text messages to passengers (needs a provider)
 - [ ] AI assistant

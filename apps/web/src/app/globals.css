@@ -20,6 +20,9 @@
   --danger-soft: #fdecea;
   --warning: #9a5b00;
   --warning-soft: #fff4de;
+  /* Only for the sign of a group of people. */
+  --group: #6d28d9;
+  --group-soft: #ede9fe;
 }
 
 /* Paper is always light. */
@@ -41,6 +44,8 @@
     --danger-soft: #3d1d1a;
     --warning: #f2bd62;
     --warning-soft: #3a2b10;
+    --group: #c4b5fd;
+    --group-soft: #2e2350;
   }
 }
 
@@ -61,6 +66,8 @@
   --color-danger-soft: var(--danger-soft);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
+  --color-group: var(--group);
+  --color-group-soft: var(--group-soft);
 }
 
 @layer base {

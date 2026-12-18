@@ -30,6 +30,8 @@ import { ClaimVoidService } from './claims/claim-void.service.js';
 import { ClaimSetupService } from './claims/claim-setup.service.js';
 import { loggerOptions } from './config/logger.js';
 import { DatabaseModule } from './database/database.module.js';
+import { ChatController, DriverChatController } from './chats/chat.controller.js';
+import { ChatService } from './chats/chat.service.js';
 import { DispatcherController } from './dispatchers/dispatcher.controller.js';
 import { DispatcherService } from './dispatchers/dispatcher.service.js';
 import { DriverController } from './driver/driver.controller.js';
@@ -102,6 +104,8 @@ import { TripService } from './trips/trip.service.js';
     AlertController,
     MessageController,
     DriverMessageController,
+    ChatController,
+    DriverChatController,
     ChangeController,
     ...recordControllers,
     ...importControllers,
@@ -144,6 +148,7 @@ import { TripService } from './trips/trip.service.js';
     DriverService,
     AlertService,
     MessageService,
+    ChatService,
   ],
 })
 export class AppModule {}

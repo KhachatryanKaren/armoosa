@@ -38,6 +38,7 @@ import {
   signaturePlace,
   vehicleName,
 } from '../trips/trip-data.js';
+import { unreadInChats } from '../chats/chat.service.js';
 import { unreadByDriver } from '../messages/message.service.js';
 import { planVersion } from './plan-version.js';
 
@@ -71,12 +72,14 @@ export class DriverService {
   constructor(private readonly audit: AuditService) {}
 
   /** The runs of the driver: an open shift, today and the next days. */
-  work({ companyId, run }: Member, driverId: string): Promise<DriverWork> {
-    return run(async (tx) => {
+  work(member: Member, driverId: string): Promise<DriverWork> {
+    const { companyId } = member;
+    return member.run(async (tx) => {
       const { timezone, noShowWaitMinutes, tripOdometer } = await this.settings(tx, companyId);
       const today = toLocal(new Date(), timezone).day;
-      const [unreadMessages, noShowReasons, runs] = await together(
+      const [fromOffice, inChats, noShowReasons, runs] = await together(
         () => unreadByDriver(tx, companyId, driverId),
+        () => unreadInChats(tx, member),
         () =>
           tx.noShowReason.findMany({
             where: { companyId, status: 'ACTIVE' },
@@ -111,7 +114,7 @@ export class DriverService {
         asksOdometer: tripOdometer,
         noShowReasons,
         runs: runs.map(toDriverRun),
-        unreadMessages,
+        unreadMessages: inChats.reduce((sum, { count }) => sum + count, fromOffice),
       };
     });
   }

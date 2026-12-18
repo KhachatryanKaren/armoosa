@@ -1,27 +1,28 @@
-import { MOST_MESSAGE_LETTERS } from '@armoosa/contracts';
+import { MOST_MESSAGE_LETTERS, type ChatTextInput } from '@armoosa/contracts';
+import { useMutation } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useId, useRef, useState } from 'react';
 import { Button } from '@/components/button';
 import { Notice } from '@/components/feedback';
 import { Textarea } from '@/components/field';
 import { useErrorText } from '@/lib/use-error-text';
-import { useSendMessage } from './queries';
 
 interface MessageFormProps {
-  readonly driverIds: readonly string[];
-  readonly onSent?: () => void;
+  /** The text of the button. */
+  readonly action: string;
+  readonly disabled?: boolean;
+  readonly onSend: (message: ChatTextInput) => Promise<void>;
 }
 
-/** Writes one text to one or several drivers. */
-export function MessageForm({ driverIds, onSent }: MessageFormProps) {
+export function MessageForm({ action, disabled = false, onSend }: MessageFormProps) {
   const t = useTranslations('messages');
   const errorText = useErrorText();
   const id = useId();
   const [text, setText] = useState('');
-  const send = useSendMessage();
+  const send = useMutation({ mutationFn: onSend });
   /** Stays the same for the same message, so a lost answer never doubles it. */
   const requestId = useRef<string | null>(null);
-  const mayNotSend = text.trim() === '' || driverIds.length === 0 || send.isPending;
+  const mayNotSend = text.trim() === '' || disabled || send.isPending;
 
   const submit = () => {
     if (mayNotSend) {
@@ -29,12 +30,11 @@ export function MessageForm({ driverIds, onSent }: MessageFormProps) {
     }
     requestId.current ??= crypto.randomUUID();
     send.mutate(
-      { requestId: requestId.current, driverIds: [...driverIds], text },
+      { requestId: requestId.current, text },
       {
         onSuccess: () => {
           requestId.current = null;
           setText('');
-          onSent?.();
         },
       },
     );
@@ -74,7 +74,7 @@ export function MessageForm({ driverIds, onSent }: MessageFormProps) {
       <div className="flex items-center justify-between gap-3">
         <p className="text-muted text-xs max-sm:invisible">{t('keys')}</p>
         <Button type="submit" variant="primary" busy={send.isPending} disabled={mayNotSend}>
-          {driverIds.length > 1 ? t('sendMany', { count: driverIds.length }) : t('send')}
+          {action}
         </Button>
       </div>
     </form>

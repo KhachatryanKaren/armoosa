@@ -11,9 +11,13 @@ import type { CheckedRequest } from '../auth/access.js';
 import { ChangeFeed } from './change-feed.js';
 
 const QUIET = 'changes:quiet';
+const FOR_DRIVERS = 'changes:for-drivers';
 
 /** For writes that come too often to refresh every open page. */
 export const QuietChange = () => SetMetadata(QUIET, true);
+
+/** For writes of a driver that other drivers have to learn. */
+export const ChangeForDrivers = () => SetMetadata(FOR_DRIVERS, true);
 
 /** Announces every successful write inside a company, after it is saved. */
 @Injectable()
@@ -32,7 +36,11 @@ export class ChangeInterceptor implements NestInterceptor {
     ) {
       return next.handle();
     }
-    const change = { companyId: member.companyId, byDriver: member.role === 'DRIVER' };
+    const forDrivers = this.reflector.get<boolean | undefined>(FOR_DRIVERS, context.getHandler());
+    const change = {
+      companyId: member.companyId,
+      byDriver: member.role === 'DRIVER' && forDrivers !== true,
+    };
     return next.handle().pipe(tap({ complete: () => this.feed.announce(change) }));
   }
 }

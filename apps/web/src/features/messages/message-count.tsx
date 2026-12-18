@@ -1,10 +1,10 @@
 import { useTranslations } from 'next-intl';
-import { unreadIn, useThreads } from './queries';
+import { useUnread } from './queries';
 
-/** How many messages of drivers nobody has read. */
+/** How many messages wait for an answer or a reader. */
 export function MessageCount() {
   const t = useTranslations('messages');
-  const count = unreadIn(useThreads().data ?? []);
+  const count = useUnread();
   return (
     count > 0 && (
       <span className="bg-danger-soft text-danger ml-auto rounded-full px-2 text-xs leading-5 font-semibold tabular-nums">
