@@ -1,33 +1,6 @@
 'use client';
 
-import {
-  BellRing,
-  Building2,
-  Bus,
-  CalendarClock,
-  ChevronDown,
-  ChartColumn,
-  ClipboardCheck,
-  FileCheck2,
-  FileHeart,
-  FileText,
-  History,
-  IdCard,
-  LayoutDashboard,
-  ListChecks,
-  MessageSquare,
-  NotebookPen,
-  ReceiptText,
-  Repeat,
-  Route,
-  Settings,
-  SquareKanban,
-  UserCog,
-  Users,
-  Wallet,
-  Wrench,
-  type LucideIcon,
-} from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link, { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -36,34 +9,8 @@ import { classes } from '@/components/classes';
 import { AlertCount } from '@/features/alerts/alert-count';
 import { useCompany } from '@/features/auth/session';
 import { MessageCount } from '@/features/messages/message-count';
-import { NAVIGATION, type GroupName, type PageName } from './navigation';
-
-const ICONS: Readonly<Record<PageName, LucideIcon>> = {
-  dashboard: LayoutDashboard,
-  dispatch: SquareKanban,
-  alerts: BellRing,
-  messages: MessageSquare,
-  charges: ReceiptText,
-  invoices: FileText,
-  claims: FileHeart,
-  reports: ChartColumn,
-  trips: Route,
-  'trip-log': NotebookPen,
-  runs: CalendarClock,
-  scheduling: Repeat,
-  members: Users,
-  facilities: Building2,
-  drivers: IdCard,
-  vehicles: Bus,
-  inspections: ClipboardCheck,
-  costs: Wrench,
-  payers: Wallet,
-  authorizations: FileCheck2,
-  team: UserCog,
-  reference: ListChecks,
-  settings: Settings,
-  audit: History,
-};
+import { NAVIGATION, type GroupName } from './navigation';
+import { PAGE_ICONS } from './page-icons';
 
 /** Marks the pressed button at once, also when the page itself needs a moment. */
 function PressedMark() {
@@ -165,7 +112,7 @@ export function NavigationMenu({ narrow = false, search = '', onNavigate }: Navi
                 {items.map(({ name: item, label, href }) => {
                   const active =
                     pathname === href || (item !== 'dashboard' && pathname.startsWith(`${href}/`));
-                  const Icon = ICONS[item];
+                  const Icon = PAGE_ICONS[item];
                   return (
                     <li key={item}>
                       <Link
@@ -181,7 +128,7 @@ export function NavigationMenu({ narrow = false, search = '', onNavigate }: Navi
                           narrow ? 'justify-center px-0' : 'px-3',
                           active
                             ? 'bg-accent-soft text-accent font-semibold'
-                            : 'text-ink hover:bg-canvas font-medium',
+                            : 'text-ink hover:bg-hover font-medium',
                         )}
                       >
                         <PressedMark />

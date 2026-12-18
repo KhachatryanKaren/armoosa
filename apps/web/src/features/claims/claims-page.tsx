@@ -6,12 +6,13 @@ import { Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState } from 'react';
-import { Button, buttonClasses } from '@/components/button';
-import { classes } from '@/components/classes';
+import { buttonClasses } from '@/components/button';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { Select } from '@/components/field';
-import { Page, Panel } from '@/components/layout';
+import { Page } from '@/components/layout';
+import { Pager, TablePanel } from '@/components/table-panel';
 import { useCompany } from '@/features/auth/session';
+import { PAGE_ICONS } from '@/features/shell/page-icons';
 import { useFormat } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
 import { ClaimStateBadge } from './claim-state';
@@ -33,7 +34,6 @@ export function ClaimsPage() {
     return <EmptyState title={records('noAccessTitle')} text={records('noAccessText')} />;
   }
   const { items = [], total = 0, pageSize = 1 } = batches.data ?? {};
-  const pages = Math.max(1, Math.ceil(total / pageSize));
   const isSetUp = setup.data !== undefined && missingForClaims(setup.data).length === 0;
 
   return (
@@ -82,10 +82,24 @@ export function ClaimsPage() {
     >
       {setup.data !== undefined && !isSetUp && <SetupIncomplete />}
       {batches.isError && <Notice tone="danger">{errorText(batches.error)}</Notice>}
-      <Panel className={classes('overflow-x-auto', batches.isPlaceholderData && 'opacity-70')}>
+      <TablePanel
+        isOld={batches.isPlaceholderData}
+        footer={
+          total > 0 && (
+            <Pager
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              shown={items.length}
+              onPage={setPage}
+            />
+          )
+        }
+      >
         {batches.isPending && <Skeleton />}
         {batches.isSuccess && total === 0 && (
           <EmptyState
+            icon={PAGE_ICONS.claims}
             title={t(state === 'ALL' ? 'emptyTitle' : 'nothingTitle')}
             text={t(state === 'ALL' ? 'emptyText' : 'nothingText')}
           />
@@ -111,7 +125,7 @@ export function ClaimsPage() {
             </thead>
             <tbody>
               {items.map((batch) => (
-                <tr key={batch.id} className="hover:bg-canvas/60 relative">
+                <tr key={batch.id} className="hover:bg-hover/50 relative">
                   <td className="whitespace-nowrap">
                     <Link
                       href={`/${company.slug}/claims/${batch.id}`}
@@ -159,25 +173,7 @@ export function ClaimsPage() {
             </tbody>
           </table>
         )}
-      </Panel>
-      {total > 0 && (
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          <p role="status" className="text-muted mr-auto">
-            {t('count', { count: total })}
-          </p>
-          {pages > 1 && (
-            <>
-              <span className="text-muted">{records('pageOf', { page, pages })}</span>
-              <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>
-                {records('previous')}
-              </Button>
-              <Button disabled={page >= pages} onClick={() => setPage(page + 1)}>
-                {records('next')}
-              </Button>
-            </>
-          )}
-        </div>
-      )}
+      </TablePanel>
     </Page>
   );
 }

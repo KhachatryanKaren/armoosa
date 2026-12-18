@@ -104,8 +104,8 @@ export function DispatchBoard() {
     <Page
       title={t('title')}
       text={format.day(day)}
-      actions={
-        <div className="flex w-full flex-wrap items-center gap-2">
+      toolbar={
+        <>
           <Button
             iconOnly
             aria-label={t('previousDay')}
@@ -157,24 +157,26 @@ export function DispatchBoard() {
               {`${t('runCount', { count: runs.length })} · ${t('trips', { count: tripCount })}`}
             </span>
           )}
-          <span className="ml-auto flex flex-wrap gap-2">
-            {can('runs:edit') && (
-              <Link href={addRun} className={buttonClasses('secondary', 'min-h-9 px-3.5')}>
-                <CalendarPlus aria-hidden className="size-4" />
-                {t('addRun')}
-              </Link>
-            )}
-            {can('trips:edit') && (
-              <Button
-                variant="primary"
-                onClick={() => router.push(hrefOf(NEW_TRIP), { scroll: false })}
-              >
-                <Plus aria-hidden className="size-4" />
-                {trips('add')}
-              </Button>
-            )}
-          </span>
-        </div>
+        </>
+      }
+      actions={
+        <>
+          {can('runs:edit') && (
+            <Link href={addRun} className={buttonClasses('secondary', 'min-h-9 px-3.5')}>
+              <CalendarPlus aria-hidden className="size-4" />
+              {t('addRun')}
+            </Link>
+          )}
+          {can('trips:edit') && (
+            <Button
+              variant="primary"
+              onClick={() => router.push(hrefOf(NEW_TRIP), { scroll: false })}
+            >
+              <Plus aria-hidden className="size-4" />
+              {trips('add')}
+            </Button>
+          )}
+        </>
       }
     >
       <Checkbox
@@ -503,7 +505,7 @@ function TripRow({ trip, board, href }: TripRowProps) {
     next !== undefined && next !== 'CANCELLED' && next !== 'SCHEDULED' && !isFinished(trip.status);
 
   return (
-    <li {...drag} className="hover:bg-canvas/60 relative flex flex-col gap-2 px-4 py-3">
+    <li {...drag} className="hover:bg-hover/50 relative flex flex-col gap-2 px-4 py-3">
       {drag.draggable && (
         <GripVertical aria-hidden className="text-muted absolute top-3.5 left-0.5 size-3.5" />
       )}

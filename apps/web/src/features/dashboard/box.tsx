@@ -43,7 +43,7 @@ export function OpenRow({ summary, isOpen = false, children }: OpenRowProps) {
     <details open={isOpen} className="group">
       <summary
         className={classes(
-          'hover:bg-canvas/60 flex cursor-pointer list-none items-center gap-3 px-5 py-3.5',
+          'hover:bg-hover/50 flex cursor-pointer list-none items-center gap-3 px-5 py-3.5',
           '[&::-webkit-details-marker]:hidden',
         )}
       >

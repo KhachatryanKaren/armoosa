@@ -7,6 +7,7 @@ import {
   openedChargeSchema,
   openedTripSchema,
   overviewSchema,
+  recordPageSchema,
   recordSchema,
   teamSchema,
   tripLogSchema,
@@ -263,6 +264,20 @@ describe('driver app', () => {
     dan = await driver('Dan');
     ids.run = await addRun();
     phone = await Phone.login(dan.email);
+  });
+
+  it('shows the office which drivers can open the driver app', async () => {
+    const driverId = await add('drivers', {
+      firstName: 'Nobody',
+      lastName: 'Invited',
+      urgentButton: false,
+      status: 'ACTIVE',
+    });
+    const response = await owner.get(path('records/drivers')).expect(200);
+    const { items } = recordPageSchema.parse(response.body);
+    const hasLogin = (id: string | null) => items.find((item) => item.id === id)?.hasLogin;
+    expect(hasLogin(dan.driverId)).toBe(true);
+    expect(hasLogin(driverId)).toBe(false);
   });
 
   it('signs in without cookies, renews the login and signs out', async () => {

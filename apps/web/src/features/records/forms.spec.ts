@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import messages from '../../../messages/en.json';
 import { fieldsOf, fromFormValues, RECORD_FORMS, toFormValues } from './forms';
+import { JOINED } from './joined';
 import { SECTIONS } from './sections';
 
 describe.each(RECORD_KINDS)('form of %s', (kind) => {
@@ -21,7 +22,10 @@ describe.each(RECORD_KINDS)('form of %s', (kind) => {
     expect(countedByApi.filter((name) => !(name in messages.fields))).toEqual([]);
     const secret = recordDefinition(kind).secret ?? [];
     const known = [...Object.keys(shape), ...countedByApi];
-    expect(columns.filter((name) => !known.includes(name) || secret.includes(name))).toEqual([]);
+    const shown = columns.flatMap((name) => JOINED[name]?.fields ?? [name]);
+    expect(shown.filter((name) => !known.includes(name) || secret.includes(name))).toEqual([]);
+    const labels = columns.map((name) => JOINED[name]?.label ?? name);
+    expect(labels.filter((name) => !(name in messages.fields))).toEqual([]);
   });
 
   it('has a text for every section, field and choice', () => {

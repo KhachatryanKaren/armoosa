@@ -37,6 +37,7 @@ export const RECORDS = {
   drivers: {
     area: 'drivers',
     input: schemas.driverSchema,
+    counted: ['hasLogin'],
     references: { homeGarageId: 'garages', usualVehicleId: 'vehicles' },
   },
   driverCredentials: {

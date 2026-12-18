@@ -14,7 +14,7 @@ export function SiteFooter() {
   const name = app('name');
   const link = 'text-muted hover:text-ink hover:underline';
   return (
-    <footer className="bg-canvas text-xs">
+    <footer className="bg-hover text-xs">
       <div className="mx-auto max-w-5xl px-5 md:px-8">
         <div className="grid gap-x-16 gap-y-10 py-12 md:grid-cols-[1fr_auto_auto]">
           <div className="max-w-2xl">

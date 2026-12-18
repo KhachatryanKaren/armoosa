@@ -81,7 +81,7 @@ export function SideBar() {
           type="button"
           title={t(narrow ? 'expand' : 'collapse')}
           aria-label={t(narrow ? 'expand' : 'collapse')}
-          className="text-muted hover:bg-canvas hover:text-ink grid size-9 place-items-center rounded-lg"
+          className="text-muted hover:bg-hover hover:text-ink grid size-9 place-items-center rounded-lg"
           onClick={() => setNarrow(!narrow)}
         >
           <Toggle aria-hidden className="size-4.5" />

@@ -1,5 +1,5 @@
 import { CarFront, UsersRound } from 'lucide-react';
-import { classes } from '@/components/classes';
+import { classes } from './classes';
 
 const initialsOf = (name: string): string => {
   const words = name.split(' ').filter((word) => word !== '');
@@ -18,12 +18,21 @@ const LOOKS: Readonly<Record<AvatarKind, string>> = {
 };
 
 /** The initials of a person, or the sign of a group or a trip. */
-export function Avatar({ name, kind = 'person' }: { name: string; kind?: AvatarKind }) {
+export function Avatar({
+  name,
+  kind = 'person',
+  small = false,
+}: {
+  name: string;
+  kind?: AvatarKind;
+  small?: boolean;
+}) {
   return (
     <span
       aria-hidden
       className={classes(
-        'grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold',
+        'grid shrink-0 place-items-center rounded-full font-semibold',
+        small ? 'size-7 text-[0.6875rem]' : 'size-9 text-xs',
         LOOKS[kind],
       )}
     >

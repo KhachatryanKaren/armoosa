@@ -32,7 +32,7 @@ export function FileDrop({ icon: Icon, label, hint, accept, disabled, onFile }: 
       }}
       className={classes(
         'focus-within:outline-accent flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed px-6 py-10 text-center focus-within:outline-2 focus-within:outline-offset-2',
-        isOver ? 'border-accent bg-accent-soft' : 'border-line hover:bg-canvas',
+        isOver ? 'border-accent bg-accent-soft' : 'border-line hover:bg-hover',
       )}
     >
       <Icon aria-hidden className="text-accent size-8" />

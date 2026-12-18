@@ -46,7 +46,7 @@ export function Attention({ overview }: { overview: Overview }) {
 
   const line = (name: 'alerts' | 'unassigned' | 'defects', count: number, rest: LineLook) =>
     count > 0 && (
-      <li key={name} className="hover:bg-canvas/60 relative flex items-center gap-3 px-5 py-3.5">
+      <li key={name} className="hover:bg-hover/50 relative flex items-center gap-3 px-5 py-3.5">
         <ChevronRight aria-hidden className="text-muted size-4 shrink-0" />
         <Line
           {...rest}
@@ -170,7 +170,7 @@ function Problems({ problems }: { problems: NonNullable<Overview['problems']> })
   return (
     <ul className="pb-2">
       {problems.map(({ id, type, severity, day, runName, description }) => (
-        <li key={id} className="hover:bg-canvas/60 relative py-2 pr-5 pl-12">
+        <li key={id} className="hover:bg-hover/50 relative py-2 pr-5 pl-12">
           <span className="flex items-center justify-between gap-3">
             <Link
               href={`/${company.slug}/dispatch?date=${day}`}
@@ -201,7 +201,7 @@ function Deadlines({ deadlines }: { deadlines: readonly Deadline[] }) {
       {deadlines.map(({ kind, recordId, name, field, date }) => {
         const daysLeft = daysBetween(format.today, date);
         return (
-          <li key={`${recordId}-${field}`} className="hover:bg-canvas/60 relative py-2 pr-5 pl-12">
+          <li key={`${recordId}-${field}`} className="hover:bg-hover/50 relative py-2 pr-5 pl-12">
             <span className="flex items-center justify-between gap-3">
               <Link
                 href={`/${company.slug}/${PAGES[kind]}${recordId}`}

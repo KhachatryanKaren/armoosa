@@ -5,9 +5,11 @@
 /* White cards on a cool grey page, with one blue for what can be pressed. */
 :root {
   color-scheme: light;
-  --canvas: #f5f7fb;
+  --canvas: #f9fafd;
   --surface: #ffffff;
-  --line: #dde2ea;
+  --line: #d5dae4;
+  /* Under the pointer. */
+  --hover: #f1f4f9;
   --ink: #111827;
   --muted: #5a6475;
   --accent: #2f54eb;
@@ -32,6 +34,7 @@
     --canvas: #0f1218;
     --surface: #171b24;
     --line: #2b3242;
+    --hover: #202634;
     --ink: #e8ebf2;
     --muted: #9aa4b6;
     --accent: #7c98ff;
@@ -54,6 +57,7 @@
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-line: var(--line);
+  --color-hover: var(--hover);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
@@ -184,17 +188,17 @@
 
   /* A round button that fills in a usual value. */
   .chip {
-    @apply border-line bg-surface hover:bg-canvas rounded-full border font-semibold transition-colors;
+    @apply border-line bg-surface hover:bg-hover rounded-full border font-semibold transition-colors;
   }
 
   .data-table {
     @apply w-full border-collapse text-left;
   }
   .data-table th {
-    @apply text-muted border-line border-b px-5 py-3 text-xs font-semibold tracking-wider whitespace-nowrap uppercase;
+    @apply text-muted border-line bg-canvas/60 border-b px-5 py-3 text-xs font-semibold tracking-wider whitespace-nowrap uppercase;
   }
   .data-table td {
-    @apply border-line border-b px-5 py-3.5 align-top;
+    @apply border-line border-b px-5 py-3 align-middle;
   }
   .data-table .choice-cell {
     @apply w-0 pr-0;

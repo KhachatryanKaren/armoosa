@@ -121,16 +121,9 @@
     "signOut": "Sign out",
     "switch": "Switch company",
     "appearance": "Appearance",
-    "themes": {
-      "light": "Light",
-      "dark": "Dark"
-    },
-    "theme": {
-      "light": "Use light theme",
-      "dark": "Use dark theme"
-    },
     "open": "Your profile",
-    "profile": "Profile and security"
+    "profile": "Profile and security",
+    "matchSystem": "Match system"
   },
   "dashboard": {
     "title": "Overview",
@@ -234,7 +227,7 @@
     }
   },
   "records": {
-    "search": "Search",
+    "search": "Search…",
     "anyStatus": "All statuses",
     "total": "{count, plural, =0 {No records} one {# record} other {# records}}",
     "nothingFound": "Nothing found",
@@ -295,6 +288,23 @@
     "hidden": {
       "INACTIVE": "{count, plural, one {# inactive record is} other {# inactive records are}} hidden. Turn on “Show inactive” to see {count, plural, one {it} other {them}}.",
       "RETIRED": "{count, plural, one {# retired record is} other {# retired records are}} hidden. Turn on “Show retired” to see {count, plural, one {it} other {them}}."
+    },
+    "alert": "Alert",
+    "hasLogin": "Has access",
+    "noLogin": "No access",
+    "noLimit": "Unlimited",
+    "hours": "{from} – {to}",
+    "hoursOverNight": "{from} – {to} (next day)",
+    "capacity": {
+      "ambulatorySeats": "{count} amb",
+      "wheelchairPositions": "{count} WC",
+      "stretcherPositions": "{count} stretcher"
+    },
+    "validity": {
+      "active": "Active",
+      "expired": "Expired",
+      "usedUp": "Used up",
+      "later": "Not yet valid"
     }
   },
   "errors": {
@@ -924,7 +934,12 @@
     "pickupOdometer": "Odometer at pickup",
     "dropoffOdometer": "Odometer at drop-off",
     "unsignedReason": "Why there is no signature",
-    "tripOdometer": "Odometer at each stop"
+    "tripOdometer": "Odometer at each stop",
+    "address": "Address",
+    "hasLogin": "Driver app",
+    "capacity": "Capacity",
+    "workHours": "Hours",
+    "destination": "Destination"
   },
   "fieldHints": {
     "alert": "Dispatchers and drivers see this.",
@@ -1159,7 +1174,10 @@
       "driverText": "What the driver app asks for on the drivers' phones.",
       "speed": "Speed monitoring",
       "speedText": "The phone of the driver measures the speed during a shift. Dispatch gets an alert above the limit."
-    }
+    },
+    "explain": "About {name}",
+    "addState": "Add a state…",
+    "removeState": "Remove {state}"
   },
   "audit": {
     "title": "Change history",
@@ -1254,11 +1272,10 @@
     "firstName": "First name",
     "lastName": "Last name",
     "role": "Role",
-    "access": "Access",
+    "access": "Can open",
     "actions": "Actions",
     "everything": "Everything",
     "driverApp": "Driver: {name}",
-    "rights": "{count, plural, =0 {No rights} one {# right} other {# rights}}",
     "change": "Change access",
     "waiting": "Waiting invitations",
     "validUntil": "Valid until {time}",
@@ -1340,7 +1357,8 @@
       "test": "Test mode: no real email was sent. Send this link to {email} yourself.",
       "off": "The invitation is ready. Send this link to {email} yourself.",
       "failed": "The invitation is ready, but the email could not be sent. Send this link to {email} yourself."
-    }
+    },
+    "noPages": "No pages"
   },
   "trips": {
     "title": "Trips",
@@ -2077,8 +2095,7 @@
       "authorization": "Authorization",
       "codes": "Codes"
     },
-    "balanceShort": "Balance",
-    "count": "{count, plural, one {# invoice} other {# invoices}}"
+    "balanceShort": "Balance"
   },
   "reports": {
     "title": "Reports",
@@ -3010,8 +3027,7 @@
       "batches": "Batches",
       "new": "New claims",
       "setup": "Set-up"
-    },
-    "count": "{count, plural, one {# batch} other {# batches}}"
+    }
   },
   "tripLog": {
     "title": "Trip log",

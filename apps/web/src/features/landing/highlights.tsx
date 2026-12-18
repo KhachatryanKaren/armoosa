@@ -58,7 +58,7 @@ export function Highlights() {
         <span className="text-muted">{t(`${shown}.text`)}</span>
       </p>
       <div className="mt-6 flex items-center justify-center gap-3">
-        <div role="group" aria-label={t('pages')} className="bg-canvas flex rounded-full p-1">
+        <div role="group" aria-label={t('pages')} className="bg-hover flex rounded-full p-1">
           {NAMES.map((name) => (
             <button
               key={name}
@@ -91,7 +91,7 @@ export function Highlights() {
           type="button"
           aria-label={t(plays ? 'pause' : 'play')}
           title={t(plays ? 'pause' : 'play')}
-          className="bg-canvas hover:bg-line grid size-11 shrink-0 place-items-center rounded-full transition-colors motion-reduce:hidden"
+          className="bg-hover hover:bg-line grid size-11 shrink-0 place-items-center rounded-full transition-colors motion-reduce:hidden"
           onClick={() => setPlays(!plays)}
         >
           {plays ? (

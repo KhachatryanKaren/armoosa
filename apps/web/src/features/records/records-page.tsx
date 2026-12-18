@@ -5,6 +5,7 @@ import {
   RECORD_PERIODS,
   recordDefinition,
   retiredStatusOf,
+  type RecordItem,
   type RecordKind,
   type RecordPeriod,
 } from '@armoosa/contracts';
@@ -16,6 +17,7 @@ import {
   History,
   Pencil,
   Plus,
+  SearchX,
   Trash2,
   UserRoundCog,
   type LucideIcon,
@@ -25,25 +27,28 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
-import { Button } from '@/components/button';
+import { Button, buttonClasses } from '@/components/button';
 import { classes } from '@/components/classes';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { SearchInput, Select, Switch } from '@/components/field';
-import { Page, Panel } from '@/components/layout';
+import { Page } from '@/components/layout';
 import { ACTIONS_CELL, rowButton, RowMenu, RowMenuLink } from '@/components/row-menu';
 import { ChoiceCell, ChoiceHead, useRowChoice } from '@/components/row-choice';
 import { Sheet } from '@/components/sheet';
+import { Pager, TablePanel } from '@/components/table-panel';
 import { useCompany } from '@/features/auth/session';
 import { DriverDispatchers } from '@/features/dispatchers/dispatcher-form';
 import { ImportRecords } from '@/features/import/import-records';
 import { CancelPlanned } from '@/features/schedules/cancel-planned';
 import { CreatePlanned, isPlanKind } from '@/features/schedules/create-planned';
 import { UpdateRuns, useHasDifferences } from '@/features/schedules/update-runs';
+import { PAGE_ICONS } from '@/features/shell/page-icons';
 import { OdometerHistory } from '@/features/vehicles/odometer-history';
 import { useDebounced } from '@/lib/use-debounced';
 import { useErrorText } from '@/lib/use-error-text';
 import { DriverChoice, useCanChooseDrivers } from './driver-choice';
 import { fieldsOf, RECORD_FORMS } from './forms';
+import { JOINED } from './joined';
 import { useRecord, useRecords } from './queries';
 import { RecordForm } from './record-form';
 import { RecordValue } from './record-value';
@@ -135,7 +140,7 @@ export function RecordsPage({ section }: { section: Section }) {
                 'rounded-lg px-3 py-1.5 font-semibold whitespace-nowrap transition-colors',
                 tab === kind
                   ? 'bg-accent text-accent-ink'
-                  : 'text-muted hover:bg-canvas hover:text-ink',
+                  : 'text-muted hover:bg-hover hover:text-ink',
               )}
             >
               {kinds(`${tab}.title`)}
@@ -145,8 +150,10 @@ export function RecordsPage({ section }: { section: Section }) {
       )}
       <RecordList
         key={kind}
+        section={section}
         kind={kind}
         hrefOf={address}
+        mayEdit={mayEdit}
         actions={
           mayEdit && (
             <div className="flex flex-wrap gap-2 lg:ml-auto">
@@ -177,13 +184,15 @@ export function RecordsPage({ section }: { section: Section }) {
 }
 
 interface RecordListProps {
+  readonly section: Section;
   readonly kind: RecordKind;
   readonly hrefOf: (id: string, task?: Task) => string;
+  readonly mayEdit: boolean;
   /** Buttons at the end of the filters. */
   readonly actions: ReactNode;
 }
 
-function RecordList({ kind, hrefOf, actions }: RecordListProps) {
+function RecordList({ section, kind, hrefOf, mayEdit, actions }: RecordListProps) {
   const t = useTranslations('records');
   const kinds = useTranslations('recordKinds');
   const text = useRecordText();
@@ -207,13 +216,22 @@ function RecordList({ kind, hrefOf, actions }: RecordListProps) {
   const statuses = statusSchema instanceof z.ZodEnum ? statusSchema.options : [];
   const retired = retiredStatusOf(kind);
   const specs = [...fieldsOf(kind), ...(RECORD_FORMS[kind].counted ?? [])];
-  const columns = RECORD_FORMS[kind].columns.flatMap((name) =>
-    specs.filter((spec) => spec.name === name),
-  );
-  const { tasks, names: taskNames } = useTasks(kind);
-  const mayEdit = useCompany().can(`${recordDefinition(kind).area}:edit` as never);
-  const filtered = search !== '' || status !== '' || (hasDays && period !== 'ALL');
   const { items = [], total = 0, pageSize = 1, hidden = 0, names = {} } = records.data ?? {};
+  const columns = RECORD_FORMS[kind].columns.flatMap((name) => {
+    const joined = JOINED[name];
+    const spec = specs.find((one) => one.name === name);
+    if (joined !== undefined) {
+      const show = (item: RecordItem) => <joined.Value item={item} />;
+      return [{ name, label: text.field(joined.label), show }];
+    }
+    if (spec === undefined) {
+      return [];
+    }
+    const show = (item: RecordItem) => <RecordValue spec={spec} item={item} names={names} />;
+    return [{ name, label: text.field(name), show }];
+  });
+  const { tasks, names: taskNames } = useTasks(kind);
+  const filtered = search !== '' || status !== '' || (hasDays && period !== 'ALL');
   const canChooseDrivers = useCanChooseDrivers();
   const canChoose = kind === 'drivers' && canChooseDrivers;
   const choice = useRowChoice(items);
@@ -224,7 +242,7 @@ function RecordList({ kind, hrefOf, actions }: RecordListProps) {
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <SearchInput
           label={t('search')}
@@ -290,10 +308,25 @@ function RecordList({ kind, hrefOf, actions }: RecordListProps) {
       </div>
 
       {records.isError && <Notice tone="danger">{errorText(records.error)}</Notice>}
-      <Panel className={classes('overflow-x-auto', records.isPlaceholderData && 'opacity-70')}>
+      <TablePanel
+        isOld={records.isPlaceholderData}
+        footer={
+          records.data !== undefined &&
+          total > 0 && (
+            <Pager
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              shown={items.length}
+              onPage={setPage}
+            />
+          )
+        }
+      >
         {records.isPending && <Skeleton />}
         {records.data !== undefined && total === 0 && (
           <EmptyState
+            icon={filtered ? SearchX : PAGE_ICONS[section]}
             title={filtered || hidden > 0 ? t('nothingFound') : kinds(`${kind}.emptyTitle`)}
             text={
               hidden > 0 && retired !== undefined
@@ -302,16 +335,28 @@ function RecordList({ kind, hrefOf, actions }: RecordListProps) {
                   ? t('nothingFoundText')
                   : kinds(`${kind}.emptyText`)
             }
-          />
+          >
+            {mayEdit && !filtered && hidden === 0 && (
+              <Link
+                href={hrefOf(NEW)}
+                scroll={false}
+                prefetch={false}
+                className={buttonClasses('primary', 'min-h-9 px-3.5')}
+              >
+                <Plus aria-hidden className="size-4" />
+                {kinds(`${kind}.add`)}
+              </Link>
+            )}
+          </EmptyState>
         )}
         {items.length > 0 && (
           <table className="data-table">
             <thead>
               <tr>
                 {canChoose && <ChoiceHead choice={choice} />}
-                {columns.map(({ name }) => (
+                {columns.map(({ name, label }) => (
                   <th key={name} scope="col">
-                    {text.field(name)}
+                    {label}
                   </th>
                 ))}
                 <th scope="col" className={ACTIONS_CELL}>
@@ -321,7 +366,7 @@ function RecordList({ kind, hrefOf, actions }: RecordListProps) {
             </thead>
             <tbody>
               {items.map((item) => (
-                <tr key={item.id} className="hover:bg-canvas/60 relative">
+                <tr key={item.id} className="hover:bg-hover/50 relative">
                   {canChoose && (
                     <ChoiceCell
                       choice={choice}
@@ -331,20 +376,20 @@ function RecordList({ kind, hrefOf, actions }: RecordListProps) {
                         .join(' ')}
                     />
                   )}
-                  {columns.map((spec, index) => (
-                    <td key={spec.name} data-label={text.field(spec.name)}>
+                  {columns.map(({ name, label, show }, index) => (
+                    <td key={name} data-label={label}>
                       {index === 0 ? (
                         // The link covers the whole row, so the row is easy to hit.
                         <Link
                           href={hrefOf(item.id)}
                           scroll={false}
                           prefetch={false}
-                          className="font-medium after:absolute after:inset-0"
+                          className="after:absolute after:inset-0"
                         >
-                          <RecordValue spec={spec} item={item} names={names} />
+                          {show(item)}
                         </Link>
                       ) : (
-                        <RecordValue spec={spec} item={item} names={names} />
+                        show(item)
                       )}
                     </td>
                   ))}
@@ -396,30 +441,8 @@ function RecordList({ kind, hrefOf, actions }: RecordListProps) {
             </tbody>
           </table>
         )}
-      </Panel>
+      </TablePanel>
       {canChoose && <DriverChoice choice={choice} />}
-      {records.data !== undefined && total > 0 && (
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          <p role="status" className="text-muted mr-auto">
-            {t('showing', {
-              from: (page - 1) * pageSize + 1,
-              to: (page - 1) * pageSize + items.length,
-              total,
-            })}
-          </p>
-          {pages > 1 && (
-            <>
-              <span className="text-muted">{t('pageOf', { page, pages })}</span>
-              <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>
-                {t('previous')}
-              </Button>
-              <Button disabled={page >= pages} onClick={() => setPage(page + 1)}>
-                {t('next')}
-              </Button>
-            </>
-          )}
-        </div>
-      )}
     </div>
   );
 }

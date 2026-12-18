@@ -41,7 +41,7 @@ interface RecordForm {
   /** Three fields in a row, for a long form. */
   readonly isWide?: boolean;
   readonly sections: readonly FormSection[];
-  /** Fields shown in the list. The first one opens the record. */
+  /** Fields or `JOINED` columns shown in the list. The first one opens the record. */
   readonly columns: readonly string[];
   /** Columns that the API counts. They are not in the form. */
   readonly counted?: readonly FieldSpec[];
@@ -89,7 +89,15 @@ const placeFields = (side: 'pickup' | 'dropoff') => [
 export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
   members: {
     isWide: true,
-    columns: ['lastName', 'firstName', 'birthDate', 'memberNumber', 'phone', 'payerId', 'status'],
+    columns: [
+      'member',
+      'birthDate',
+      'memberNumber',
+      'phone',
+      'levelOfServiceId',
+      'payerId',
+      'status',
+    ],
     defaults: {
       ...ACTIVE,
       sex: 'UNKNOWN',
@@ -121,7 +129,8 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
     ],
   },
   drivers: {
-    columns: ['lastName', 'firstName', 'phone', 'usualVehicleId', 'licenseExpiresOn', 'status'],
+    columns: ['driver', 'phone', 'usualVehicleId', 'licenseExpiresOn', 'status', 'driverApp'],
+    counted: of('check')('hasLogin'),
     defaults: { ...ACTIVE, urgentButton: true },
     sections: [
       section(
@@ -159,8 +168,9 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
     columns: [
       'fleetNumber',
       'plate',
-      'model',
-      'wheelchairPositions',
+      'capacity',
+      'hasLift',
+      'groupId',
       'garageId',
       'inspectionDueOn',
       'status',
@@ -218,7 +228,7 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
     ],
   },
   garages: {
-    columns: ['name', 'type', 'street', 'city', 'spaces'],
+    columns: ['name', 'type', 'address', 'spaces'],
     defaults: { type: 'GARAGE' },
     sections: [
       section('details', text('name'), choice('type'), number('spaces')),
@@ -232,7 +242,7 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
     sections: [section('details', text('name'), of('color')('color'), area('notes'))],
   },
   facilities: {
-    columns: ['name', 'type', 'street', 'city', 'phone', 'status'],
+    columns: ['name', 'type', 'address', 'phone', 'status'],
     defaults: ACTIVE,
     sections: [
       section('details', text('name'), choice('type', 'status'), number('stopMinutes')),
@@ -241,7 +251,15 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
     ],
   },
   levelsOfService: {
-    columns: ['name', 'code', 'positionType', 'requiresLift', 'maxWeightLb', 'status'],
+    columns: [
+      'name',
+      'code',
+      'positionType',
+      'capacityUnits',
+      'requiresLift',
+      'requiresAttendant',
+      'status',
+    ],
     defaults: {
       ...ACTIVE,
       capacityUnits: '1',
@@ -274,7 +292,7 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
     ],
   },
   payers: {
-    columns: ['name', 'type', 'rateScheduleId', 'requiresAuthorization', 'phone', 'status'],
+    columns: ['name', 'type', 'requiresAuthorization', 'rateScheduleId', 'phone', 'status'],
     defaults: {
       ...ACTIVE,
       requiresAuthorization: false,
@@ -369,15 +387,7 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
     ],
   },
   authorizations: {
-    columns: [
-      'number',
-      'memberId',
-      'payerId',
-      'validFrom',
-      'validTo',
-      'tripsAuthorized',
-      'tripsLeft',
-    ],
+    columns: ['memberId', 'number', 'payerId', 'validTo', 'authorizedTrips', 'validity'],
     counted: of('left')('tripsLeft'),
     defaults: { isOwnNumber: false, ambulanceReason: 'NO_AMBULANCE' },
     sections: [
@@ -388,7 +398,7 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
         check('isOwnNumber'),
         reference('levelOfServiceId'),
         date('validFrom'),
-        deadline('validTo'),
+        date('validTo'),
         number('tripsAuthorized'),
         text('diagnosisCodes'),
         area('notes'),
@@ -403,7 +413,7 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
     ],
   },
   maintenance: {
-    columns: ['service', 'vehicleId', 'doneOn', 'cost', 'vendor', 'nextDueOn'],
+    columns: ['doneOn', 'vehicleId', 'service', 'cost', 'vendor', 'nextDueOn'],
     defaults: {},
     sections: [
       section(
@@ -450,16 +460,7 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
     ],
   },
   runs: {
-    columns: [
-      'name',
-      'unitId',
-      'serviceDate',
-      'startTime',
-      'endTime',
-      'driverId',
-      'vehicleId',
-      'status',
-    ],
+    columns: ['name', 'unitId', 'serviceDate', 'workHours', 'driverId', 'vehicleId', 'status'],
     defaults: { status: 'PLANNED', attendants: '0', startTime: '06:00', endTime: '14:00' },
     sections: [
       section(
@@ -490,9 +491,9 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
       'memberId',
       'weekdays',
       'pickupTime',
-      'dropoffLabel',
-      'returnTrip',
-      'validTo',
+      'appointmentTime',
+      'destination',
+      'wayBack',
       'status',
     ],
     defaults: { ...ACTIVE, returnTrip: 'NONE', escorts: '0', careAttendants: '0' },
@@ -512,7 +513,7 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
     ],
   },
   runSchedules: {
-    columns: ['name', 'weekdays', 'startTime', 'endTime', 'unitId', 'driverId', 'status'],
+    columns: ['name', 'weekdays', 'workHours', 'unitId', 'driverId', 'status'],
     defaults: { ...ACTIVE, attendants: '0', startTime: '06:00', endTime: '14:00' },
     sections: [
       section('details', text('name'), choice('status')),

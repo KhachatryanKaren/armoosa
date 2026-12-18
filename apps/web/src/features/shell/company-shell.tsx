@@ -97,7 +97,7 @@ export function CompanyShell({ slug, children }: CompanyShellProps) {
           )}
           <div className="flex min-w-0 flex-1 flex-col">
             <TopBar onMenu={() => setMenuOpen(true)} />
-            <main className="min-w-0 flex-1">{children}</main>
+            <main className="flex min-w-0 flex-1 flex-col print:block">{children}</main>
           </div>
           <AlertToast />
           <LiveChanges />

@@ -154,7 +154,7 @@ function AuditRow({ event }: { event: AuditEvent }) {
   return (
     <li>
       <details className="group">
-        <summary className="hover:bg-canvas/60 flex list-none flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
+        <summary className="hover:bg-hover/50 flex list-none flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
           <Badge tone={TONES[event.action]}>{t(`actions.${event.action}`)}</Badge>
           <span className="font-medium">
             {t.has(`entities.${event.entityType}` as never)

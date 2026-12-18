@@ -63,7 +63,7 @@ interface Storage {
     tx: Transaction,
     companyId: string,
     rows: readonly Row[],
-  ) => Promise<ReadonlyMap<string, Readonly<Record<string, number | null>>>>;
+  ) => Promise<ReadonlyMap<string, Readonly<Record<string, number | boolean | null>>>>;
 }
 
 /** `null` when the payer gave no limit. */
@@ -87,6 +87,16 @@ async function countTripsLeft(tx: Transaction, companyId: string, rows: readonly
       },
     ]),
   );
+}
+
+/** Which drivers can open the driver app. */
+async function findLogins(tx: Transaction, companyId: string, rows: readonly Row[]) {
+  const ids = rows.map(({ id }) => id);
+  const logins = await tx.membership.findMany({
+    where: { companyId, driverId: { in: ids } },
+    select: { driverId: true },
+  });
+  return new Map(ids.map((id) => [id, { hasLogin: logins.some((row) => row.driverId === id) }]));
 }
 
 const VEHICLE_SEARCH = ['vehicle.fleetNumber', 'vehicle.plate'];
@@ -154,6 +164,7 @@ export const STORAGE: Readonly<Record<RecordKind, Storage>> = {
     search: ['firstName', 'lastName', 'employeeNumber', 'phone', 'email'],
     orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
     unique: ['employeeNumber'],
+    count: findLogins,
   },
   driverCredentials: {
     table: 'driverCredential',

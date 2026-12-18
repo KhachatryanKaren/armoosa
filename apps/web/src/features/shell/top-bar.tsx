@@ -6,18 +6,22 @@ import {
   LogOut,
   Menu,
   MessageSquare,
+  Monitor,
   Moon,
   Settings,
   Sun,
   UserRound,
+  type LucideIcon,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { classes } from '@/components/classes';
+import { Badge } from '@/components/feedback';
 import { useCompany, useSession, useSignOut } from '@/features/auth/session';
 import { useUnread } from '@/features/messages/queries';
-import { setTheme, useTheme } from '@/lib/display';
+import { setTheme, useThemeChoice, type ThemeChoice } from '@/lib/display';
 import { useFormat } from '@/lib/format';
 import { AlertBell } from './alert-bell';
 import { Count, iconButton } from './icon-button';
@@ -63,17 +67,25 @@ function MessageBubble() {
   );
 }
 
+const THEMES: readonly (readonly [ThemeChoice, LucideIcon])[] = [
+  ['light', Sun],
+  ['dark', Moon],
+  ['system', Monitor],
+];
+
 function Account() {
   const t = useTranslations('account');
   const shell = useTranslations('shell');
   const items = useTranslations('navigation.items');
   const signOut = useSignOut();
-  const theme = useTheme();
+  const roles = useTranslations('companies.roles');
+  const themes = useTranslations('theme');
+  const theme = useThemeChoice();
   const { user, company, can } = useCompany();
   const severalCompanies = (useSession().data?.companies.length ?? 0) > 1;
   const { box, isOpen, toggle, close } = usePopover();
 
-  const row = 'hover:bg-canvas flex min-h-10 w-full items-center gap-3 rounded-lg px-3 font-medium';
+  const row = 'hover:bg-hover flex min-h-10 w-full items-center gap-3 rounded-lg px-3 font-medium';
   return (
     <div ref={box} className="relative">
       <button
@@ -90,8 +102,11 @@ function Account() {
         <div className="border-line bg-surface absolute right-0 z-30 mt-2 w-72 rounded-xl border p-2 shadow-xl">
           <div className="border-line mb-2 border-b px-3 pt-1 pb-3">
             <p className="truncate font-semibold">{`${user.firstName} ${user.lastName}`}</p>
-            {company.jobTitle !== null && <p className="truncate text-xs">{company.jobTitle}</p>}
             <p className="text-muted truncate text-xs">{user.email}</p>
+            <p className="mt-1.5 flex items-center gap-2">
+              <span className="text-muted truncate text-xs">{company.name}</span>
+              <Badge tone="accent">{company.jobTitle ?? roles(company.role)}</Badge>
+            </p>
           </div>
           <Link href={`/${company.slug}/account`} className={row} onClick={close}>
             <UserRound aria-hidden className="text-muted size-4.5" />
@@ -103,25 +118,29 @@ function Account() {
               {items('settings')}
             </Link>
           )}
-          <div className="border-line my-2 border-t px-3 pt-2">
-            <p className="text-muted text-[0.6875rem] font-semibold tracking-wider uppercase">
+          <fieldset className="border-line my-2 border-y py-2">
+            <legend className="sr-only">{themes('title')}</legend>
+            <p
+              aria-hidden
+              className="text-muted px-3 pb-1 text-[0.6875rem] font-semibold tracking-wider uppercase"
+            >
               {t('appearance')}
             </p>
-            <div className="mt-1.5 flex gap-1">
-              {(['light', 'dark'] as const).map((choice) => (
-                <button
-                  key={choice}
-                  type="button"
-                  aria-pressed={theme === choice}
-                  className="hover:bg-canvas aria-pressed:bg-accent-soft aria-pressed:text-accent flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg font-medium"
-                  onClick={() => setTheme(choice)}
-                >
-                  {theme === choice && <Check aria-hidden className="size-4" />}
-                  {t(`themes.${choice}`)}
-                </button>
-              ))}
-            </div>
-          </div>
+            {THEMES.map(([choice, Icon]) => (
+              <label key={choice} className={classes(row, 'has-focus-visible:outline-2')}>
+                <input
+                  type="radio"
+                  name="account-theme"
+                  className="sr-only"
+                  checked={theme === choice}
+                  onChange={() => setTheme(choice)}
+                />
+                <Icon aria-hidden className="text-muted size-4.5" />
+                {choice === 'system' ? t('matchSystem') : themes(choice)}
+                {theme === choice && <Check aria-hidden className="text-accent ml-auto size-4" />}
+              </label>
+            ))}
+          </fieldset>
           {severalCompanies && (
             <Link href="/companies" className={row}>
               <ArrowLeftRight aria-hidden className="text-muted size-4.5" />
@@ -140,12 +159,8 @@ function Account() {
 
 /** The bar over every page: where you are, the time there, alerts and your account. */
 export function TopBar({ onMenu }: { onMenu: () => void }) {
-  const t = useTranslations('account');
   const shell = useTranslations('shell');
-  const theme = useTheme();
   const { company, can } = useCompany();
-  const nextTheme = theme === 'dark' ? 'light' : 'dark';
-  const ThemeIcon = theme === 'dark' ? Sun : Moon;
 
   return (
     <header className="border-line bg-surface sticky top-0 z-20 flex h-14 items-center gap-3 border-b px-4 md:px-6 print:hidden">
@@ -172,15 +187,6 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
         <span aria-hidden className="bg-line mx-2 h-6 w-px max-sm:hidden" />
         <MessageBubble />
         {can('dispatch:view') && <AlertBell />}
-        <button
-          type="button"
-          title={t(`theme.${nextTheme}`)}
-          aria-label={t(`theme.${nextTheme}`)}
-          className={iconButton}
-          onClick={() => setTheme(nextTheme)}
-        >
-          <ThemeIcon aria-hidden className="size-5" />
-        </button>
         <span className="ml-1.5">
           <Account />
         </span>

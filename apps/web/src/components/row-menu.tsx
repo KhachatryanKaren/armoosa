@@ -100,7 +100,7 @@ export function RowMenuLink({ href, icon: Icon, isDanger = false, children }: Ro
       prefetch={false}
       className={classes(
         'flex min-h-10 items-center gap-3 rounded-lg px-3 font-medium whitespace-nowrap',
-        isDanger ? 'text-danger hover:bg-danger-soft' : 'hover:bg-canvas',
+        isDanger ? 'text-danger hover:bg-danger-soft' : 'hover:bg-hover',
       )}
       onClick={({ currentTarget }) =>
         currentTarget.closest<HTMLElement>('[popover]')?.hidePopover()

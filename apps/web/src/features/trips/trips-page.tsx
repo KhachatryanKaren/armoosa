@@ -7,14 +7,15 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/button';
-import { classes } from '@/components/classes';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { SearchInput, Select } from '@/components/field';
-import { Page, Panel } from '@/components/layout';
+import { Page } from '@/components/layout';
 import { ACTIONS_CELL, rowButton, RowMenu, RowMenuLink } from '@/components/row-menu';
 import { ChoiceCell, ChoiceHead, useRowChoice } from '@/components/row-choice';
+import { Pager, TablePanel } from '@/components/table-panel';
 import { useCompany } from '@/features/auth/session';
 import { ImportTrips } from '@/features/import/import-trips';
+import { PAGE_ICONS } from '@/features/shell/page-icons';
 import { addDays, useFormat } from '@/lib/format';
 import { useDebounced } from '@/lib/use-debounced';
 import { useErrorText } from '@/lib/use-error-text';
@@ -150,10 +151,30 @@ export function TripsPage() {
       }
     >
       {trips.isError && <Notice tone="danger">{errorText(trips.error)}</Notice>}
-      <Panel className={classes('overflow-x-auto', trips.isPlaceholderData && 'opacity-70')}>
+      <TablePanel
+        isOld={trips.isPlaceholderData}
+        footer={
+          trips.data !== undefined && (
+            <Pager
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              shown={items.length}
+              onPage={setPage}
+            />
+          )
+        }
+      >
         {trips.isPending && <Skeleton />}
         {trips.isSuccess && total === 0 && (
-          <EmptyState title={t('emptyTitle')} text={t('emptyText')} />
+          <EmptyState icon={PAGE_ICONS.trips} title={t('emptyTitle')} text={t('emptyText')}>
+            {can('trips:edit') && (
+              <Button variant="primary" onClick={() => open(NEW_TRIP)}>
+                <Plus aria-hidden className="size-4" />
+                {t('add')}
+              </Button>
+            )}
+          </EmptyState>
         )}
         {items.length > 0 && (
           <table className="data-table">
@@ -177,7 +198,7 @@ export function TripsPage() {
             </thead>
             <tbody>
               {items.map((trip) => (
-                <tr key={trip.id} className="hover:bg-canvas/60 relative">
+                <tr key={trip.id} className="hover:bg-hover/50 relative">
                   {canChoose && (
                     <ChoiceCell choice={choice} id={trip.id} name={`#${trip.number}`} />
                   )}
@@ -203,7 +224,7 @@ export function TripsPage() {
                       href={hrefOf(trip.id)}
                       scroll={false}
                       prefetch={false}
-                      className="font-medium whitespace-nowrap after:absolute after:inset-0"
+                      className="whitespace-nowrap after:absolute after:inset-0"
                     >
                       {trip.memberName}
                     </Link>
@@ -265,34 +286,8 @@ export function TripsPage() {
             </tbody>
           </table>
         )}
-      </Panel>
+      </TablePanel>
       {canChoose && <TripChoice choice={choice} />}
-      {(trips.data !== undefined || pages > 1) && (
-        <div className="flex items-center justify-end gap-3">
-          {trips.data !== undefined && (
-            <p role="status" className="text-muted mr-auto">
-              {total === 0
-                ? records('total', { count: 0 })
-                : records('showing', {
-                    from: (page - 1) * pageSize + 1,
-                    to: (page - 1) * pageSize + items.length,
-                    total,
-                  })}
-            </p>
-          )}
-          {pages > 1 && (
-            <>
-              <span className="text-muted">{records('pageOf', { page, pages })}</span>
-              <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>
-                {records('previous')}
-              </Button>
-              <Button disabled={page >= pages} onClick={() => setPage(page + 1)}>
-                {records('next')}
-              </Button>
-            </>
-          )}
-        </div>
-      )}
       {opened !== null && (
         <TripSheet
           key={`${opened}-${task}`}

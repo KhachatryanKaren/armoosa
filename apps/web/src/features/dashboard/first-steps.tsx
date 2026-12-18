@@ -30,7 +30,7 @@ export function FirstSteps({ steps }: { steps: NonNullable<Overview['firstSteps'
       </header>
       <ol className="divide-line divide-y">
         {steps.map(({ name, isDone }, index) => (
-          <li key={name} className="hover:bg-canvas/60 relative flex items-start gap-3.5 px-4 py-3">
+          <li key={name} className="hover:bg-hover/50 relative flex items-start gap-3.5 px-4 py-3">
             <span
               className={classes(
                 'mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums',

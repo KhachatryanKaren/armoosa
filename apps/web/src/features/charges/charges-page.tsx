@@ -7,12 +7,13 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/button';
-import { classes } from '@/components/classes';
 import { Badge, EmptyState, Notice, Skeleton } from '@/components/feedback';
-import { Input, Select } from '@/components/field';
-import { Page, Panel } from '@/components/layout';
+import { SearchInput, Select } from '@/components/field';
+import { Page } from '@/components/layout';
+import { Pager, TablePanel } from '@/components/table-panel';
 import { useCompany } from '@/features/auth/session';
 import { TripStatusBadge } from '@/features/trips/trip-status';
+import { PAGE_ICONS } from '@/features/shell/page-icons';
 import { addDays, lastMonth, useFormat } from '@/lib/format';
 import { useDebounced } from '@/lib/use-debounced';
 import { useErrorText } from '@/lib/use-error-text';
@@ -90,14 +91,11 @@ export function ChargesPage() {
       }
       toolbar={
         <>
-          <Input
-            type="search"
-            aria-label={trips('search')}
-            placeholder={trips('search')}
-            className="max-w-xs"
+          <SearchInput
+            label={trips('search')}
             value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
+            onChange={(value) => {
+              setSearch(value);
               setPage(1);
             }}
           />
@@ -157,10 +155,24 @@ export function ChargesPage() {
         </div>
       )}
       {charges.isError && <Notice tone="danger">{errorText(charges.error)}</Notice>}
-      <Panel className={classes('overflow-x-auto', charges.isPlaceholderData && 'opacity-70')}>
+      <TablePanel
+        isOld={charges.isPlaceholderData}
+        footer={
+          total > 0 && (
+            <Pager
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              shown={items.length}
+              onPage={setPage}
+            />
+          )
+        }
+      >
         {charges.isPending && <Skeleton />}
         {charges.isSuccess && total === 0 && (
           <EmptyState
+            icon={PAGE_ICONS.charges}
             title={t(state === 'TODO' ? 'doneTitle' : 'emptyTitle')}
             text={t(state === 'TODO' ? 'doneText' : 'emptyText')}
           />
@@ -181,13 +193,13 @@ export function ChargesPage() {
             </thead>
             <tbody>
               {items.map(({ trip, charge }) => (
-                <tr key={trip.id} className="hover:bg-canvas/60 relative">
+                <tr key={trip.id} className="hover:bg-hover/50 relative">
                   <td>
                     <Link
                       href={hrefOf(trip.id)}
                       scroll={false}
                       prefetch={false}
-                      className="font-medium after:absolute after:inset-0"
+                      className="after:absolute after:inset-0"
                     >
                       {trip.memberName}
                     </Link>
@@ -230,18 +242,7 @@ export function ChargesPage() {
             </tbody>
           </table>
         )}
-      </Panel>
-      {pages > 1 && (
-        <div className="flex items-center justify-end gap-3">
-          <span className="text-muted">{records('pageOf', { page, pages })}</span>
-          <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            {records('previous')}
-          </Button>
-          <Button disabled={page >= pages} onClick={() => setPage(page + 1)}>
-            {records('next')}
-          </Button>
-        </div>
-      )}
+      </TablePanel>
       {isMany && (
         <ManyCharges
           filter={{ ...range, search: settledSearch }}

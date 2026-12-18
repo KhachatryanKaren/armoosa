@@ -1,5 +1,5 @@
 export const iconButton =
-  'text-muted hover:bg-canvas hover:text-ink relative grid size-9 shrink-0 place-items-center rounded-lg transition-colors';
+  'text-muted hover:bg-hover hover:text-ink relative grid size-9 shrink-0 place-items-center rounded-lg transition-colors';
 
 /** The red number on an icon of the top bar. */
 export function Count({ count, label }: { count: number; label: string }) {

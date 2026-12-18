@@ -111,7 +111,7 @@ export function LandingPage() {
           <Highlights />
         </Section>
 
-        <Section id="ride" className="bg-canvas">
+        <Section id="ride" className="bg-hover">
           <div className="grid items-center gap-x-16 gap-y-16 lg:grid-cols-[1fr_20rem]">
             <div>
               <h2 className={HEADING}>{t('ride.title')}</h2>
@@ -161,7 +161,7 @@ export function LandingPage() {
           </ul>
         </section>
 
-        <section id="privacy" className="bg-canvas scroll-mt-8 py-24 md:py-32">
+        <section id="privacy" className="bg-hover scroll-mt-8 py-24 md:py-32">
           <h2 className={classes(HEADING, WIDTH, 'mb-12 md:mb-16')}>
             <span className="block max-w-3xl">{t('privacy.title')}</span>
           </h2>
@@ -231,7 +231,7 @@ function RoadStop() {
   return (
     <span aria-hidden className="absolute inset-y-0 left-1.5 md:left-[12.5rem]">
       <span className="bg-accent absolute top-3 -left-[1.5px] h-full w-[3px] group-last:hidden" />
-      <span className="border-accent bg-canvas group-last:bg-accent absolute top-1 -left-2 size-4 rounded-full border-[3px]" />
+      <span className="border-accent bg-hover group-last:bg-accent absolute top-1 -left-2 size-4 rounded-full border-[3px]" />
     </span>
   );
 }

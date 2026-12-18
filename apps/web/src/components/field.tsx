@@ -1,4 +1,4 @@
-import { Search } from 'lucide-react';
+import { ChevronDown, Search } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { classes } from './classes';
 
@@ -66,7 +66,23 @@ export function Textarea({ className, ...props }: ComponentProps<'textarea'>) {
 }
 
 export function Select({ className, ...props }: ComponentProps<'select'>) {
-  return <select className={classes(controlClass, className)} {...props} />;
+  return (
+    <span className={classes('relative block w-full', className)}>
+      <select
+        className={classes(
+          controlClass,
+          'appearance-none truncate pr-9',
+          // Nothing is chosen yet, or everything is shown.
+          "has-[option[value='']:checked]:text-muted [&_option]:text-ink",
+        )}
+        {...props}
+      />
+      <ChevronDown
+        aria-hidden
+        className="text-muted pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2"
+      />
+    </span>
+  );
 }
 
 interface CheckboxProps extends ComponentProps<'input'> {

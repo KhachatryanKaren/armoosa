@@ -59,7 +59,7 @@ export function ChoiceHead<T extends Row>({ choice }: { choice: RowChoice<T> }) 
         <input
           type="checkbox"
           aria-label={t('all')}
-          className="accent-accent mt-0.5 size-4"
+          className="accent-accent size-4 max-md:mt-1"
           ref={(box) => {
             if (box !== null) {
               box.indeterminate = chosen.length > 0 && !isAll;
@@ -93,7 +93,7 @@ export function ChoiceCell<T extends Row>({ choice, id, name }: ChoiceCellProps<
         <input
           type="checkbox"
           aria-label={t('row', { name })}
-          className="accent-accent mt-0.5 size-4"
+          className="accent-accent size-4 max-md:mt-1"
           checked={choice.chosen.some((row) => row.id === id)}
           onChange={({ target }) => choice.mark([id], target.checked)}
         />

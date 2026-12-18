@@ -10,7 +10,9 @@ import { classes } from '@/components/classes';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { Select } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
+import { Pager, TablePanel } from '@/components/table-panel';
 import { useCompany } from '@/features/auth/session';
+import { PAGE_ICONS } from '@/features/shell/page-icons';
 import { useFormat } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
 import { InvoiceStateBadge } from './invoice-state';
@@ -32,7 +34,6 @@ export function InvoicesPage() {
     return <EmptyState title={records('noAccessTitle')} text={records('noAccessText')} />;
   }
   const { items = [], total = 0, pageSize = 1 } = invoices.data ?? {};
-  const pages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
     <Page
@@ -81,10 +82,24 @@ export function InvoicesPage() {
         </dl>
       )}
       {invoices.isError && <Notice tone="danger">{errorText(invoices.error)}</Notice>}
-      <Panel className={classes('overflow-x-auto', invoices.isPlaceholderData && 'opacity-70')}>
+      <TablePanel
+        isOld={invoices.isPlaceholderData}
+        footer={
+          total > 0 && (
+            <Pager
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              shown={items.length}
+              onPage={setPage}
+            />
+          )
+        }
+      >
         {invoices.isPending && <Skeleton />}
         {invoices.isSuccess && total === 0 && (
           <EmptyState
+            icon={PAGE_ICONS.invoices}
             title={t(state === 'ALL' ? 'emptyTitle' : 'nothingTitle')}
             text={t(state === 'ALL' ? 'emptyText' : 'nothingText')}
           />
@@ -111,7 +126,7 @@ export function InvoicesPage() {
             </thead>
             <tbody>
               {items.map((invoice) => (
-                <tr key={invoice.id} className="hover:bg-canvas/60 relative">
+                <tr key={invoice.id} className="hover:bg-hover/50 relative">
                   <td className="whitespace-nowrap">
                     <Link
                       href={`/${company.slug}/invoices/${invoice.id}`}
@@ -150,25 +165,7 @@ export function InvoicesPage() {
             </tbody>
           </table>
         )}
-      </Panel>
-      {total > 0 && (
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          <p role="status" className="text-muted mr-auto">
-            {t('count', { count: total })}
-          </p>
-          {pages > 1 && (
-            <>
-              <span className="text-muted">{records('pageOf', { page, pages })}</span>
-              <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>
-                {records('previous')}
-              </Button>
-              <Button disabled={page >= pages} onClick={() => setPage(page + 1)}>
-                {records('next')}
-              </Button>
-            </>
-          )}
-        </div>
-      )}
+      </TablePanel>
       {adding && (
         <NewInvoiceSheet
           onClose={() => setAdding(false)}

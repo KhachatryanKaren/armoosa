@@ -13,7 +13,7 @@ import { Page, Panel } from '@/components/layout';
 import { useCompany } from '@/features/auth/session';
 import { todayIn, useFormat } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
-import { Avatar, type AvatarKind } from './avatar';
+import { Avatar, type AvatarKind } from '@/components/avatar';
 import { ChatConversation } from './chat-conversation';
 import { ComposeSheet } from './compose-sheet';
 import { DriverConversation } from './driver-conversation';
@@ -220,7 +220,7 @@ function ConversationList({ rows, current }: { rows: readonly Row[]; current: st
             aria-current={query === current ? 'true' : undefined}
             className={classes(
               'flex items-center gap-2.5 rounded-lg px-2 py-2 transition-colors',
-              query === current ? 'bg-accent-soft' : 'hover:bg-canvas',
+              query === current ? 'bg-accent-soft' : 'hover:bg-hover',
             )}
           >
             <Avatar name={title} kind={kind} />

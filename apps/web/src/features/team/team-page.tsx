@@ -9,20 +9,23 @@ import {
   type InviteInput,
   type TeamMember,
 } from '@armoosa/contracts';
-import { canManage, PRESETS, type AccessHolder, type Role } from '@armoosa/domain';
+import { canManage, PRESETS, type AccessHolder, type Permission, type Role } from '@armoosa/domain';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Pencil, UserPlus } from 'lucide-react';
+import { KeyRound, Trash2, UserPlus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Controller, useWatch } from 'react-hook-form';
 import type { z } from 'zod';
+import { Avatar } from '@/components/avatar';
 import { Button } from '@/components/button';
 import { Badge, type Tone, EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { Field, fieldAria, Input, Select } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
 import { Sheet } from '@/components/sheet';
+import { TablePanel } from '@/components/table-panel';
 import { useCompany } from '@/features/auth/session';
 import { ReferencePicker } from '@/features/records/reference-picker';
+import { NAVIGATION } from '@/features/shell/navigation';
 import { api } from '@/lib/api-client';
 import { useFormat } from '@/lib/format';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
@@ -50,6 +53,7 @@ export function TeamPage() {
   const url = path('team');
   const mayView = can('team:view');
   const [opened, setOpened] = useState<TeamMember | 'invite' | null>(null);
+  const [removes, setRemoves] = useState(false);
   const [openedAt] = useState(() => Date.now());
 
   const team = useQuery({
@@ -88,7 +92,7 @@ export function TeamPage() {
       }
     >
       {team.isError && <Notice tone="danger">{errorText(team.error)}</Notice>}
-      <Panel>
+      <TablePanel>
         {team.isPending && <Skeleton />}
         {members.length > 0 && (
           <table className="data-table">
@@ -108,12 +112,7 @@ export function TeamPage() {
                 <tr key={member.id}>
                   <td>
                     <span className="flex items-center gap-3">
-                      <span
-                        aria-hidden
-                        className="bg-accent-soft text-accent grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold"
-                      >
-                        {`${member.firstName.charAt(0)}${member.lastName.charAt(0)}`.toUpperCase()}
-                      </span>
+                      <Avatar name={`${member.firstName} ${member.lastName}`} />
                       <span className="min-w-0">
                         <span className="font-medium">
                           {`${member.firstName} ${member.lastName}`}
@@ -138,23 +137,35 @@ export function TeamPage() {
                       ) : (
                         t('driverApp', { name: member.driverName })
                       ))}
-                    {(member.role === 'ADMIN' || member.role === 'EMPLOYEE') &&
-                      t('rights', { count: member.permissions.length })}
+                    {(member.role === 'ADMIN' || member.role === 'EMPLOYEE') && (
+                      <PageNames permissions={member.permissions} />
+                    )}
                   </td>
                   <td data-label={t('twoStep')} className="text-muted">
                     {member.twoStep ? t('twoStepOn') : t('twoStepOff')}
                   </td>
                   <td className="md:text-right">
                     {member.userId !== user.id && canManage(self, member) && (
-                      <Button
-                        variant="quiet"
-                        iconOnly
-                        title={t('change')}
-                        aria-label={`${t('change')}: ${member.firstName} ${member.lastName}`}
-                        onClick={() => setOpened(member)}
-                      >
-                        <Pencil aria-hidden className="size-4" />
-                      </Button>
+                      <span className="flex justify-end">
+                        {(['change', 'remove'] as const).map((name) => {
+                          const Icon = name === 'change' ? KeyRound : Trash2;
+                          return (
+                            <Button
+                              key={name}
+                              variant="quiet"
+                              iconOnly
+                              title={t(name)}
+                              aria-label={`${t(name)}: ${member.firstName} ${member.lastName}`}
+                              onClick={() => {
+                                setOpened(member);
+                                setRemoves(name === 'remove');
+                              }}
+                            >
+                              <Icon aria-hidden className="size-4" />
+                            </Button>
+                          );
+                        })}
+                      </span>
                     )}
                   </td>
                 </tr>
@@ -162,7 +173,7 @@ export function TeamPage() {
             </tbody>
           </table>
         )}
-      </Panel>
+      </TablePanel>
       {invitations.length > 0 && (
         <Panel>
           <h2 className="border-line border-b px-4 py-3 font-semibold">{t('waiting')}</h2>
@@ -217,6 +228,7 @@ export function TeamPage() {
         <AccessSheet
           url={url}
           member={opened === 'invite' ? null : opened}
+          startsWithRemove={opened !== 'invite' && removes}
           onClose={() => setOpened(null)}
         />
       )}
@@ -224,14 +236,37 @@ export function TeamPage() {
   );
 }
 
+const NAMED_PAGES = 2;
+
+/** The first pages that a person can open, and how many more. The others are in the title. */
+function PageNames({ permissions }: { permissions: readonly Permission[] }) {
+  const t = useTranslations('team');
+  const pages = useTranslations('navigation.items');
+  const names = NAVIGATION.flatMap(({ items }) => items)
+    .filter(({ permission }) => permission !== undefined && permissions.includes(permission))
+    .map(({ name }) => pages(name));
+  if (names.length === 0) {
+    return t('noPages');
+  }
+  const more = names.length - NAMED_PAGES;
+  return (
+    <span title={names.join(', ')}>
+      {names.slice(0, NAMED_PAGES).join(', ')}
+      {more > 0 && <span className="text-ink font-medium">{` +${more}`}</span>}
+    </span>
+  );
+}
+
 interface AccessSheetProps {
   readonly url: string;
   /** `null` to invite a new person. */
   readonly member: TeamMember | null;
+  /** The bin in the list was pressed. The question is asked at once. */
+  readonly startsWithRemove: boolean;
   readonly onClose: () => void;
 }
 
-function AccessSheet({ url, member, onClose }: AccessSheetProps) {
+function AccessSheet({ url, member, startsWithRemove, onClose }: AccessSheetProps) {
   const t = useTranslations('team');
   const fieldNames = useTranslations('fields');
   const roles = useTranslations('companies.roles');
@@ -240,7 +275,7 @@ function AccessSheet({ url, member, onClose }: AccessSheetProps) {
   const { can, path, company } = useCompany();
   const client = useQueryClient();
   const refresh = () => client.invalidateQueries({ queryKey: [url] });
-  const [asksToRemove, setAsksToRemove] = useState(false);
+  const [asksToRemove, setAsksToRemove] = useState(startsWithRemove);
   const [resetsTwoStep, setResetsTwoStep] = useState(false);
 
   const form = useZodForm<z.input<typeof inviteSchema>, InviteInput>({

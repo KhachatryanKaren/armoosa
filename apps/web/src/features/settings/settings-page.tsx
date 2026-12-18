@@ -7,18 +7,13 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { X } from 'lucide-react';
+import { Controller } from 'react-hook-form';
 import { Button } from '@/components/button';
 import { classes } from '@/components/classes';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
-import {
-  Checkbox,
-  FieldNote,
-  fieldAria,
-  Input,
-  Select,
-  Switch,
-  Textarea,
-} from '@/components/field';
+import { FieldNote, fieldAria, Input, Select, Switch, Textarea } from '@/components/field';
+import { InfoHint } from '@/components/info-hint';
 import { Page, Panel } from '@/components/layout';
 import { useCompany } from '@/features/auth/session';
 import { api } from '@/lib/api-client';
@@ -112,7 +107,7 @@ function SettingsForm({ url, saved }: { url: string; saved: CompanySettings }) {
   const tab = TAB_NAMES.find((name) => name === asked) ?? 'general';
   const { can, company } = useCompany();
   const mayEdit = can('settings:edit');
-  const { register, handleSubmit, formState, reset, showApiProblems } = useZodForm<
+  const { control, register, handleSubmit, formState, reset, showApiProblems } = useZodForm<
     CompanySettings,
     CompanySettings
   >({ schema: companySettingsSchema, defaultValues: saved });
@@ -184,7 +179,7 @@ function SettingsForm({ url, saved }: { url: string; saved: CompanySettings }) {
               'flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold whitespace-nowrap transition-colors',
               name === tab
                 ? 'bg-accent text-accent-ink'
-                : 'text-muted hover:bg-canvas hover:text-ink',
+                : 'text-muted hover:bg-hover hover:text-ink',
             )}
           >
             {t(`tabs.${name}`)}
@@ -229,19 +224,15 @@ function SettingsForm({ url, saved }: { url: string; saved: CompanySettings }) {
                 <option value="KILOMETER">{t('kilometers')}</option>
               </Select>
             </Row>
-            <details className="px-5 py-4">
-              <summary className="cursor-pointer font-medium">{t('serviceStates')}</summary>
-              <div className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))]">
-                {US_STATES.map((state) => (
-                  <Checkbox
-                    key={state}
-                    label={state}
-                    value={state}
-                    {...register('serviceStates')}
-                  />
-                ))}
-              </div>
-            </details>
+            <Row id="serviceStates" label={t('serviceStates')} width="sm:w-96">
+              <Controller
+                name="serviceStates"
+                control={control}
+                render={({ field }) => (
+                  <StateChips value={field.value} onChange={field.onChange} mayEdit={mayEdit} />
+                )}
+              />
+            </Row>
           </Card>
           <Card title={t('cards.trips')} text={t('cards.tripsText')}>
             {(
@@ -362,6 +353,7 @@ interface RowProps {
 
 /** The label on the left and the control on the right, like a list of settings. */
 function Row({ id, label, hint, required = false, error, width = 'sm:w-72', children }: RowProps) {
+  const more = useTranslations('settings')('explain', { name: label });
   return (
     <div className="flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
       <div className="min-w-0">
@@ -373,7 +365,14 @@ function Row({ id, label, hint, required = false, error, width = 'sm:w-72', chil
             </span>
           )}
         </label>
-        <FieldNote id={id} hint={hint} error={error} />
+        {hint !== undefined && (
+          <InfoHint
+            id={error === undefined ? `${id}-note` : `${id}-hint`}
+            label={more}
+            text={hint}
+          />
+        )}
+        <FieldNote id={id} error={error} />
       </div>
       <div className={classes('shrink-0', width)}>{children}</div>
     </div>
@@ -386,5 +385,52 @@ function SwitchRow({ label, children }: { label: string; children: ReactNode }) 
       <span className="font-medium">{label}</span>
       {children}
     </label>
+  );
+}
+
+interface StateChipsProps {
+  readonly value: readonly string[];
+  readonly onChange: (value: string[]) => void;
+  readonly mayEdit: boolean;
+}
+
+/** The chosen states, and a list to add another one. */
+function StateChips({ value, onChange, mayEdit }: StateChipsProps) {
+  const t = useTranslations('settings');
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {value.map((state) => (
+        <span
+          key={state}
+          className="bg-accent-soft text-accent border-accent/25 inline-flex min-h-8 items-center gap-1 rounded-full border px-3 text-xs font-semibold"
+        >
+          {state}
+          {mayEdit && (
+            <button
+              type="button"
+              aria-label={t('removeState', { state })}
+              className="-mr-1.5 rounded-full p-1"
+              onClick={() => onChange(value.filter((other) => other !== state))}
+            >
+              <X aria-hidden className="size-3.5" />
+            </button>
+          )}
+        </span>
+      ))}
+      {mayEdit && (
+        <Select
+          id="serviceStates"
+          className="min-w-40 flex-1"
+          // It only adds, so it never keeps a choice.
+          value=""
+          onChange={({ target }) => onChange([...value, target.value])}
+        >
+          <option value="">{t('addState')}</option>
+          {US_STATES.filter((state) => !value.includes(state)).map((state) => (
+            <option key={state}>{state}</option>
+          ))}
+        </Select>
+      )}
+    </div>
   );
 }

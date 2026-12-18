@@ -19,7 +19,7 @@ const isShown = (node: ReactNode) => node !== undefined && node !== null && node
 
 export function Page({ title, text, tabs, toolbar, actions, children }: PageProps) {
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-8">
+    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 p-4 md:p-8">
       {tabs}
       <header
         className={classes(

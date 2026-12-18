@@ -78,7 +78,7 @@ export function Sheet({
             type="button"
             onClick={onClose}
             aria-label={closeLabel}
-            className="text-muted hover:text-ink hover:bg-canvas -mr-2 rounded-lg p-2"
+            className="text-muted hover:text-ink hover:bg-hover -mr-2 rounded-lg p-2"
           >
             <X aria-hidden className="size-5" />
           </button>

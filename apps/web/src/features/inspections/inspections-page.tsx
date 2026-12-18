@@ -12,8 +12,10 @@ import { useState } from 'react';
 import { Button } from '@/components/button';
 import { Badge, EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { Field, Input, Select } from '@/components/field';
-import { Page, Panel } from '@/components/layout';
+import { Page } from '@/components/layout';
+import { Pager, TablePanel } from '@/components/table-panel';
 import { useCompany } from '@/features/auth/session';
+import { PAGE_ICONS } from '@/features/shell/page-icons';
 import { api } from '@/lib/api-client';
 import { useFormat } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
@@ -64,37 +66,37 @@ export function InspectionsPage() {
               </option>
             ))}
           </Select>
-          {list.data !== undefined && (
-            <p role="status" className="text-muted px-1 tabular-nums">
-              {records('total', { count: total })}
-            </p>
-          )}
         </>
       }
     >
       {list.isError && <Notice tone="danger">{errorText(list.error)}</Notice>}
-      <Panel>
+      <TablePanel
+        footer={
+          total > 0 && (
+            <Pager
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              shown={items.length}
+              onPage={setPage}
+            />
+          )
+        }
+      >
         {list.isPending && <Skeleton />}
         {list.data !== undefined && total === 0 && (
-          <EmptyState title={t(`empty.${show}`)} text={t('emptyText')} />
+          <EmptyState
+            icon={PAGE_ICONS.inspections}
+            title={t(`empty.${show}`)}
+            text={t('emptyText')}
+          />
         )}
         <ul className="divide-line divide-y">
           {items.map((inspection) => (
             <InspectionRow key={inspection.id} inspection={inspection} url={url} />
           ))}
         </ul>
-      </Panel>
-      {pages > 1 && (
-        <div className="flex items-center justify-end gap-2">
-          <Button disabled={page === 1} onClick={() => setPage(page - 1)}>
-            {records('previous')}
-          </Button>
-          <span className="text-muted tabular-nums">{records('pageOf', { page, pages })}</span>
-          <Button disabled={page === pages} onClick={() => setPage(page + 1)}>
-            {records('next')}
-          </Button>
-        </div>
-      )}
+      </TablePanel>
     </Page>
   );
 }

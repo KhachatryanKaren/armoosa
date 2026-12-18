@@ -89,7 +89,7 @@ export function DayTrips({ day, onDay }: DayProps) {
                   className={classes(
                     'min-h-9 px-3 font-medium transition-colors',
                     index > 0 && 'border-line border-l',
-                    day === its ? 'bg-accent-soft text-accent' : 'hover:bg-canvas',
+                    day === its ? 'bg-accent-soft text-accent' : 'hover:bg-hover',
                   )}
                   onClick={() => onDay(its)}
                 >
@@ -143,7 +143,7 @@ export function DayTrips({ day, onDay }: DayProps) {
           {items.map((trip) => (
             <li
               key={trip.id}
-              className="hover:bg-canvas/60 relative flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3"
+              className="hover:bg-hover/50 relative flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3"
             >
               <span className="min-w-18 font-medium tabular-nums">
                 {trip.pickupAt === null ? trips('noTime') : format.time(trip.pickupAt)}

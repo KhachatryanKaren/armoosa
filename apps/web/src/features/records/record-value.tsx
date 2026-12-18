@@ -49,9 +49,8 @@ export function RecordValue({ spec: { name, type, deadline }, item, names }: Rec
     return <span className="tabular-nums">{format.number(value)}</span>;
   }
   if (type === 'weekdays' && Array.isArray(value)) {
-    return WEEKDAYS.filter((day) => value.includes(day))
-      .map(format.weekday)
-      .join(', ');
+    const days = WEEKDAYS.filter((day) => value.includes(day)).map(format.weekday);
+    return <span className="md:whitespace-nowrap">{days.join(' · ')}</span>;
   }
   if (typeof value !== 'string') {
     return null;
@@ -59,7 +58,7 @@ export function RecordValue({ spec: { name, type, deadline }, item, names }: Rec
 
   switch (type) {
     case 'reference':
-      return names[value] ?? t('unknownRecord');
+      return <span className="md:whitespace-nowrap">{names[value] ?? t('unknownRecord')}</span>;
     case 'money':
       return <span className="tabular-nums">{format.money(value)}</span>;
     case 'time':

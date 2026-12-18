@@ -3,9 +3,9 @@ import { classes } from './classes';
 
 const VARIANTS = {
   primary: 'bg-accent text-accent-ink hover:bg-accent-hover font-semibold shadow-xs',
-  secondary: 'border border-line bg-surface hover:bg-canvas',
+  secondary: 'border border-line bg-surface hover:bg-hover',
   /** Next to the main button, for the way out. */
-  plain: 'hover:bg-canvas',
+  plain: 'hover:bg-hover',
   quiet: 'text-muted hover:bg-accent-soft hover:text-ink',
   danger: 'border border-danger text-danger hover:bg-danger-soft',
 };

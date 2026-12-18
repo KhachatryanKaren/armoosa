@@ -11,7 +11,7 @@ import { Checkbox, SearchInput } from '@/components/field';
 import { Sheet } from '@/components/sheet';
 import { useCompany } from '@/features/auth/session';
 import { useErrorText } from '@/lib/use-error-text';
-import { Avatar } from './avatar';
+import { Avatar } from '@/components/avatar';
 import { MessageForm } from './message-form';
 import { useOpenPair, usePeople, useSendToDrivers } from './queries';
 
@@ -95,7 +95,7 @@ export function ComposeSheet({ drivers, onGroup, onClose }: ComposeSheetProps) {
                   type="button"
                   disabled={openPair.isPending}
                   onClick={open}
-                  className="hover:bg-canvas flex w-full items-center gap-3 px-4 py-2.5 text-left"
+                  className="hover:bg-hover flex w-full items-center gap-3 px-4 py-2.5 text-left"
                 >
                   <Avatar name={name} />
                   <span className="min-w-0 flex-1">

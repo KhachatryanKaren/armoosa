@@ -135,7 +135,7 @@ function AlertList({
                 <Link
                   href={href}
                   prefetch={false}
-                  className="hover:bg-canvas flex gap-3 px-4 py-3"
+                  className="hover:bg-hover flex gap-3 px-4 py-3"
                   onClick={() => {
                     markRead(key);
                     onClose();

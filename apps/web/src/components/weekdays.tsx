@@ -51,7 +51,7 @@ export function Weekdays({ id, label, value, error, onChange }: WeekdaysProps) {
                 'has-focus-visible:outline-accent cursor-pointer rounded-full border px-3.5 py-1 font-semibold transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2',
                 chosen
                   ? 'border-accent bg-accent text-accent-ink'
-                  : 'border-line bg-surface hover:bg-canvas',
+                  : 'border-line bg-surface hover:bg-hover',
               )}
             >
               <input
