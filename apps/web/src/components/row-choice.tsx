@@ -52,7 +52,7 @@ const BOX = 'relative z-1 -m-3 flex cursor-pointer p-3';
 export function ChoiceHead<T extends Row>({ choice }: { choice: RowChoice<T> }) {
   const t = useTranslations('records.choice');
   const { rows, chosen, mark } = choice;
-  const isAll = chosen.length === rows.length;
+  const isAll = chosen.length === rows.length && rows.length > 0;
   return (
     <th scope="col" className="choice-cell">
       <label className={BOX}>
@@ -65,6 +65,7 @@ export function ChoiceHead<T extends Row>({ choice }: { choice: RowChoice<T> }) 
               box.indeterminate = chosen.length > 0 && !isAll;
             }
           }}
+          disabled={rows.length === 0}
           checked={isAll}
           onChange={() =>
             mark(
@@ -80,13 +81,19 @@ export function ChoiceHead<T extends Row>({ choice }: { choice: RowChoice<T> }) 
 
 interface ChoiceCellProps<T extends Row> {
   readonly choice: RowChoice<T>;
-  readonly id: string;
+  /** One row, or the rows that stand together in this line. Without any there is no box. */
+  readonly ids: readonly string[];
   readonly name: string;
 }
 
 /** The first cell of a row. */
-export function ChoiceCell<T extends Row>({ choice, id, name }: ChoiceCellProps<T>) {
+export function ChoiceCell<T extends Row>({ choice, ids, name }: ChoiceCellProps<T>) {
   const t = useTranslations('records.choice');
+  const count = choice.chosen.filter(({ id }) => ids.includes(id)).length;
+  const isAll = count === ids.length;
+  if (ids.length === 0) {
+    return <td className="choice-cell" />;
+  }
   return (
     <td className="choice-cell">
       <label className={BOX}>
@@ -94,8 +101,13 @@ export function ChoiceCell<T extends Row>({ choice, id, name }: ChoiceCellProps<
           type="checkbox"
           aria-label={t('row', { name })}
           className="accent-accent size-4 max-md:mt-1"
-          checked={choice.chosen.some((row) => row.id === id)}
-          onChange={({ target }) => choice.mark([id], target.checked)}
+          ref={(box) => {
+            if (box !== null) {
+              box.indeterminate = count > 0 && !isAll;
+            }
+          }}
+          checked={isAll}
+          onChange={() => choice.mark(ids, !isAll)}
         />
       </label>
     </td>

@@ -9,19 +9,7 @@ import {
   type RecordKind,
   type RecordPeriod,
 } from '@armoosa/contracts';
-import {
-  CalendarDays,
-  CalendarSync,
-  CalendarX2,
-  Gauge,
-  History,
-  Pencil,
-  Plus,
-  SearchX,
-  Trash2,
-  UserRoundCog,
-  type LucideIcon,
-} from 'lucide-react';
+import { CalendarDays, Plus, Repeat, SearchX } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -31,8 +19,8 @@ import { Button, buttonClasses } from '@/components/button';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { SearchInput, Select, Switch } from '@/components/field';
 import { Page } from '@/components/layout';
-import { ACTIONS_CELL, rowButton, RowMenu, RowMenuLink } from '@/components/row-menu';
-import { ChoiceCell, ChoiceHead, useRowChoice } from '@/components/row-choice';
+import { ACTIONS_CELL } from '@/components/row-menu';
+import { ChoiceHead, useRowChoice } from '@/components/row-choice';
 import { Sheet } from '@/components/sheet';
 import { Pager, TablePanel } from '@/components/table-panel';
 import { Tabs } from '@/components/tabs';
@@ -42,6 +30,8 @@ import { ImportRecords } from '@/features/import/import-records';
 import { CancelPlanned } from '@/features/schedules/cancel-planned';
 import { CreatePlanned, isPlanKind } from '@/features/schedules/create-planned';
 import { UpdateRuns, useHasDifferences } from '@/features/schedules/update-runs';
+import { RunChoice } from '@/features/runs/run-choice';
+import { RunGroupRows, useRunGroups } from '@/features/runs/run-groups';
 import { PAGE_ICONS } from '@/features/shell/page-icons';
 import { OdometerHistory } from '@/features/vehicles/odometer-history';
 import { useDebounced } from '@/lib/use-debounced';
@@ -51,51 +41,19 @@ import { fieldsOf, RECORD_FORMS } from './forms';
 import { JOINED } from './joined';
 import { useRecord, useRecords } from './queries';
 import { RecordForm } from './record-form';
+import { RecordRow, TASK_ICONS, useTasks, type Column, type Task } from './record-row';
 import { RecordValue } from './record-value';
 import { SECTIONS, viewPermission, type Section } from './sections';
 import { useRecordText } from './use-record-text';
 
 const NEW = 'new';
 
-/** What can be done with one record besides changing it. The address can open it directly. */
-const TASKS = ['cancelTrips', 'updateRuns', 'dispatchers', 'odometer', 'delete'] as const;
-type Task = (typeof TASKS)[number];
-const TASK_ICONS: Readonly<Record<Task, LucideIcon>> = {
-  cancelTrips: CalendarX2,
-  updateRuns: CalendarSync,
-  dispatchers: UserRoundCog,
-  odometer: Gauge,
-  delete: Trash2,
-};
-
-function useTasks(kind: RecordKind) {
-  const { can } = useCompany();
-  const records = useTranslations('records');
-  const schedules = useTranslations('schedules');
-  const dispatchers = useTranslations('dispatchers');
-  const odometer = useTranslations('odometer');
-  const offered: Readonly<Record<Task, boolean>> = {
-    cancelTrips: kind === 'standingOrders' && can('schedules:edit'),
-    updateRuns: kind === 'runSchedules' && can('schedules:edit'),
-    dispatchers: kind === 'drivers' && can('dispatcherAssignment:edit'),
-    odometer: kind === 'vehicles',
-    delete: can(`${recordDefinition(kind).area}:delete` as never),
-  };
-  const names: Readonly<Record<Task, string>> = {
-    cancelTrips: schedules('cancelTrips.open'),
-    updateRuns: schedules('updateRuns.open'),
-    dispatchers: dispatchers('title'),
-    odometer: odometer('title'),
-    delete: records('delete'),
-  };
-  return { tasks: TASKS.filter((task) => offered[task]), names };
-}
-
 /** The tab and the opened record are in the address, so a page can be shared and reloaded. */
 export function RecordsPage({ section }: { section: Section }) {
   const t = useTranslations('records');
   const kinds = useTranslations('recordKinds');
   const navigation = useTranslations('navigation.items');
+  const runs = useTranslations('runList');
   const { can } = useCompany();
   const pathname = usePathname();
   const router = useRouter();
@@ -104,14 +62,19 @@ export function RecordsPage({ section }: { section: Section }) {
   const tabs: readonly RecordKind[] = SECTIONS[section];
   const kind = tabs.find((tab) => tab === params.get('tab')) ?? SECTIONS[section][0];
   const opened = params.get('open');
+  /** The schedule of runs is opened above their list. */
+  const schedule = kind === 'runs' && can('schedules:view') ? params.get('schedule') : null;
   const { tasks } = useTasks(kind);
   const task = tasks.find((name) => name === params.get('task')) ?? null;
   const mayEdit = can(`${recordDefinition(kind).area}:edit` as never);
+  const mayPlan = kind === 'runs' && can('schedules:edit');
 
   if (!can(viewPermission(section))) {
     return <EmptyState title={t('noAccessTitle')} text={t('noAccessText')} />;
   }
 
+  const scheduleHref = (id: string) =>
+    `${pathname}?${new URLSearchParams({ schedule: id }).toString()}`;
   const address = (open?: string, what?: Task) => {
     const next = new URLSearchParams({ ...(kind !== tabs[0] && { tab: kind }) });
     if (open !== undefined) {
@@ -142,19 +105,31 @@ export function RecordsPage({ section }: { section: Section }) {
         section={section}
         kind={kind}
         hrefOf={address}
+        scheduleHref={scheduleHref}
         mayEdit={mayEdit}
         actions={
-          mayEdit && (
+          (mayEdit || mayPlan) && (
             <div className="flex flex-wrap gap-2 lg:ml-auto">
-              {isPlanKind(kind) && <CreatePlanned kind={kind} />}
-              {isImportKind(kind) && <ImportRecords key={kind} kind={kind} />}
-              <Button
-                variant="primary"
-                onClick={() => router.push(address(NEW), { scroll: false })}
-              >
-                <Plus aria-hidden className="size-4" />
-                {kinds(`${kind}.add`)}
-              </Button>
+              {isPlanKind(kind) && mayEdit && <CreatePlanned kind={kind} />}
+              {mayPlan && (
+                <>
+                  <CreatePlanned kind="runSchedules" />
+                  <Button onClick={() => router.push(scheduleHref(NEW), { scroll: false })}>
+                    <Repeat aria-hidden className="size-4" />
+                    {runs('newSchedule')}
+                  </Button>
+                </>
+              )}
+              {isImportKind(kind) && mayEdit && <ImportRecords key={kind} kind={kind} />}
+              {mayEdit && (
+                <Button
+                  variant="primary"
+                  onClick={() => router.push(address(NEW), { scroll: false })}
+                >
+                  <Plus aria-hidden className="size-4" />
+                  {kinds(`${kind}.add`)}
+                </Button>
+              )}
             </div>
           )
         }
@@ -168,6 +143,15 @@ export function RecordsPage({ section }: { section: Section }) {
           onClose={() => router.push(address(), { scroll: false })}
         />
       )}
+      {schedule !== null && (
+        <RecordSheet
+          key={`schedule-${schedule}`}
+          kind="runSchedules"
+          id={schedule === NEW ? null : schedule}
+          startsWith={null}
+          onClose={() => router.push(address(), { scroll: false })}
+        />
+      )}
     </Page>
   );
 }
@@ -176,12 +160,14 @@ interface RecordListProps {
   readonly section: Section;
   readonly kind: RecordKind;
   readonly hrefOf: (id: string, task?: Task) => string;
+  readonly scheduleHref: (id: string) => string;
   readonly mayEdit: boolean;
   /** Buttons at the end of the filters. */
   readonly actions: ReactNode;
 }
 
-function RecordList({ section, kind, hrefOf, mayEdit, actions }: RecordListProps) {
+function RecordList(props: RecordListProps) {
+  const { section, kind, hrefOf, scheduleHref, mayEdit, actions } = props;
   const t = useTranslations('records');
   const kinds = useTranslations('recordKinds');
   const text = useRecordText();
@@ -193,20 +179,21 @@ function RecordList({ section, kind, hrefOf, mayEdit, actions }: RecordListProps
   const settledSearch = useDebounced(search);
   const hasDays = kind === 'runs';
   const [period, setPeriod] = useState<RecordPeriod>(hasDays ? 'UPCOMING' : 'ALL');
-  const records = useRecords(kind, {
-    search: settledSearch,
-    status,
-    showsRetired,
-    page,
-    period,
-  });
+  const filter = { search: settledSearch, status, showsRetired, page, period };
+  // The other runs stand in one line for each schedule.
+  const records = useRecords(kind, hasDays ? { ...filter, runScheduleId: 'NONE' } : filter);
+  const runGroups = useRunGroups(filter, hasDays);
+  const groups = runGroups.data ?? [];
+  const shownGroups = page === 1 ? groups : [];
+  const isPending = records.isPending || (hasDays && runGroups.isPending);
+  const error = records.error ?? runGroups.error;
 
   const statusSchema = recordDefinition(kind).input.shape.status;
   const statuses = statusSchema instanceof z.ZodEnum ? statusSchema.options : [];
   const retired = retiredStatusOf(kind);
   const specs = [...fieldsOf(kind), ...(RECORD_FORMS[kind].counted ?? [])];
   const { items = [], total = 0, pageSize = 1, hidden = 0, names = {} } = records.data ?? {};
-  const columns = RECORD_FORMS[kind].columns.flatMap((name) => {
+  const columns = RECORD_FORMS[kind].columns.flatMap((name): Column[] => {
     const joined = JOINED[name];
     const spec = specs.find((one) => one.name === name);
     if (joined !== undefined) {
@@ -216,14 +203,20 @@ function RecordList({ section, kind, hrefOf, mayEdit, actions }: RecordListProps
     if (spec === undefined) {
       return [];
     }
-    const show = (item: RecordItem) => <RecordValue spec={spec} item={item} names={names} />;
+    const show: Column['show'] = (item, names) => (
+      <RecordValue spec={spec} item={item} names={names} />
+    );
     return [{ name, label: text.field(name), show }];
   });
-  const { tasks, names: taskNames } = useTasks(kind);
   const filtered = search !== '' || status !== '' || (hasDays && period !== 'ALL');
   const canChooseDrivers = useCanChooseDrivers();
   const canChoose = kind === 'drivers' && canChooseDrivers;
   const choice = useRowChoice(items);
+  const runChoice = useRowChoice([
+    ...shownGroups.flatMap(({ plannedIds }) => plannedIds.map((id) => ({ id }))),
+    ...items.filter((item) => item.status === 'PLANNED').map(({ id }) => ({ id })),
+  ]);
+  const rowChoice = canChoose ? choice : hasDays && mayEdit ? runChoice : undefined;
   const pages = Math.max(1, Math.ceil(total / pageSize));
   // Deleting the last record of the last page leaves that page empty.
   if (records.data !== undefined && !records.isPlaceholderData && page > pages) {
@@ -296,24 +289,28 @@ function RecordList({ section, kind, hrefOf, mayEdit, actions }: RecordListProps
         {actions}
       </div>
 
-      {records.isError && <Notice tone="danger">{errorText(records.error)}</Notice>}
+      {error !== null && <Notice tone="danger">{errorText(error)}</Notice>}
       <TablePanel
         isOld={records.isPlaceholderData}
         footer={
-          records.data !== undefined &&
-          total > 0 && (
+          !isPending &&
+          total + groups.length > 0 && (
             <Pager
               page={page}
               pageSize={pageSize}
               total={total}
               shown={items.length}
               onPage={setPage}
+              grouped={{
+                rows: groups.reduce((sum, { runs: count }) => sum + count, 0),
+                lines: groups.length,
+              }}
             />
           )
         }
       >
-        {records.isPending && <Skeleton />}
-        {records.data !== undefined && total === 0 && (
+        {isPending && error === null && <Skeleton />}
+        {!isPending && error === null && total + groups.length === 0 && (
           <EmptyState
             icon={filtered ? SearchX : PAGE_ICONS[section]}
             title={filtered || hidden > 0 ? t('nothingFound') : kinds(`${kind}.emptyTitle`)}
@@ -338,11 +335,11 @@ function RecordList({ section, kind, hrefOf, mayEdit, actions }: RecordListProps
             )}
           </EmptyState>
         )}
-        {items.length > 0 && (
+        {!isPending && items.length + shownGroups.length > 0 && (
           <table className="data-table">
             <thead>
               <tr>
-                {canChoose && <ChoiceHead choice={choice} />}
+                {rowChoice !== undefined && <ChoiceHead choice={rowChoice} />}
                 {columns.map(({ name, label }) => (
                   <th key={name} scope="col">
                     {label}
@@ -354,84 +351,36 @@ function RecordList({ section, kind, hrefOf, mayEdit, actions }: RecordListProps
               </tr>
             </thead>
             <tbody>
+              {shownGroups.map((group) => (
+                <RunGroupRows
+                  key={group.id}
+                  group={group}
+                  filter={filter}
+                  columns={columns}
+                  choice={rowChoice}
+                  hrefOf={hrefOf}
+                  scheduleHref={scheduleHref}
+                  mayEdit={mayEdit}
+                />
+              ))}
               {items.map((item) => (
-                <tr key={item.id} className="hover:bg-hover/50 relative">
-                  {canChoose && (
-                    <ChoiceCell
-                      choice={choice}
-                      id={item.id}
-                      name={[item.firstName, item.lastName]
-                        .filter((part) => typeof part === 'string')
-                        .join(' ')}
-                    />
-                  )}
-                  {columns.map(({ name, label, show }, index) => (
-                    <td key={name} data-label={label}>
-                      {index === 0 ? (
-                        // The link covers the whole row, so the row is easy to hit.
-                        <Link
-                          href={hrefOf(item.id)}
-                          scroll={false}
-                          prefetch={false}
-                          className="after:absolute after:inset-0"
-                        >
-                          {show(item)}
-                        </Link>
-                      ) : (
-                        show(item)
-                      )}
-                    </td>
-                  ))}
-                  <td data-label={t('actions')} className={ACTIONS_CELL}>
-                    <span className="relative z-1 flex justify-end">
-                      {tasks.includes('odometer') && (
-                        <Link
-                          href={hrefOf(item.id, 'odometer')}
-                          scroll={false}
-                          prefetch={false}
-                          title={taskNames.odometer}
-                          aria-label={taskNames.odometer}
-                          className={rowButton}
-                        >
-                          <History aria-hidden className="size-4" />
-                        </Link>
-                      )}
-                      <Link
-                        href={hrefOf(item.id)}
-                        scroll={false}
-                        prefetch={false}
-                        title={t(mayEdit ? 'edit' : 'open')}
-                        aria-label={t(mayEdit ? 'edit' : 'open')}
-                        className={rowButton}
-                      >
-                        <Pencil aria-hidden className="size-4" />
-                      </Link>
-                      {tasks.length > 0 && (
-                        <RowMenu label={t('more')}>
-                          <RowMenuLink href={hrefOf(item.id)} icon={Pencil}>
-                            {t(mayEdit ? 'edit' : 'open')}
-                          </RowMenuLink>
-                          {tasks.map((task) => (
-                            <RowMenuLink
-                              key={task}
-                              href={hrefOf(item.id, task)}
-                              icon={TASK_ICONS[task]}
-                              isDanger={task === 'delete'}
-                            >
-                              {taskNames[task]}
-                            </RowMenuLink>
-                          ))}
-                        </RowMenu>
-                      )}
-                    </span>
-                  </td>
-                </tr>
+                <RecordRow
+                  key={item.id}
+                  kind={kind}
+                  item={item}
+                  columns={columns}
+                  names={names}
+                  choice={rowChoice}
+                  hrefOf={hrefOf}
+                  mayEdit={mayEdit}
+                />
               ))}
             </tbody>
           </table>
         )}
       </TablePanel>
       {canChoose && <DriverChoice choice={choice} />}
+      {hasDays && mayEdit && <RunChoice choice={runChoice} />}
     </div>
   );
 }

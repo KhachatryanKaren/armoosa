@@ -248,11 +248,12 @@
     "daysLeft": "{days, plural, =0 {Ends today} one {# day left} other {# days left}}",
     "period": "Period",
     "periods": {
-      "UPCOMING": "Today and later",
+      "UPCOMING": "Today and upcoming",
       "ALL": "All days"
     },
     "pageOf": "Page {page} of {pages}",
     "showing": "Showing {from}–{to} of {total}",
+    "recurring": "{count} recurring",
     "actions": "Actions",
     "open": "Open",
     "edit": "Edit",
@@ -830,6 +831,7 @@
     "noShowWaitMinutes": "No-show wait",
     "allowFinishedTripCorrection": "Correct finished trips",
     "serviceDate": "Date",
+    "runDate": "Run date",
     "startTime": "Start",
     "endTime": "End",
     "attendants": "Attendants in the crew",
@@ -846,7 +848,7 @@
     "authorizationId": "Authorization",
     "returnTrip": "Way back",
     "returnTime": "Pickup time of the way back",
-    "unitId": "Dispatch unit",
+    "unitId": "Unit",
     "weekdays": "Weekdays",
     "until": "Until",
     "from": "From",
@@ -916,7 +918,7 @@
     "dropoffCity": "Drop-off city",
     "dropoffState": "Drop-off state",
     "dropoffZip": "Drop-off ZIP code",
-    "runDaysAhead": "Create runs ahead (days)",
+    "runDaysAhead": "Generate runs ahead (days)",
     "mileRounding": "Rounding of miles",
     "waitBlockMinutes": "Waiting is counted in blocks of (minutes)",
     "deadheadCode": "Empty miles code",
@@ -1122,7 +1124,7 @@
       "lateRepeatMinutes": "Repeat the late alert (minutes)",
       "willCallWaitMinutes": "Will-call wait (minutes)",
       "speedLimit": "Alert above this speed",
-      "runDaysAhead": "Create runs ahead (days)",
+      "runDaysAhead": "Generate runs ahead (days)",
       "tripOdometer": "Drivers enter the odometer at each pickup and drop-off (Medi-Cal in California needs it)"
     },
     "ruleHint": {
@@ -1137,7 +1139,7 @@
       "lateRepeatMinutes": "When a trip is still late this long after the first alert, dispatch is warned once more. 0 turns the second alert off.",
       "willCallWaitMinutes": "When the passenger is ready and the trip has no driver for this long. 0 turns the alert off.",
       "speedLimit": "In miles or kilometers in an hour, like the distance unit of the company. The phone of the driver measures the speed during a shift. 0 turns the alert off.",
-      "runDaysAhead": "Every night, from the active run schedules. 0: only with the button \"Create runs\"."
+      "runDaysAhead": "Every night, from the active run schedules. 0: only with the button \"Generate runs\"."
     },
     "save": "Save settings",
     "saved": "Saved",
@@ -1392,7 +1394,7 @@
       "today": "Today",
       "tomorrow": "Tomorrow",
       "week": "Next 7 days",
-      "upcoming": "Today and later",
+      "upcoming": "Today and upcoming",
       "all": "All trips"
     },
     "status": {
@@ -1608,6 +1610,35 @@
       "lostHours": "{count, plural, one {No location for # hour} other {No location for # hours}}"
     }
   },
+  "runList": {
+    "newSchedule": "New run schedule",
+    "recurring": "Recurring",
+    "show": "Show the runs of {name}",
+    "editSchedule": "Edit the schedule",
+    "everyDay": "Repeats every day",
+    "repeats": "Repeats {days}",
+    "count": "{count, plural, one {# run} other {# runs}}",
+    "period": "{from} – {to}",
+    "planned": "{count} planned",
+    "differs": "Different",
+    "more": "Show more runs",
+    "change": "Change driver or vehicle",
+    "cancel": "Cancel runs",
+    "close": "Close",
+    "changeTitle": "{count, plural, one {Change # run} other {Change # runs}}",
+    "changeText": "Only runs that have not started are changed. Their schedule stays as it is.",
+    "changeDriver": "Change the driver",
+    "changeVehicle": "Change the vehicle",
+    "nobody": "Leave it empty to remove the one that is there now.",
+    "save": "Save",
+    "back": "Back",
+    "cancelTitle": "{count, plural, one {Cancel # run?} other {Cancel # runs?}}",
+    "cancelText": "Cancelled runs are not generated again. Runs with trips stay: move their trips to another run first.",
+    "changed": "{count, plural, =0 {No run was changed.} one {# run changed.} other {# runs changed.}}",
+    "cancelled": "{count, plural, =0 {No run was cancelled.} one {# run cancelled.} other {# runs cancelled.}}",
+    "closed": "{count, plural, one {# run has started or ended meanwhile and stays as it is.} other {# runs have started or ended meanwhile and stay as they are.}}",
+    "withTrips": "{count, plural, one {# run has trips and stays as it is.} other {# runs have trips and stay as they are.}}"
+  },
   "schedules": {
     "weekdayGroups": {
       "quick": "Quick select",
@@ -1616,14 +1647,14 @@
       "even": "Tue/Thu/Sat"
     },
     "standingOrders": {
-      "open": "Create trips",
-      "title": "Create trips",
+      "open": "Generate trips",
+      "title": "Generate trips",
       "text": "Creates the trips of all active standing orders from today. Days that were already created are left out, also when a trip was cancelled.",
       "result": "{count, plural, =0 {No new trips. Everything until this day was already created.} one {# trip created.} other {# trips created.}}"
     },
     "runSchedules": {
-      "open": "Create runs",
-      "title": "Create runs",
+      "open": "Generate runs",
+      "title": "Generate runs",
       "text": "Creates the runs of all active schedules from today. Days that were already created are left out, also when a run was deleted. This also happens every night, unless it is turned off in the settings.",
       "result": "{count, plural, =0 {No new runs. Everything until this day was already created.} one {# run created.} other {# runs created.}}"
     },

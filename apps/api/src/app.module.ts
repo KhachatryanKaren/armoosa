@@ -41,6 +41,8 @@ import { ErrorReportController } from './errors/error-report.controller.js';
 import { ErrorReports } from './errors/error-reports.js';
 import { HealthController } from './health/health.controller.js';
 import { InspectionController } from './inspections/inspection.controller.js';
+import { RunController } from './runs/run.controller.js';
+import { RunService } from './runs/run.service.js';
 import { InvoiceController } from './invoices/invoice.controller.js';
 import { InvoiceService } from './invoices/invoice.service.js';
 import { AdjustmentService } from './reports/adjustment.service.js';
@@ -107,6 +109,7 @@ import { TripService } from './trips/trip.service.js';
     ReportController,
     DriverController,
     InspectionController,
+    RunController,
     OdometerController,
     AlertController,
     MessageController,
@@ -145,6 +148,7 @@ import { TripService } from './trips/trip.service.js';
     TripService,
     RunUpdateService,
     ScheduleService,
+    RunService,
     DispatcherService,
     ProblemService,
     ChargeService,

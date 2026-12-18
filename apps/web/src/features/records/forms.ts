@@ -460,7 +460,7 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
     ],
   },
   runs: {
-    columns: ['name', 'unitId', 'serviceDate', 'workHours', 'driverId', 'vehicleId', 'status'],
+    columns: ['name', 'unitId', 'runDate', 'workHours', 'driverId', 'vehicleId', 'status'],
     defaults: { status: 'PLANNED', attendants: '0', startTime: '06:00', endTime: '14:00' },
     sections: [
       section(

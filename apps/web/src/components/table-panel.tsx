@@ -34,19 +34,27 @@ interface PagerProps {
   /** Rows on this page. */
   readonly shown: number;
   readonly onPage: (page: number) => void;
+  /** Rows that stand together in a few lines at the top of the first page. */
+  readonly grouped?: { readonly rows: number; readonly lines: number };
 }
 
+const NOT_GROUPED = { rows: 0, lines: 0 };
+
 /** The lower edge of a list: which rows are shown, and the way to the others. */
-export function Pager({ page, pageSize, total, shown, onPage }: PagerProps) {
+export function Pager({ grouped = NOT_GROUPED, ...props }: PagerProps) {
+  const { page, pageSize, total, shown, onPage } = props;
   const t = useTranslations('records');
   const pages = Math.max(1, Math.ceil(total / pageSize));
-  const first = (page - 1) * pageSize;
+  const all = total + grouped.rows;
+  const first = page === 1 ? 0 : grouped.rows + (page - 1) * pageSize;
+  const last = grouped.rows + (page - 1) * pageSize + shown;
   return (
     <div className="border-line flex min-h-11 flex-wrap items-center justify-end gap-3 border-t px-4 py-2">
       <p role="status" className="text-muted mr-auto text-xs tabular-nums">
-        {total === 0
+        {all === 0
           ? t('total', { count: 0 })
-          : t('showing', { from: first + 1, to: first + shown, total })}
+          : t('showing', { from: first + 1, to: last, total: all })}
+        {grouped.lines > 0 && ` · ${t('recurring', { count: grouped.lines })}`}
       </p>
       {pages > 1 && (
         <>

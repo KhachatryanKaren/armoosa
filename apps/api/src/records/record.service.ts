@@ -45,9 +45,36 @@ function searchFilter(kind: RecordKind, search: string | undefined): object {
 const memberFilter = (kind: RecordKind, memberId: string | undefined) =>
   memberId !== undefined && 'memberId' in recordDefinition(kind).input.shape ? { memberId } : {};
 
+const scheduleFilter = (kind: RecordKind, scheduleId: RecordQuery['runScheduleId']) =>
+  scheduleId !== undefined && kind === 'runs'
+    ? { runScheduleId: scheduleId === 'NONE' ? null : scheduleId }
+    : {};
+
 async function todayOf(tx: Transaction, companyId: string): Promise<Date> {
   const { timezone } = await tx.companySettings.findUniqueOrThrow({ where: { companyId } });
   return new Date(toLocal(new Date(), timezone).day);
+}
+
+type ListQuery = Pick<RecordQuery, 'search' | 'status' | 'memberId' | 'runScheduleId' | 'period'>;
+
+/** Which rows a list shows, also those that are no longer used. */
+export async function listFilter(
+  tx: Transaction,
+  companyId: string,
+  kind: RecordKind,
+  { search, status, memberId, runScheduleId, period }: ListQuery,
+): Promise<{ companyId: string }> {
+  const { day } = STORAGE[kind];
+  const hasStatus = 'status' in recordDefinition(kind).input.shape;
+  return {
+    companyId,
+    ...searchFilter(kind, search),
+    ...(status !== undefined && hasStatus && { status }),
+    ...memberFilter(kind, memberId),
+    ...scheduleFilter(kind, runScheduleId),
+    ...(day !== undefined &&
+      period === 'UPCOMING' && { [day]: { gte: await todayOf(tx, companyId) } }),
+  };
 }
 
 const IN_USE = { status: { notIn: [...RETIRED_STATUSES] } };
@@ -57,27 +84,17 @@ const NOT_IN_USE = { status: { in: [...RETIRED_STATUSES] } };
 export class RecordService {
   constructor(private readonly audit: AuditService) {}
 
-  list(
-    member: Member,
-    kind: RecordKind,
-    { search, status, retired, memberId, period, page }: RecordQuery,
-  ): Promise<RecordPage> {
+  list(member: Member, kind: RecordKind, query: RecordQuery): Promise<RecordPage> {
     const { companyId } = member;
+    const { status, retired, period, page } = query;
     const storage = STORAGE[kind];
-    const hasStatus = 'status' in recordDefinition(kind).input.shape;
     const { day } = storage;
 
     return member.run(async (tx) => {
       const isUpcoming = day !== undefined && period === 'UPCOMING';
       const hides =
         retired === 'HIDE' && status === undefined && retiredStatusOf(kind) !== undefined;
-      const all = {
-        companyId,
-        ...searchFilter(kind, search),
-        ...(status !== undefined && hasStatus && { status }),
-        ...memberFilter(kind, memberId),
-        ...(isUpcoming && { [day]: { gte: await todayOf(tx, companyId) } }),
-      };
+      const all = await listFilter(tx, companyId, kind, query);
       const where = hides ? { ...all, ...IN_USE } : all;
       const orderBy = isUpcoming
         ? [{ [day]: 'asc' }, ...storage.orderBy.slice(1)]

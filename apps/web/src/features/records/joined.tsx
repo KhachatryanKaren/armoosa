@@ -88,6 +88,15 @@ function Capacity({ item }: ValueProps) {
   );
 }
 
+function RunDate({ item }: ValueProps) {
+  const format = useFormat();
+  return (
+    <span className="whitespace-nowrap tabular-nums">
+      {format.day(textOf(item, 'serviceDate'))}
+    </span>
+  );
+}
+
 function WorkHours({ item }: ValueProps) {
   const t = useTranslations('records');
   const format = useFormat();
@@ -188,6 +197,7 @@ export const JOINED: Readonly<Record<string, JoinedColumn>> = {
     fields: ['ambulatorySeats', 'wheelchairPositions', 'stretcherPositions'],
     Value: Capacity,
   },
+  runDate: { label: 'runDate', fields: ['serviceDate'], Value: RunDate },
   workHours: { label: 'workHours', fields: ['startTime', 'endTime'], Value: WorkHours },
   destination: {
     label: 'destination',

@@ -1,6 +1,7 @@
 import {
   auditPageSchema,
   boardSchema,
+  changedRunsSchema,
   companySettingsSchema,
   createdInvitationSchema,
   createdPlannedSchema,
@@ -8,6 +9,7 @@ import {
   recordPageSchema,
   recordSchema,
   runDifferencesSchema,
+  runGroupsSchema,
   tripPageSchema,
   tripSchema,
   updatedRunsSchema,
@@ -559,5 +561,119 @@ describe('repeating plans', () => {
       after: { count: 2, until: inDays(2) },
     });
     expect(JSON.stringify(history)).not.toContain('Gate code');
+  });
+
+  describe('the list of runs', () => {
+    const groups = async (query = '') =>
+      runGroupsSchema.parse((await owner.get(path(`runs/groups${query}`)).expect(200)).body);
+    const single = (name: string, change: object = {}) =>
+      add('runs', {
+        name,
+        serviceDate: inDays(2),
+        startTime: '06:00',
+        endTime: '14:00',
+        attendants: 0,
+        status: 'PLANNED',
+        ...change,
+      });
+    const change = (body: object, by = owner) => by.post(path('runs/many')).send(body);
+    const addDriver = (firstName: string, status = 'ACTIVE') =>
+      add('drivers', { firstName, lastName: 'Webb', urgentButton: false, status });
+
+    it('shows the runs of a schedule as one row, and the others alone', async () => {
+      const driverId = await addDriver('Marcus');
+      const id = await add('runSchedules', schedule('Morning', { driverId }));
+      await create('runs', inDays(4));
+      await single('Extra');
+      const [group, ...others] = await groups('?period=UPCOMING');
+      expect(others).toEqual([]);
+      expect(group).toMatchObject({
+        id,
+        name: 'Morning',
+        driverName: 'Marcus Webb',
+        runs: 4,
+        firstDay: inDays(1),
+        lastDay: inDays(4),
+        differs: [],
+      });
+      const elena = await addDriver('Elena');
+      const changed = (runIds: string[] = []) =>
+        change({ action: 'assign', runIds, driverId: elena });
+      await changed(group?.plannedIds.slice(1)).expect(200);
+      expect((await groups())[0]).toMatchObject({ runs: 4, differs: ['driverId'] });
+      await changed(group?.plannedIds).expect(200);
+      expect((await groups())[0]).toMatchObject({ driverName: 'Elena Webb', differs: [] });
+      expect(group?.plannedIds).toHaveLength(4);
+
+      const names = async (scheduleId: string) =>
+        recordPageSchema
+          .parse((await owner.get(path(`records/runs?runScheduleId=${scheduleId}`))).body)
+          .items.map(({ name }) => name);
+      expect(await names('NONE')).toEqual(['Extra']);
+      expect(await names(id)).toEqual(['Morning', 'Morning', 'Morning', 'Morning']);
+      expect(await groups('?search=elena')).toHaveLength(1);
+      expect(await groups('?search=extra')).toEqual([]);
+      expect(await groups('?status=FINISHED')).toEqual([]);
+    });
+
+    it('gives many planned runs another driver, and leaves the started ones', async () => {
+      const driverId = await addDriver('Elena');
+      const one = await single('One');
+      const two = await single('Two');
+      const started = await single('Started', { status: 'ACTIVE' });
+      const runIds = [one, two, started, one];
+      const result = await change({ action: 'assign', runIds, driverId }).expect(200);
+      expect(changedRunsSchema.parse(result.body)).toEqual({
+        changed: 2,
+        closed: 1,
+        withTrips: 0,
+      });
+      const saved = await runs();
+      expect(saved.find(({ id }) => id === one)?.driverId).toBe(driverId);
+      expect(saved.find(({ id }) => id === started)?.driverId).toBeNull();
+
+      await change({ action: 'assign', runIds }).expect(400);
+      await change({ action: 'assign', runIds, vehicleId: one }).expect(400);
+      const away = await addDriver('Victor', 'INACTIVE');
+      await change({ action: 'assign', runIds, driverId: away }).expect(409);
+      await change({ action: 'assign', runIds: [one], driverId: null }).expect(200);
+      expect((await runs()).find(({ id }) => id === one)?.driverId).toBeNull();
+    });
+
+    it('cancels many runs, but none with trips', async () => {
+      const empty = await single('Empty');
+      const full = await single('Full');
+      await add('standingOrders', order({ validFrom: inDays(2) }));
+      await create('trips', inDays(2));
+      const trip = (await trips()).find(({ status }) => status === 'SCHEDULED');
+      await owner
+        .put(path(`trips/${trip?.id}/run`))
+        .send({ runId: full })
+        .expect(200);
+      const result = await change({ action: 'cancel', runIds: [empty, full] }).expect(200);
+      expect(changedRunsSchema.parse(result.body)).toEqual({
+        changed: 1,
+        closed: 0,
+        withTrips: 1,
+      });
+      const status = async (id: string) => (await runs()).find((run) => run.id === id)?.status;
+      expect([await status(empty), await status(full)]).toEqual(['CANCELLED', 'PLANNED']);
+    });
+
+    it('needs the rights for runs, and never touches another company', async () => {
+      const id = await single('Ours');
+      const viewer = await employee(['runs:view']);
+      await viewer.get(path('runs/groups')).expect(200);
+      await change({ action: 'cancel', runIds: [id] }, viewer).expect(403);
+      await (await employee(['vehicles:view'])).get(path('runs/groups')).expect(403);
+      const other = await api.createCompany(`plans-other-${companyNumber}`);
+      const stranger = await api.join(other.token);
+      const result = await stranger
+        .post(path('runs/many', other.companyId))
+        .send({ action: 'cancel', runIds: [id] })
+        .expect(200);
+      expect(result.body).toMatchObject({ changed: 0, closed: 1 });
+      expect((await runs())[0]?.status).toBe('PLANNED');
+    });
   });
 });

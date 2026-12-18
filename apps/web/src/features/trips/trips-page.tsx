@@ -200,7 +200,7 @@ export function TripsPage() {
               {items.map((trip) => (
                 <tr key={trip.id} className="hover:bg-hover/50 relative">
                   {canChoose && (
-                    <ChoiceCell choice={choice} id={trip.id} name={`#${trip.number}`} />
+                    <ChoiceCell choice={choice} ids={[trip.id]} name={`#${trip.number}`} />
                   )}
                   <td className="tabular-nums">{`#${trip.number}`}</td>
                   <td data-label={t('columns.day')} className="whitespace-nowrap tabular-nums">

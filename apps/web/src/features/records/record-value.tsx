@@ -11,7 +11,7 @@ import { useRecordText } from './use-record-text';
 const WARNING_DAYS = 30;
 const WARNING_LEFT = 5;
 
-const STATUS_TONES: Partial<Record<string, Tone>> = {
+export const STATUS_TONES: Partial<Record<string, Tone>> = {
   ACTIVE: 'good',
   RESOLVED: 'good',
   OPEN: 'warning',

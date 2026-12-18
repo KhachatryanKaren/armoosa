@@ -17,9 +17,12 @@ export interface ListFilter {
   readonly showsRetired: boolean;
   readonly page: number;
   readonly period: RecordPeriod;
+  /** Only runs of this schedule, or `NONE` for runs without one. */
+  readonly runScheduleId?: string;
 }
 
-function query({ search, status, showsRetired, page, period }: ListFilter): string {
+export function recordQuery(filter: ListFilter): string {
+  const { search, status, showsRetired, page, period, runScheduleId } = filter;
   const params = new URLSearchParams({
     page: String(page),
     period,
@@ -31,6 +34,9 @@ function query({ search, status, showsRetired, page, period }: ListFilter): stri
   if (status !== '') {
     params.set('status', status);
   }
+  if (runScheduleId !== undefined) {
+    params.set('runScheduleId', runScheduleId);
+  }
   return params.toString();
 }
 
@@ -39,7 +45,7 @@ export function useRecords(kind: RecordKind, filter: ListFilter) {
   const url = path(`records/${kind}`);
   return useQuery({
     queryKey: [url, 'list', filter],
-    queryFn: () => api.get(`${url}?${query(filter)}`, recordPageSchema),
+    queryFn: () => api.get(`${url}?${recordQuery(filter)}`, recordPageSchema),
     placeholderData: keepPreviousData,
   });
 }
