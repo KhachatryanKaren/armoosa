@@ -17,6 +17,7 @@ import {
   markRead,
   readMessages,
   saveMessages,
+  toEvent,
   toMessage,
 } from './message.service.js';
 
@@ -30,6 +31,7 @@ interface ChatRow {
   readonly tripId: string;
   readonly number: number;
   readonly authorName: string;
+  readonly event: string | null;
   readonly text: string;
   readonly createdAt: Date;
   readonly unread: number;
@@ -41,7 +43,7 @@ interface ChatRow {
  */
 export const tripChats = (tx: Transaction, companyId: string, driverId: string | null) =>
   tx.$queryRaw<ChatRow[]>`
-    SELECT m.trip_id AS "tripId", t.number, m.author_name AS "authorName", m.text,
+    SELECT m.trip_id AS "tripId", t.number, m.author_name AS "authorName", m.event, m.text,
       m.created_at AS "createdAt", m.unread
     FROM (
       SELECT DISTINCT ON (trip_id) *,
@@ -67,7 +69,7 @@ export class TripChatService {
         include: WITH_DRIVER,
       });
       const driverOf = new Map(trips.map((trip) => [trip.id, trip.driver ?? trip.run?.driver]));
-      return rows.map(({ tripId, number, authorName, text, createdAt, unread }) => {
+      return rows.map(({ tripId, number, authorName, event, text, createdAt, unread }) => {
         const driver = driverOf.get(tripId);
         return {
           tripId,
@@ -76,6 +78,7 @@ export class TripChatService {
           unread,
           last: {
             authorName,
+            event: toEvent(event),
             text: decryptMessage(companyId, text),
             sentAt: createdAt.toISOString(),
           },
@@ -91,7 +94,7 @@ export class TripChatService {
   ): Promise<OpenedTripChat> {
     return run(async (tx) => {
       const { number, driver } = await this.find(tx, companyId, tripId);
-      const { rows, hasMore } = await readMessages(tx, companyId, { tripId }, query);
+      const { rows, hasMore, pins } = await readMessages(tx, companyId, { tripId }, query);
       const drivers = await tx.driver.findMany({
         where: { companyId, id: { in: [...new Set(rows.map(({ driverId }) => driverId))] } },
       });
@@ -113,6 +116,7 @@ export class TripChatService {
           driverName: nameOf.get(row.driverId) ?? '',
         })),
         hasMore,
+        pins,
       };
     });
   }
@@ -143,13 +147,18 @@ export class TripChatService {
   ): Promise<DriverTripChat> {
     return run(async (tx) => {
       const { driver } = await this.find(tx, companyId, tripId);
-      const { rows, hasMore } = await readMessages(tx, companyId, { driverId, tripId }, query);
+      const { rows, hasMore, pins } = await readMessages(
+        tx,
+        companyId,
+        { driverId, tripId },
+        query,
+      );
       const mayWrite = driver?.id === driverId;
       // A driver learns nothing about a trip of somebody else.
       if (!mayWrite && rows.length === 0) {
         throw notFound();
       }
-      return { messages: rows.map((row) => toMessage(companyId, row)), hasMore, mayWrite };
+      return { messages: rows.map((row) => toMessage(companyId, row)), hasMore, pins, mayWrite };
     });
   }
 

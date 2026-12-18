@@ -154,6 +154,13 @@
     @apply text-accent font-semibold underline-offset-4 hover:underline;
   }
 
+  /* Shown while the mouse is on the message. A finger cannot hover, so there it always stays. */
+  @media (hover: hover) {
+    .message-line:not(:hover, :focus-within) .pin-button {
+      opacity: 0;
+    }
+  }
+
   .data-table {
     @apply w-full border-collapse text-left;
   }

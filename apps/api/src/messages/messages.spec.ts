@@ -3,6 +3,7 @@ import {
   createdInvitationSchema,
   driverWorkSchema,
   messageThreadsSchema,
+  MOST_PINS,
   recordSchema,
 } from '@armoosa/contracts';
 import type { Permission } from '@armoosa/domain';
@@ -116,6 +117,60 @@ describe('messages between the office and drivers', () => {
 
     const page = await open(owner, `messages/${dan.id}?count=1`);
     expect(page).toMatchObject({ hasMore: true, messages: [{ text: 'One more thing' }] });
+  });
+
+  it('can be pinned by the office, and both sides see it on top', async () => {
+    await answer(dan.phone, 'The gate code is 1234.\nUse the side door').expect(204);
+    await tell([dan.id], 'Thanks').expect(204);
+    const [first] = (await open(owner, `messages/${dan.id}`)).messages;
+    const pin = (by = owner) => by.put(path(`message-pins/${first?.id}`));
+    await pin().expect(204);
+    // Another click changes nothing.
+    await pin().expect(204);
+
+    const pinned = {
+      id: first?.id,
+      authorName: 'Test Person',
+      text: 'The gate code is 1234.\nUse the side door',
+      pinnedByName: 'Test Person',
+    };
+    const opened = await open(dan.phone, 'driver/messages');
+    expect(opened.pins).toMatchObject([pinned]);
+    expect(opened.messages).toMatchObject([
+      { event: null },
+      { text: 'Thanks', readAt: null },
+      { event: 'PINNED', text: 'The gate code is 1234. Use the side door' },
+    ]);
+    // The line about it is not a new message.
+    expect(await unreadInApp(dan.phone)).toBe(1);
+    expect(await threads()).toMatchObject([{ unread: 1, last: { event: 'PINNED' } }]);
+
+    // Only a written message can be pinned, and only by people who may write.
+    await owner.put(path(`message-pins/${opened.messages[2]?.id}`)).expect(404);
+    await pin(await join({ role: 'EMPLOYEE', permissions: ['dispatch:view'] })).expect(403);
+    await pin(dan.phone).expect(403);
+    const other = await api.createCompany(`messages-pins-${companyNumber}`);
+    const stranger = await api.join(other.token);
+    await stranger.put(path(`message-pins/${first?.id}`, other.companyId)).expect(404);
+    await stranger.delete(path(`message-pins/${first?.id}`, other.companyId)).expect(204);
+    expect((await open(owner, `messages/${dan.id}`)).pins).toHaveLength(1);
+
+    await owner.delete(path(`message-pins/${first?.id}`)).expect(204);
+    expect((await open(dan.phone, 'driver/messages')).pins).toEqual([]);
+  });
+
+  it('have room for twenty pins', async () => {
+    for (let number = 0; number <= MOST_PINS; number += 1) {
+      await tell([dan.id], `Rule ${number}`).expect(204);
+    }
+    const { messages } = await open(owner, `messages/${dan.id}`);
+    const pin = (index: number) => owner.put(path(`message-pins/${messages[index]?.id}`));
+    for (let index = 0; index < MOST_PINS; index += 1) {
+      await pin(index).expect(204);
+    }
+    const refused = await pin(MOST_PINS).expect(409);
+    expect(refused.body).toMatchObject({ error: { code: 'too_many_pins' } });
+    expect((await open(owner, `messages/${dan.id}`)).pins[0]?.text).toBe(`Rule ${MOST_PINS - 1}`);
   });
 
   it('are encrypted in the database, and nobody can change a sent one', async () => {

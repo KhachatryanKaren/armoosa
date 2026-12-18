@@ -7,21 +7,25 @@ import { useState } from 'react';
 import { buttonClasses } from '@/components/button';
 import { useCompany } from '@/features/auth/session';
 import { phoneText } from '@/lib/format';
-import { FIRST_COUNT, Frame, useMomentText, useReadWhenSeen } from './frame';
+import { FIRST_COUNT, Frame, useReadWhenSeen } from './frame';
 import { MessageForm } from './message-form';
-import { useConversation, useReadDriver, useSendToDrivers } from './queries';
+import { useMomentText } from './moment-text';
+import { useConversation, usePinMessage, useReadDriver, useSendToDrivers } from './queries';
+import { useChatText } from './use-chat-text';
 
 /** The whole office shares the messages with a driver. */
 export function DriverConversation({ thread }: { thread: MessageThread }) {
   const t = useTranslations('messages');
   const momentText = useMomentText();
+  const { pinText } = useChatText();
   const mayWrite = useCompany().can('dispatch:edit');
   const { driverId, driverName, phone, hasLogin } = thread;
   const [count, setCount] = useState(FIRST_COUNT);
   const conversation = useConversation(driverId, count);
   const { mutate: markRead } = useReadDriver(driverId);
   const send = useSendToDrivers();
-  const { messages = [], hasMore = false } = conversation.data ?? {};
+  const pinning = usePinMessage('messages');
+  const { messages = [], hasMore = false, pins = [] } = conversation.data ?? {};
 
   const unread = messages.findLast(({ byDriver, readAt }) => byDriver && readAt === null);
   useReadWhenSeen(mayWrite ? unread?.id : undefined, markRead);
@@ -42,22 +46,29 @@ export function DriverConversation({ thread }: { thread: MessageThread }) {
       hasMore={hasMore}
       count={count}
       onCount={setCount}
-      messages={messages.map(({ id, byDriver, authorName, text, sentAt, readAt, readByName }) => ({
-        id,
-        side: byDriver ? 'left' : 'right',
-        text,
-        details: [
-          byDriver ? null : authorName,
-          momentText(sentAt),
-          readAt === null
-            ? byDriver
-              ? null
-              : t('notRead')
-            : byDriver
-              ? t('readBy', { name: readByName ?? '' })
-              : t('readAt', { time: momentText(readAt) }),
-        ],
-      }))}
+      pins={pins}
+      pinning={mayWrite ? pinning : undefined}
+      messages={messages.map((message) => {
+        const { id, byDriver, authorName, event, text, sentAt, readAt, readByName } = message;
+        return event !== null
+          ? { id, side: 'middle', text: pinText(message), details: [momentText(sentAt)] }
+          : {
+              id,
+              side: byDriver ? 'left' : 'right',
+              text,
+              details: [
+                byDriver ? null : authorName,
+                momentText(sentAt),
+                readAt === null
+                  ? byDriver
+                    ? null
+                    : t('notRead')
+                  : byDriver
+                    ? t('readBy', { name: readByName ?? '' })
+                    : t('readAt', { time: momentText(readAt) }),
+              ],
+            };
+      })}
     >
       {!hasLogin ? (
         <p className="text-muted">{t('noLogin')}</p>

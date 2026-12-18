@@ -1,7 +1,8 @@
 'use client';
 
-import { FIRST_MESSAGES, MOST_MESSAGES } from '@armoosa/contracts';
-import { ArrowLeft } from 'lucide-react';
+import { FIRST_MESSAGES, MOST_MESSAGES, type Pin } from '@armoosa/contracts';
+import { ArrowLeft, Pin as PinIcon, PinOff } from 'lucide-react';
+import type { UseMutationResult } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -9,19 +10,9 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Button, buttonClasses } from '@/components/button';
 import { classes } from '@/components/classes';
 import { Notice, Skeleton } from '@/components/feedback';
-import { useCompany } from '@/features/auth/session';
-import { todayIn, useFormat } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
-
-/** The time of today, and the day with the time before that. */
-export function useMomentText() {
-  const format = useFormat();
-  const { timezone } = useCompany().company;
-  return (moment: string) =>
-    todayIn(timezone, new Date(moment)) === format.today
-      ? format.time(moment)
-      : format.moment(moment);
-}
+import { PinnedMessages } from './pinned-messages';
+import type { PinChange } from './queries';
 
 /** Tells the server what somebody has really seen. */
 export function useReadWhenSeen(unreadId: string | undefined, markRead: (id: string) => void) {
@@ -64,6 +55,9 @@ interface FrameProps {
   readonly hasMore: boolean;
   readonly count: number;
   readonly onCount: (count: number) => void;
+  readonly pins: readonly Pin[];
+  /** Missing for people who may only read. */
+  readonly pinning: UseMutationResult<void, Error, PinChange> | undefined;
   readonly children: ReactNode;
 }
 
@@ -80,6 +74,8 @@ export function Frame({
   hasMore,
   count,
   onCount,
+  pins,
+  pinning,
   children,
 }: FrameProps) {
   const t = useTranslations('messages');
@@ -110,6 +106,8 @@ export function Frame({
         </div>
         {aside !== undefined && <div className="ml-auto flex shrink-0 gap-1">{aside}</div>}
       </header>
+      <PinnedMessages pins={pins} pinning={pinning} />
+      {pinning?.isError === true && <Notice tone="danger">{errorText(pinning.error)}</Notice>}
       <div ref={list} className="bg-canvas flex flex-1 flex-col gap-3 overflow-y-auto p-4">
         {query.error !== null && <Notice tone="danger">{errorText(query.error)}</Notice>}
         {query.isPending && <Skeleton />}
@@ -127,6 +125,7 @@ export function Frame({
         )}
         {messages.map(({ id, side, text: content, details }) => {
           const line = details.filter((part) => part !== null).join(' · ');
+          const isPinned = pins.some((pin) => pin.id === id);
           return side === 'middle' ? (
             <p key={id} className="text-muted self-center px-4 text-center text-xs">
               {`${content} · ${line}`}
@@ -139,15 +138,42 @@ export function Frame({
                 side === 'left' ? 'items-start self-start' : 'items-end self-end',
               )}
             >
-              <p
+              <div
                 className={classes(
-                  'rounded-2xl px-3.5 py-2 break-words whitespace-pre-wrap',
-                  side === 'left' ? 'border-line bg-surface border' : 'bg-accent text-accent-ink',
+                  'message-line flex items-center gap-1',
+                  side === 'right' && 'flex-row-reverse',
                 )}
               >
-                {content}
+                <p
+                  className={classes(
+                    'min-w-0 rounded-2xl px-3.5 py-2 break-words whitespace-pre-wrap',
+                    side === 'left' ? 'border-line bg-surface border' : 'bg-accent text-accent-ink',
+                  )}
+                >
+                  {content}
+                </p>
+                {pinning !== undefined && (
+                  <Button
+                    iconOnly
+                    variant="quiet"
+                    title={t(isPinned ? 'unpin' : 'pin')}
+                    aria-label={t(isPinned ? 'unpin' : 'pin')}
+                    disabled={pinning.isPending}
+                    className="pin-button"
+                    onClick={() => pinning.mutate({ id, isPinned: !isPinned })}
+                  >
+                    {isPinned ? (
+                      <PinOff aria-hidden className="size-4" />
+                    ) : (
+                      <PinIcon aria-hidden className="size-4" />
+                    )}
+                  </Button>
+                )}
+              </div>
+              <p className="text-muted flex items-center gap-1 px-1 text-xs">
+                {isPinned && <PinIcon aria-label={t('pinned')} className="size-3 shrink-0" />}
+                {line}
               </p>
-              <p className="text-muted px-1 text-xs">{line}</p>
             </div>
           );
         })}

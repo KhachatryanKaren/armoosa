@@ -11,7 +11,18 @@ import {
   type OfficeMessageInput,
   type ReadMessagesInput,
 } from '@armoosa/contracts';
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import {
   CurrentDriver,
   CurrentMember,
@@ -61,6 +72,31 @@ export class MessageController {
     @Body({ schema: readMessagesSchema }) input: ReadMessagesInput,
   ): Promise<void> {
     return this.messages.read(member, driverId, true, input);
+  }
+}
+
+/** Messages with drivers that stay on top, also those about a trip. */
+@Controller('companies/:companyId/message-pins/:id')
+@Requires('dispatch:edit')
+export class MessagePinController {
+  constructor(private readonly messages: MessageService) {}
+
+  @Put()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  pin(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+  ): Promise<void> {
+    return this.messages.pin(member, id);
+  }
+
+  @Delete()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  unpin(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+  ): Promise<void> {
+    return this.messages.unpin(member, id);
   }
 }
 

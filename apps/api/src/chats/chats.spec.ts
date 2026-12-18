@@ -91,6 +91,34 @@ describe('groups and messages between colleagues', () => {
     expect(people.map(({ isDriver }) => isDriver)).toEqual([false, true, true, false]);
   });
 
+  it('pins stay on top for everybody in the group, also for new people', async () => {
+    const id = await create('Drivers', 'Dan');
+    await write(dan, `driver/chats/${id}`, 'Always check the lift').expect(204);
+    const { messages } = await open(owner, `chats/${id}`);
+    const pins = (messageId = messages[1]?.id) => path(`chats/${id}/pins/${messageId}`);
+    await owner.put(pins()).expect(204);
+    await owner.put(pins()).expect(204);
+    // The line that the group was created.
+    await owner.put(pins(messages[0]?.id)).expect(404);
+    await cleo.put(pins()).expect(404);
+    await cleo.delete(pins()).expect(404);
+    await dan.put(pins()).expect(403);
+    expect(await chats()).toMatchObject([
+      { unread: 1, last: { event: 'PINNED', isOwn: true, text: 'Always check the lift' } },
+    ]);
+    expect(await unreadInApp(dan)).toBe(0);
+
+    await change(id, 'Drivers', ['Dan', 'Eva', 'Cleo']).expect(204);
+    const pinned = [
+      { text: 'Always check the lift', authorName: 'Dan Person', pinnedByName: 'Olga Person' },
+    ];
+    expect((await open(eva, `driver/chats/${id}`)).pins).toMatchObject(pinned);
+    // Others in the group can take it off.
+    expect((await open(cleo, `chats/${id}`)).pins).toMatchObject(pinned);
+    await cleo.delete(pins()).expect(204);
+    expect((await open(dan, `driver/chats/${id}`)).pins).toEqual([]);
+  });
+
   it('a group reaches its people and nobody else', async () => {
     const id = await create(' Drivers ', 'Dan', 'Cleo');
     const requestId = randomUUID();
@@ -255,5 +283,9 @@ describe('groups and messages between colleagues', () => {
         command,
       ).rejects.toThrow(/denied/);
     }
+    // Pins may be added to the row, but not even the owner of the database changes the text.
+    await expect(api.client.$executeRaw`UPDATE "chat_message" SET "text" = 'x'`).rejects.toThrow(
+      /chat_message/,
+    );
   });
 });

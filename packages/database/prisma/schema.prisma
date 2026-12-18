@@ -1679,23 +1679,28 @@ model DriverPosition {
 
 /// A message between the office and one driver. Only its reading is added later.
 model DriverMessage {
-  id         String    @id @default(uuid(7)) @db.Uuid
-  companyId  String    @map("company_id") @db.Uuid
-  driverId   String    @map("driver_id") @db.Uuid
+  id           String    @id @default(uuid(7)) @db.Uuid
+  companyId    String    @map("company_id") @db.Uuid
+  driverId     String    @map("driver_id") @db.Uuid
   /// Only for a message about one trip. The driver stays, also when the trip moves to another one.
-  tripId     String?   @map("trip_id") @db.Uuid
+  tripId       String?   @map("trip_id") @db.Uuid
   /// Otherwise it is from the office.
-  byDriver   Boolean   @map("by_driver")
-  authorId   String    @map("author_id") @db.Uuid
-  authorName String    @map("author_name")
+  byDriver     Boolean   @map("by_driver")
+  authorId     String    @map("author_id") @db.Uuid
+  authorName   String    @map("author_name")
+  /// `PINNED`: somebody pinned a message, and the text begins like it. Null: somebody wrote this.
+  event        String?
   /// Encrypted, because people write about passengers here.
-  text       String
+  text         String
   /// Chosen by the sender, so a message that is sent twice is saved once.
-  requestId  String    @map("request_id") @db.Uuid
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  requestId    String    @map("request_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   /// By the other side.
-  readAt     DateTime? @map("read_at") @db.Timestamptz(3)
-  readByName String?   @map("read_by_name")
+  readAt       DateTime? @map("read_at") @db.Timestamptz(3)
+  readByName   String?   @map("read_by_name")
+  /// While it stays on top of the conversation.
+  pinnedAt     DateTime? @map("pinned_at") @db.Timestamptz(3)
+  pinnedByName String?   @map("pinned_by_name")
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
   driver  Driver  @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -1747,19 +1752,22 @@ model ChatMember {
 
 /// Append-only.
 model ChatMessage {
-  id         String   @id @default(uuid(7)) @db.Uuid
-  companyId  String   @map("company_id") @db.Uuid
-  chatId     String   @map("chat_id") @db.Uuid
-  authorId   String   @map("author_id") @db.Uuid
-  authorName String   @map("author_name")
-  /// What happened to the group. Null: somebody wrote this.
-  event      String?
+  id           String    @id @default(uuid(7)) @db.Uuid
+  companyId    String    @map("company_id") @db.Uuid
+  chatId       String    @map("chat_id") @db.Uuid
+  authorId     String    @map("author_id") @db.Uuid
+  authorName   String    @map("author_name")
+  /// What happened in the chat. Null: somebody wrote this.
+  event        String?
   /// Encrypted, because people write about passengers here. For an event: the name of the group or
-  /// of the people.
-  text       String
+  /// of the people, or the beginning of the pinned message.
+  text         String
   /// Chosen by the sender, so a message that is sent twice is saved once.
-  requestId  String   @map("request_id") @db.Uuid
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  requestId    String    @map("request_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// While it stays on top of the chat.
+  pinnedAt     DateTime? @map("pinned_at") @db.Timestamptz(3)
+  pinnedByName String?   @map("pinned_by_name")
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
   chat    Chat    @relation(fields: [companyId, chatId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)

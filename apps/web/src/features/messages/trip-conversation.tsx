@@ -7,21 +7,31 @@ import { useState } from 'react';
 import { buttonClasses } from '@/components/button';
 import { useCompany } from '@/features/auth/session';
 import { phoneText } from '@/lib/format';
-import { FIRST_COUNT, Frame, useMomentText, useReadWhenSeen } from './frame';
+import { FIRST_COUNT, Frame, useReadWhenSeen } from './frame';
 import { MessageForm } from './message-form';
-import { useOpenedTripChat, useReadTripChat, useSendToTripChat } from './queries';
+import { useMomentText } from './moment-text';
+import { useOpenedTripChat, usePinMessage, useReadTripChat, useSendToTripChat } from './queries';
+import { useChatText } from './use-chat-text';
 
 /** The driver of one trip and the whole office. */
 export function TripConversation({ tripId }: { tripId: string }) {
   const t = useTranslations('messages');
   const momentText = useMomentText();
+  const { pinText } = useChatText();
   const { can, company } = useCompany();
   const mayWrite = can('dispatch:edit');
   const [count, setCount] = useState(FIRST_COUNT);
   const opened = useOpenedTripChat(tripId, count);
   const { mutate: markRead } = useReadTripChat(tripId);
   const send = useSendToTripChat(tripId);
-  const { number = '', driver = null, messages = [], hasMore = false } = opened.data ?? {};
+  const pinning = usePinMessage('trip-chats');
+  const {
+    number = '',
+    driver = null,
+    messages = [],
+    hasMore = false,
+    pins = [],
+  } = opened.data ?? {};
 
   const unread = messages.findLast(({ byDriver, readAt }) => byDriver && readAt === null);
   useReadWhenSeen(mayWrite ? unread?.id : undefined, markRead);
@@ -59,10 +69,16 @@ export function TripConversation({ tripId }: { tripId: string }) {
       hasMore={hasMore}
       count={count}
       onCount={setCount}
+      pins={pins}
+      pinning={mayWrite ? pinning : undefined}
       messages={messages.map((message) => {
-        const { byDriver, readAt } = message;
+        const { id, byDriver, readAt } = message;
+        if (message.event !== null) {
+          const details = [momentText(message.sentAt)];
+          return { id, side: 'middle', text: pinText(message), details };
+        }
         return {
-          id: message.id,
+          id,
           side: byDriver ? 'left' : 'right',
           text: message.text,
           details: [

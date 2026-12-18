@@ -134,6 +134,24 @@ export const useReadTripChat = (tripId: string) =>
     api.send('POST', `${url}/${tripId}/read`, { lastId }),
   );
 
+export interface PinChange {
+  readonly id: string;
+  readonly isPinned: boolean;
+}
+
+/** Of a driver or of a trip. */
+export function usePinMessage(list: 'messages' | 'trip-chats') {
+  const pins = useCompany().path('message-pins');
+  return useChange(list, (_, { id, isPinned }: PinChange) =>
+    api.send(isPinned ? 'PUT' : 'DELETE', `${pins}/${id}`),
+  );
+}
+
+export const usePinInChat = (chatId: string) =>
+  useChange('chats', (url, { id, isPinned }: PinChange) =>
+    api.send(isPinned ? 'PUT' : 'DELETE', `${url}/${chatId}/pins/${id}`),
+  );
+
 export const useSendToChat = (id: string) =>
   useChange('chats', (url, input: ChatTextInput) =>
     api.send('POST', `${url}/${id}/messages`, input),

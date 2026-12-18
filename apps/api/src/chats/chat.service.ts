@@ -18,6 +18,7 @@ import type { Member } from '../auth/access.js';
 import { conflict, invalid, notFound } from '../common/app-error.js';
 import { decrypt, encrypt } from '../common/encryption.js';
 import { unreadByDriver } from '../messages/message.service.js';
+import { beginningOf, checkPins, toPin } from '../messages/pins.js';
 import { tripChats } from '../messages/trip-chat.service.js';
 import { personName } from '../trips/trip-data.js';
 
@@ -202,12 +203,17 @@ export class ChatService {
     const { companyId, userId } = member;
     return member.run(async (tx) => {
       const { since } = await this.ownPlace(tx, member, id);
-      const [rows, others] = await together(
+      const [rows, pinned, others] = await together(
         () =>
           tx.chatMessage.findMany({
             where: { companyId, chatId: id, createdAt: { gte: since } },
             orderBy: { id: 'desc' },
             take: count + 1,
+          }),
+        () =>
+          tx.chatMessage.findMany({
+            where: { companyId, chatId: id, pinnedAt: { not: null } },
+            orderBy: { pinnedAt: 'desc' },
           }),
         () =>
           tx.chatMember.findMany({
@@ -221,6 +227,7 @@ export class ChatService {
           .reverse()
           .map((row) => toMessage(member, row)),
         hasMore: rows.length > count,
+        pins: pinned.map((row) => toPin(row, decrypt(row.text, textPlace(companyId)))),
         reads: others.map(({ membership, readId }) => ({
           name: personName(membership.user),
           lastId: readId,
@@ -252,6 +259,45 @@ export class ChatService {
           OR: [{ readId: null }, { readId: { lt: lastId } }],
         },
         data: { readId: lastId },
+      });
+    });
+  }
+
+  pin(member: Member, id: string, messageId: string): Promise<void> {
+    const { companyId, actorName } = member;
+    return member.run(async (tx) => {
+      const { since } = await this.ownPlace(tx, member, id);
+      const message = await tx.chatMessage.findFirst({
+        where: { companyId, chatId: id, id: messageId, event: null, createdAt: { gte: since } },
+      });
+      if (message === null) {
+        throw notFound();
+      }
+      checkPins(
+        await tx.chatMessage.count({
+          where: { companyId, chatId: id, pinnedAt: { not: null } },
+        }),
+      );
+      const now = new Date();
+      const { count } = await tx.chatMessage.updateMany({
+        where: { companyId, id: messageId, pinnedAt: null },
+        data: { pinnedAt: now, pinnedByName: actorName },
+      });
+      // Otherwise somebody else was faster.
+      if (count > 0) {
+        const text = beginningOf(decrypt(message.text, textPlace(companyId)));
+        await this.save(tx, member, id, { text, event: 'PINNED', now });
+      }
+    });
+  }
+
+  unpin(member: Member, id: string, messageId: string): Promise<void> {
+    const { companyId } = member;
+    return member.run(async (tx) => {
+      await this.ownPlace(tx, member, id);
+      await tx.chatMessage.updateMany({
+        where: { companyId, chatId: id, id: messageId },
+        data: { pinnedAt: null, pinnedByName: null },
       });
     });
   }

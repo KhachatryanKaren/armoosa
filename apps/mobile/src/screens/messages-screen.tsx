@@ -6,6 +6,7 @@ import {
   openedChatSchema,
   type Conversation,
   type DriverChats,
+  type Pin,
 } from '@armoosa/contracts';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
@@ -66,6 +67,7 @@ interface Shown {
   }[];
   /** The newest message that the driver has not seen yet. */
   readonly unreadId: string | null;
+  readonly pins: readonly Pin[];
   readonly mayWrite: boolean;
 }
 
@@ -77,21 +79,21 @@ interface Place {
   readonly read: (path: string, timezone: string) => Promise<Shown>;
 }
 
-function showOffice({ messages }: Conversation, timezone: string, mayWrite: boolean): Shown {
-  const last = messages.findLast(({ byDriver }) => !byDriver);
+function showOffice({ messages, pins }: Conversation, timezone: string, mayWrite: boolean): Shown {
   return {
-    messages: messages.map(({ id, byDriver, text, authorName, sentAt, readAt }) => ({
+    messages: messages.map(({ id, byDriver, event, text, authorName, sentAt, readAt }) => ({
       id,
       isOwn: byDriver,
-      isEvent: false,
-      text,
+      isEvent: event !== null,
+      text: event === null ? text : texts.messages.events[event](authorName, text),
       details: [
-        byDriver ? null : authorName,
+        byDriver || event !== null ? null : authorName,
         formatMoment(sentAt, timezone),
         byDriver && readAt !== null ? texts.messages.seen : null,
       ],
     })),
-    unreadId: last?.readAt === null ? last.id : null,
+    unreadId: messages.findLast(({ byDriver, readAt }) => !byDriver && readAt === null)?.id ?? null,
+    pins,
     mayWrite,
   };
 }
@@ -108,7 +110,7 @@ async function readTrip(path: string, timezone: string): Promise<Shown> {
 const readChat =
   (hasUnread: boolean) =>
   async (path: string, timezone: string): Promise<Shown> => {
-    const { messages } = await api.get(path, openedChatSchema);
+    const { messages, pins } = await api.get(path, openedChatSchema);
     return {
       messages: messages.map(({ id, isOwn, event, text, authorName, sentAt }) => ({
         id,
@@ -123,6 +125,7 @@ const readChat =
       unreadId: hasUnread
         ? (messages.findLast(({ isOwn, event }) => !isOwn && event === null)?.id ?? null)
         : null,
+      pins,
       mayWrite: true,
     };
   };
@@ -360,71 +363,102 @@ function ConversationScreen({
   };
 
   return (
-    <ScrollView
-      ref={list}
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }}
-      onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
-    >
-      <Label size="title" strong accessibilityRole="header">
-        {title}
-      </Label>
-      {shown === null && problem === null && <ActivityIndicator color={colors.accent} />}
-      {shown?.messages.length === 0 && <Label tone="muted">{texts.messages.none}</Label>}
-      {shown?.messages.map(({ id, isOwn, isEvent, text: content, details }) => {
-        const line = details.filter((part) => part !== null).join(', ');
-        return isEvent ? (
-          <Label key={id} size="small" tone="muted" style={{ textAlign: 'center' }}>
-            {`${content}, ${line}`}
-          </Label>
-        ) : (
-          <View
-            key={id}
-            style={{
-              alignSelf: isOwn ? 'flex-end' : 'flex-start',
-              maxWidth: '88%',
-              paddingHorizontal: 14,
-              paddingVertical: 10,
-              gap: 4,
-              borderRadius: 14,
-              borderWidth: 1,
-              borderColor: isOwn ? colors.accentSoft : colors.line,
-              backgroundColor: isOwn ? colors.accentSoft : colors.surface,
-            }}
-          >
-            <Label>{content}</Label>
-            <Label size="small" tone="muted">
-              {line}
+    <View style={{ flex: 1 }}>
+      {shown !== null && shown.pins.length > 0 && <PinnedMessages pins={shown.pins} />}
+      <ScrollView
+        ref={list}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }}
+        onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
+      >
+        <Label size="title" strong accessibilityRole="header">
+          {title}
+        </Label>
+        {shown === null && problem === null && <ActivityIndicator color={colors.accent} />}
+        {shown?.messages.length === 0 && <Label tone="muted">{texts.messages.none}</Label>}
+        {shown?.messages.map(({ id, isOwn, isEvent, text: content, details }) => {
+          const line = details.filter((part) => part !== null).join(', ');
+          return isEvent ? (
+            <Label key={id} size="small" tone="muted" style={{ textAlign: 'center' }}>
+              {`${content}, ${line}`}
             </Label>
-          </View>
-        );
-      })}
-      {problem !== null && <ProblemNotice problem={problem} />}
-      {shown?.mayWrite === false ? (
-        <Label tone="muted">{texts.messages.tripMoved}</Label>
-      ) : (
-        <>
-          <Input
-            label={texts.messages.write}
-            value={text}
-            onChangeText={(value) => {
-              setText(value);
-              // Another text is another message.
-              requestId.current = null;
-            }}
-            maxLength={MOST_MESSAGE_LETTERS}
-            multiline
-          />
-          <Button
-            kind="primary"
-            title={texts.messages.send}
-            busy={isSending}
-            disabled={text.trim() === ''}
-            onPress={() => void send()}
-          />
-        </>
-      )}
-      <Button title={backTitle} onPress={onBack} />
-    </ScrollView>
+          ) : (
+            <View
+              key={id}
+              style={{
+                alignSelf: isOwn ? 'flex-end' : 'flex-start',
+                maxWidth: '88%',
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                gap: 4,
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: isOwn ? colors.accentSoft : colors.line,
+                backgroundColor: isOwn ? colors.accentSoft : colors.surface,
+              }}
+            >
+              <Label>{content}</Label>
+              <Label size="small" tone="muted">
+                {line}
+              </Label>
+            </View>
+          );
+        })}
+        {problem !== null && <ProblemNotice problem={problem} />}
+        {shown?.mayWrite === false ? (
+          <Label tone="muted">{texts.messages.tripMoved}</Label>
+        ) : (
+          <>
+            <Input
+              label={texts.messages.write}
+              value={text}
+              onChangeText={(value) => {
+                setText(value);
+                // Another text is another message.
+                requestId.current = null;
+              }}
+              maxLength={MOST_MESSAGE_LETTERS}
+              multiline
+            />
+            <Button
+              kind="primary"
+              title={texts.messages.send}
+              busy={isSending}
+              disabled={text.trim() === ''}
+              onPress={() => void send()}
+            />
+          </>
+        )}
+        <Button title={backTitle} onPress={onBack} />
+      </ScrollView>
+    </View>
+  );
+}
+
+/** Above the messages, so the driver sees them without scrolling. */
+function PinnedMessages({ pins }: { readonly pins: readonly Pin[] }) {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <View style={{ padding: 16, paddingBottom: 0 }}>
+      <Notice tone="accent">
+        <Label size="small" tone="accent" strong>
+          {texts.messages.pinned(pins.length)}
+        </Label>
+        {isOpen ? (
+          <ScrollView style={{ maxHeight: 220 }} contentContainerStyle={{ gap: 10 }}>
+            {pins.map(({ id, text }) => (
+              <Label key={id}>{text}</Label>
+            ))}
+          </ScrollView>
+        ) : (
+          <Label numberOfLines={1}>{pins[0]?.text}</Label>
+        )}
+        <Button
+          kind="quiet"
+          title={isOpen ? texts.messages.hidePins : texts.messages.showPins}
+          onPress={() => setIsOpen(!isOpen)}
+        />
+      </Notice>
+    </View>
   );
 }

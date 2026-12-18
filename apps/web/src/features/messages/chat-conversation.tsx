@@ -5,10 +5,11 @@ import { UsersRound } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Button } from '@/components/button';
-import { FIRST_COUNT, Frame, useMomentText, useReadWhenSeen } from './frame';
+import { FIRST_COUNT, Frame, useReadWhenSeen } from './frame';
 import { GroupSheet } from './group-sheet';
 import { MessageForm } from './message-form';
-import { useOpenedChat, useReadChat, useSendToChat } from './queries';
+import { useMomentText } from './moment-text';
+import { useOpenedChat, usePinInChat, useReadChat, useSendToChat } from './queries';
 import { useChatText } from './use-chat-text';
 
 export function ChatConversation({ chat }: { chat: Chat }) {
@@ -21,7 +22,8 @@ export function ChatConversation({ chat }: { chat: Chat }) {
   const opened = useOpenedChat(id, count);
   const { mutate: markRead } = useReadChat(id);
   const send = useSendToChat(id);
-  const { messages = [], hasMore = false, reads = [] } = opened.data ?? {};
+  const pinning = usePinInChat(id);
+  const { messages = [], hasMore = false, pins = [], reads = [] } = opened.data ?? {};
 
   const lastId = messages.findLast(({ isOwn, event }) => !isOwn && event === null)?.id;
   useReadWhenSeen(chat.unread > 0 ? lastId : undefined, markRead);
@@ -54,6 +56,8 @@ export function ChatConversation({ chat }: { chat: Chat }) {
       hasMore={hasMore}
       count={count}
       onCount={setCount}
+      pins={pins}
+      pinning={pinning}
       messages={messages.map((message) => ({
         id: message.id,
         side: message.event !== null ? 'middle' : message.isOwn ? 'right' : 'left',

@@ -60,7 +60,11 @@ import { ScheduleService } from './schedules/schedule.service.js';
 import { SettingsController } from './settings/settings.controller.js';
 import { TeamController } from './team/team.controller.js';
 import { TeamService } from './team/team.service.js';
-import { DriverMessageController, MessageController } from './messages/message.controller.js';
+import {
+  DriverMessageController,
+  MessageController,
+  MessagePinController,
+} from './messages/message.controller.js';
 import { MessageService } from './messages/message.service.js';
 import { DriverTripChatController, TripChatController } from './messages/trip-chat.controller.js';
 import { TripChatService } from './messages/trip-chat.service.js';
@@ -106,6 +110,7 @@ import { TripService } from './trips/trip.service.js';
     AlertController,
     MessageController,
     DriverMessageController,
+    MessagePinController,
     TripChatController,
     DriverTripChatController,
     ChatController,

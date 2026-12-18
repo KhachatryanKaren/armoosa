@@ -378,6 +378,7 @@
     "claim_void_done": "The payer has already cancelled the old claim.",
     "claim_trips_billed": "These trips are already on a new claim, so the file must have been sent.",
     "log_too_big": "A log can have at most 1,000 trips. Choose fewer days.",
+    "too_many_pins": "This conversation already has 20 pinned messages. Take one off first.",
     "group_needs_office": "Somebody else from the office has to be in the group before you leave. Drivers cannot manage it."
   },
   "fieldErrors": {
@@ -2304,7 +2305,7 @@
     "inGroup": "People in the group",
     "searchPeople": "Search people",
     "nobodyFound": "Nobody has this name.",
-    "groupText": "People who join later do not see what was written before. Everybody in the group can write.",
+    "groupText": "People who join later see only the pinned messages from before. Everybody in the group can write.",
     "createGroup": "Create group",
     "save": "Save",
     "cancel": "Cancel",
@@ -2323,8 +2324,16 @@
       "RENAMED": "{who, select, own {You} other {{author}}} named the group “{text}”",
       "ADDED": "{who, select, own {You} other {{author}}} added {text}",
       "REMOVED": "{who, select, own {You} other {{author}}} removed {text}",
-      "LEFT": "{who, select, own {You} other {{author}}} left the group"
-    }
+      "LEFT": "{who, select, own {You} other {{author}}} left the group",
+      "PINNED": "{who, select, own {You} other {{author}}} pinned “{text}”"
+    },
+    "pin": "Pin this message",
+    "unpin": "Take this pin off",
+    "pinned": "Pinned",
+    "pinsMore": "{count, plural, one {# pinned message} other {# pinned messages}}",
+    "pinDetails": "{author}, {time}. Pinned by {name}",
+    "showPins": "Show pinned messages",
+    "hidePins": "Hide pinned messages"
   },
   "accountPage": {
     "title": "Your profile",

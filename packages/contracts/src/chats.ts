@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { idSchema, textSchema } from './common.js';
 import { driverMessageSchema } from './messages.js';
+import { pinsSchema } from './pins.js';
 
 export const MOST_CHAT_PEOPLE = 200;
 
-/** What can happen to a group. */
-export const CHAT_EVENTS = ['CREATED', 'RENAMED', 'ADDED', 'REMOVED', 'LEFT'] as const;
+/** What can happen in a chat. Only the last one also between two colleagues. */
+export const CHAT_EVENTS = ['CREATED', 'RENAMED', 'ADDED', 'REMOVED', 'LEFT', 'PINNED'] as const;
 export type ChatEvent = (typeof CHAT_EVENTS)[number];
 
 const chatPersonSchema = z.object({
@@ -24,7 +25,7 @@ export const chatMessageSchema = z.object({
   id: idSchema,
   isOwn: z.boolean(),
   authorName: z.string(),
-  /** `null` for a written message. Otherwise `text` has the name of the group or of the people. */
+  /** `null` for a written message. Otherwise `text` says what or who it was about. */
   event: z.enum(CHAT_EVENTS).nullable(),
   text: z.string(),
   sentAt: z.iso.datetime(),
@@ -57,6 +58,8 @@ export const openedChatSchema = z.object({
   /** The oldest first, and only since the person joined. */
   messages: z.array(chatMessageSchema),
   hasMore: z.boolean(),
+  /** Everybody in the chat sees them, also who joined later. */
+  pins: pinsSchema,
   /** The newest message that each of the others has seen. */
   reads: z.array(z.object({ name: z.string(), lastId: idSchema.nullable() })),
 });

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { idSchema } from './common.js';
+import { pinsSchema } from './pins.js';
 
 export const MOST_MESSAGE_LETTERS = 1000;
 /** How many messages of one driver are shown first, and at most. */
@@ -14,6 +15,8 @@ export const messageSchema = z.object({
   /** Otherwise it is from the office. */
   byDriver: z.boolean(),
   authorName: z.string(),
+  /** `null` for a written message. Otherwise `text` is the beginning of the pinned message. */
+  event: z.literal('PINNED').nullable(),
   text: z.string(),
   sentAt: moment,
   /** By the other side. */
@@ -26,6 +29,7 @@ export const conversationSchema = z.object({
   /** The oldest first. */
   messages: z.array(messageSchema),
   hasMore: z.boolean(),
+  pins: pinsSchema,
 });
 export type Conversation = z.infer<typeof conversationSchema>;
 
@@ -38,7 +42,9 @@ export const messageThreadSchema = z.object({
   hasLogin: z.boolean(),
   /** Messages of the driver that nobody in the office has read. */
   unread: z.int(),
-  last: messageSchema.pick({ byDriver: true, text: true, sentAt: true }).nullable(),
+  last: messageSchema
+    .pick({ byDriver: true, authorName: true, event: true, text: true, sentAt: true })
+    .nullable(),
 });
 export type MessageThread = z.infer<typeof messageThreadSchema>;
 export const messageThreadsSchema = z.array(messageThreadSchema);
@@ -49,7 +55,7 @@ export const tripChatSchema = z.object({
   number: z.int(),
   driverName: z.string().nullable(),
   unread: z.int(),
-  last: messageSchema.pick({ authorName: true, text: true, sentAt: true }),
+  last: messageSchema.pick({ authorName: true, event: true, text: true, sentAt: true }),
 });
 export type TripChat = z.infer<typeof tripChatSchema>;
 export const tripChatsSchema = z.array(tripChatSchema);
@@ -70,6 +76,7 @@ export const openedTripChatSchema = z.object({
     messageSchema.extend({ driverId: idSchema, driverName: z.string() }),
   ),
   hasMore: z.boolean(),
+  pins: pinsSchema,
 });
 export type OpenedTripChat = z.infer<typeof openedTripChatSchema>;
 

@@ -84,9 +84,13 @@ export const texts = {
       ADDED: (author: string, text: string) => `${author} added ${text}`,
       REMOVED: (author: string, text: string) => `${author} removed ${text}`,
       LEFT: (author: string) => `${author} left the group`,
+      PINNED: (author: string, text: string) => `${author} pinned “${text}”`,
     },
     send: 'Send',
     seen: 'read',
+    pinned: (count: number) => (count === 1 ? 'Pinned' : `${count} pinned messages`),
+    showPins: 'Show in full',
+    hidePins: 'Show less',
     offline: 'No connection. Your text stays here. Try again, or call the office.',
   },
   runs: {

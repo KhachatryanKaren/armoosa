@@ -19,6 +19,7 @@ import {
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -119,6 +120,27 @@ export class ChatController {
     @Body({ schema: readMessagesSchema }) input: ReadMessagesInput,
   ): Promise<void> {
     return this.chats.read(member, id, input);
+  }
+
+  /** Everybody from the office who is in the chat. Drivers only see it. */
+  @Put(':id/pins/:messageId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  pin(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+    @Param('messageId', { schema: idSchema }) messageId: string,
+  ): Promise<void> {
+    return this.chats.pin(member, id, messageId);
+  }
+
+  @Delete(':id/pins/:messageId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  unpin(
+    @CurrentMember() member: Member,
+    @Param('id', { schema: idSchema }) id: string,
+    @Param('messageId', { schema: idSchema }) messageId: string,
+  ): Promise<void> {
+    return this.chats.unpin(member, id, messageId);
   }
 }
 

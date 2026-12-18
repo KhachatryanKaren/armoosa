@@ -214,6 +214,7 @@ describe('the chat of a trip', () => {
   it('shows a new driver nothing of the one before', async () => {
     await tell('Call me, Dan').expect(204);
     await answer(dan, 'My back hurts').expect(204);
+    const pinnedId = (await open()).messages[0]?.id;
     await eva.phone.get(path(`driver/trip-chats/${tripId}`)).expect(404);
     await answer(eva, 'Hello').expect(404);
 
@@ -221,12 +222,15 @@ describe('the chat of a trip', () => {
     // The page of the office still showed the old driver.
     expect(codeOf(await tell('Gate code 1234').expect(409))).toBe('trip_driver_changed');
     await tell('Gate code 1234', { driverId: eva.id }).expect(204);
-    expect((await openAs(eva)).messages).toMatchObject([{ text: 'Gate code 1234' }]);
+    await owner.put(path(`message-pins/${pinnedId}`)).expect(204);
+    expect(await openAs(eva)).toMatchObject({ messages: [{ text: 'Gate code 1234' }], pins: [] });
+    expect((await open()).pins).toMatchObject([{ text: 'Call me, Dan' }]);
 
     // The driver before still reads the own messages, but writes no more.
     expect(await openAs(dan)).toMatchObject({
       mayWrite: false,
-      messages: [{ text: 'Call me, Dan' }, { text: 'My back hurts' }],
+      messages: [{ text: 'Call me, Dan' }, { text: 'My back hurts' }, { event: 'PINNED' }],
+      pins: [{ text: 'Call me, Dan' }],
     });
     await answer(dan, 'Who has it now?').expect(404);
     // The office sees everything.
@@ -234,6 +238,7 @@ describe('the chat of a trip', () => {
       'Dan Driver',
       'Dan Driver',
       'Eva Driver',
+      'Dan Driver',
     ]);
 
     await giveTo(null);

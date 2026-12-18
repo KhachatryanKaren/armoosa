@@ -47,7 +47,7 @@ export function MessagesPage() {
   const tripId = params.get('trip');
   // The same question as the one of the opened conversation, so it is sent once.
   const openedTrip = useOpenedTripChat(tripId, FIRST_COUNT);
-  const { titleOf, previewOf } = useChatText();
+  const { titleOf, previewOf, pinText } = useChatText();
   const [search, setSearch] = useState('');
   const [sheet, setSheet] = useState<'compose' | 'group' | null>(null);
 
@@ -80,7 +80,10 @@ export function MessagesPage() {
       title: t('trip', { number }),
       kind: 'trip' as const,
       words: driverName ?? '',
-      preview: t('lastOf', { author: last.authorName.split(' ')[0] ?? '', text: last.text }),
+      preview:
+        last.event === null
+          ? t('lastOf', { author: last.authorName.split(' ')[0] ?? '', text: last.text })
+          : pinText(last),
       sentAt: last.sentAt,
       unread,
     })),
@@ -91,9 +94,11 @@ export function MessagesPage() {
       preview:
         last === null
           ? t('none')
-          : last.byDriver
-            ? last.text
-            : t('lastOf', { author: t('office'), text: last.text }),
+          : last.event !== null
+            ? pinText(last)
+            : last.byDriver
+              ? last.text
+              : t('lastOf', { author: t('office'), text: last.text }),
       sentAt: last?.sentAt ?? null,
       unread,
     })),
