@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { classes } from '@/components/classes';
-import { RouteMark } from '@/components/route-mark';
+import { Logo } from '@/components/logo';
 import { useCompany } from '@/features/auth/session';
 import { NavigationMenu, usePages } from './navigation-menu';
 
@@ -23,7 +23,6 @@ function readNarrow(): boolean {
 /** The menu on the left of a wide screen. It can be made narrow, and it finds a page by name. */
 export function SideBar() {
   const t = useTranslations('navigation');
-  const app = useTranslations('app');
   const router = useRouter();
   const { company } = useCompany();
   const pages = usePages();
@@ -74,13 +73,8 @@ export function SideBar() {
         )}
       >
         {!narrow && (
-          <Link href={`/${company.slug}`} className="flex items-center gap-2">
-            <span className="bg-accent text-accent-ink grid size-7 place-items-center rounded-md">
-              <RouteMark className="size-4.5" />
-            </span>
-            <span className="text-accent text-base font-bold tracking-[0.14em] uppercase">
-              {app('name')}
-            </span>
+          <Link href={`/${company.slug}`}>
+            <Logo />
           </Link>
         )}
         <button

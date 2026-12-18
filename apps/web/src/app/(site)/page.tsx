@@ -5,7 +5,7 @@ import { LandingPage } from '@/features/landing/landing-page';
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations();
   return {
-    title: t('landing.metaTitle', { name: t('app.title') }),
+    title: t('landing.metaTitle', { name: t('app.name') }),
     description: t('landing.metaText'),
   };
 }

@@ -161,6 +161,27 @@
     }
   }
 
+  /* The front page. The clock under the shown picture fills up, then the next one comes. */
+  @media (prefers-reduced-motion: no-preference) {
+    .landing-clock {
+      animation: landing-clock 7s linear forwards;
+    }
+    @supports (animation-timeline: view()) {
+      .landing-rise {
+        animation: landing-rise linear backwards;
+        animation-timeline: view();
+        animation-range: entry 0% entry 60%;
+      }
+    }
+  }
+  /* The first card starts under the title, and the last one ends at the same place. */
+  .landing-cards {
+    --edge: max(1.25rem, calc((100% - 72rem) / 2 + 2rem));
+    padding-inline: var(--edge);
+    scroll-padding-inline: var(--edge);
+    scrollbar-width: none;
+  }
+
   /* A round button that fills in a usual value. */
   .chip {
     @apply border-line bg-surface hover:bg-canvas rounded-full border font-semibold transition-colors;
@@ -202,5 +223,17 @@
     .data-table td:first-child::before {
       content: none;
     }
+  }
+}
+
+@keyframes landing-clock {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes landing-rise {
+  from {
+    opacity: 0;
+    transform: translateY(2.5rem);
   }
 }

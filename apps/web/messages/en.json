@@ -1656,23 +1656,96 @@
     "cancel": "Cancel",
     "close": "Close"
   },
+  "theme": {
+    "title": "Colors of the pages",
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark"
+  },
   "landing": {
     "metaTitle": "{name}: dispatch software for medical transportation",
     "metaText": "Plan trips, assign drivers and follow the whole day on one board. For non-emergency medical transportation companies.",
-    "text": "Plan trips, assign drivers and follow the whole day on one board. For companies that take passengers to dialysis, therapy and the doctor.",
+    "text": "Dispatch, drivers and billing for medical transportation companies, in one place.",
     "signIn": "Sign in",
     "register": "Register your company",
     "registerShort": "Register",
+    "forgot": "Forgot your password?",
     "menu": "Sections of this page",
+    "toTop": "Back to the top",
+    "before": "Previous cards",
+    "after": "Next cards",
     "nav": {
+      "overview": "Overview",
+      "highlights": "Highlights",
       "ride": "How it works",
-      "features": "What it does",
-      "privacy": "Privacy"
+      "privacy": "Your data"
     },
-    "boardAlt": "The dispatch board with trips that wait for a driver and three runs with their trips of the day",
-    "boardNote": "The dispatch board. The people and addresses are made up.",
+    "overviewAlt": "The overview of a company: the trips of today with their status, and what needs attention",
+    "madeUp": "All people and addresses in the pictures are made up.",
+    "driverAlt": "The page of a driver on a phone, with the run and the trips of the day",
+    "driverNote": "What the driver sees on the phone.",
+    "words": {
+      "title": "Made for medical rides.",
+      "text": "Every trip knows <strong>its passenger, its driver and its payer</strong>, from the booking to the invoice.",
+      "items": {
+        "trips": {
+          "title": "Trips",
+          "text": "with stops and the way back"
+        },
+        "drivers": {
+          "title": "Drivers",
+          "text": "with their day on the phone"
+        },
+        "payers": {
+          "title": "Payers",
+          "text": "each with its own rates"
+        },
+        "alerts": {
+          "title": "Alerts",
+          "text": "before a passenger waits"
+        },
+        "claims": {
+          "title": "Claims",
+          "text": "on CMS-1500 or as an 837P file"
+        },
+        "history": {
+          "title": "History",
+          "text": "of every change"
+        }
+      }
+    },
+    "highlights": {
+      "title": "Take a look inside.",
+      "pages": "Choose a page",
+      "pause": "Stop changing the pages",
+      "play": "Show one page after another",
+      "dispatch": {
+        "name": "Dispatch",
+        "title": "The whole day on one board.",
+        "text": "Drag a trip onto a run. A missing lift or seat stops it.",
+        "alt": "The dispatch board with a run and its trips, and the trips that wait for a driver"
+      },
+      "trips": {
+        "name": "Trips",
+        "title": "Every ride, easy to find.",
+        "text": "Route, service, payer and status in one list.",
+        "alt": "The list of trips with passenger, route, run, payer and status"
+      },
+      "alerts": {
+        "name": "Alerts",
+        "title": "Know it before the phone rings.",
+        "text": "A late pickup or a problem on the road comes to dispatch by itself.",
+        "alt": "Three open alerts: a delay, a late pickup and a pickup that comes soon"
+      },
+      "invoices": {
+        "name": "Billing",
+        "title": "From the ride to the invoice.",
+        "text": "The price comes from the rates of the payer.",
+        "alt": "The list of invoices with payer, period, total and balance"
+      }
+    },
     "ride": {
-      "title": "One ride, from the booking to the way home",
+      "title": "One ride, from the booking to the way home.",
       "text": "An example with one passenger.",
       "steps": {
         "booked": {
@@ -1688,7 +1761,7 @@
         "pickup": {
           "time": "Tuesday, 7:30 AM",
           "title": "Maria is picked up",
-          "text": "The dispatcher saves each step with one press. A trip that runs late is marked on the board."
+          "text": "The driver saves each step on the phone, and the office sees it at once. A late trip is marked on the board."
         },
         "dropoff": {
           "time": "Tuesday, 8:05 AM",
@@ -1698,41 +1771,18 @@
         "back": {
           "time": "Tuesday, 12:20 PM",
           "title": "The clinic calls",
-          "text": "The way back was waiting on the board without a time. Now it gets one, and a driver."
+          "text": "The way back was waiting without a time. Now it gets one, and a driver."
         }
       }
     },
-    "features": {
-      "title": "What you can do with it",
-      "groups": {
-        "plan": {
-          "title": "Plan ahead",
-          "items": {
-            "repeat": "Create trips for passengers who travel every week from one repeating plan.",
-            "back": "Add the way back together with the trip, at a fixed time or when the clinic calls.",
-            "stops": "Add up to five stops on the way."
-          }
-        },
-        "day": {
-          "title": "Run the day",
-          "items": {
-            "assign": "Drag a trip onto a run. Missing places, a missing lift or an inactive driver stop it.",
-            "change": "Change the driver or the vehicle during the day, with a reason.",
-            "problem": "Report a breakdown or a delay. It stays on the board until somebody writes what was done."
-          }
-        },
-        "records": {
-          "title": "Keep the records",
-          "items": {
-            "documents": "See which licenses, insurance and inspections end within 30 days.",
-            "authorizations": "See how many trips are left on an authorization.",
-            "correct": "Correct a finished trip with a reason. The old values stay in the history."
-          }
-        }
-      }
+    "facts": {
+      "alerts": "<strong>Alerts</strong> for late pickups, appointments at risk and waiting passengers.",
+      "messages": "<strong>Messages</strong> between the office and the drivers, also about one trip.",
+      "checks": "<strong>Vehicle checks</strong> by the driver, with every defect until it is repaired.",
+      "reports": "<strong>Reports</strong> on trips, drivers and unpaid invoices, also for Excel."
     },
     "privacy": {
-      "title": "Passenger details stay with your company",
+      "title": "Passenger details stay with your company.",
       "items": {
         "apart": {
           "title": "Separate companies",
@@ -1749,12 +1799,28 @@
         "history": {
           "title": "History of changes",
           "text": "You see who changed what, and who opened a passenger record."
+        },
+        "login": {
+          "title": "Two-step login",
+          "text": "You can require a code from the phone for everybody in the office."
         }
       }
     },
     "start": {
-      "title": "Start with your own company",
+      "title": "Start with your own company.",
       "text": "One form creates it. You can invite your team afterwards."
+    },
+    "about": {
+      "title": "About {name}",
+      "what": "{name} is software for companies that drive people to medical care: to dialysis, therapy, the hospital or the doctor, and home again. Booking, dispatch, drivers, vehicles and billing use the same records, so nothing is typed twice.",
+      "day": "Trips are planned with their pickup, appointment, service and payer, and put together into runs for a driver and a vehicle. Passengers who travel every week get their trips from one standing order. A way back without a time waits in its own list until the passenger is ready.",
+      "drivers": "Drivers open their day on the phone, save each step and collect signatures. The office sees every step, can write to the driver, and is warned when a pickup is late.",
+      "billing": "The price of a finished trip comes from the rates of its payer. From there it goes to an invoice, or to an insurance claim on the CMS-1500 form or as an 837P file."
+    },
+    "footer": {
+      "page": "On this page",
+      "account": "Account",
+      "copyright": "© {year} {name}"
     }
   },
   "charges": {
