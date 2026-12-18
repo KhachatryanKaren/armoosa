@@ -8,6 +8,19 @@ import { addressOf, placeNameOf, rideOfMember } from './places';
 
 /** Fields where "nothing" is written as zero. */
 const COUNTERS = new Set(['escorts', 'careAttendants']);
+/** What a run takes from its template. */
+const OF_TEMPLATE = [
+  'name',
+  'startTime',
+  'endTime',
+  'unitId',
+  'driverId',
+  'vehicleId',
+  'attendants',
+  'notes',
+] as const;
+/** The chosen template. It is in the form, but it is not saved with the run. */
+export const TEMPLATE_FIELD = 'templateId';
 
 interface FillingOptions<Values extends FieldValues> {
   readonly form: Pick<UseFormReturn<Values>, 'getValues' | 'setValue'>;
@@ -51,13 +64,13 @@ export function useFilling<Values extends FieldValues>({ form, onNames }: Fillin
     return opened?.item ?? null;
   };
 
-  /** Changes only empty fields and fields that still have an older filled value. */
-  const fill = (values: Readonly<Record<string, unknown>>) => {
+  /** Changes only empty fields and fields that still have an older filled value, or all of them. */
+  const fill = (values: Readonly<Record<string, unknown>>, replacesTyped = false) => {
     const written = { ...filled };
     for (const [name, value] of Object.entries(values)) {
       const current = get(name);
       const nothing = COUNTERS.has(name) ? '0' : '';
-      if (current === '' || current === nothing || current === filled[name]) {
+      if (replacesTyped || current === '' || current === nothing || current === filled[name]) {
         const next =
           typeof value === 'string' || typeof value === 'number' ? String(value) : nothing;
         written[name] = next;
@@ -96,6 +109,14 @@ export function useFilling<Values extends FieldValues>({ form, onNames }: Fillin
       fillPlace(id, `${side}FacilityId`, `${side}Label`, `${side}Address`),
     fromStopFacility: (index: number, id: string) =>
       fillPlace(id, `stops.${index}.facilityId`, `stops.${index}.label`, `stops.${index}.address`),
+    /** A person who chooses a template wants its values, so they replace everything. */
+    fromTemplate: async (id: string): Promise<void> => {
+      set(TEMPLATE_FIELD, id);
+      const template = id === '' ? null : await read('runSchedules', id, TEMPLATE_FIELD);
+      if (template !== null) {
+        fill(Object.fromEntries(OF_TEMPLATE.map((name) => [name, template[name]])), true);
+      }
+    },
     fromUnit: async (id: string): Promise<void> => {
       const unit = id === '' ? null : await read('units', id, 'unitId');
       if (unit !== null) {

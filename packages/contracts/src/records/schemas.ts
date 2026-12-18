@@ -447,6 +447,8 @@ function checkPeriod(
 export const runScheduleSchema = z
   .object({
     name: text(60),
+    /** Automatic ones create their runs every night, manual ones only when somebody asks. */
+    creation: choice(['AUTOMATIC', 'MANUAL']),
     weekdays,
     startTime: clockTime,
     endTime: clockTime,

@@ -1,9 +1,10 @@
 'use client';
 
 import type { RecordItem } from '@armoosa/contracts';
-import { WEEKDAYS } from '@armoosa/domain';
 import { useTranslations } from 'next-intl';
+import { classes } from '@/components/classes';
 import { Badge, type Tone } from '@/components/feedback';
+import { WEEK } from '@/components/weekdays';
 import { daysBetween, phoneText, useFormat } from '@/lib/format';
 import type { FieldSpec } from './forms';
 import { useRecordText } from './use-record-text';
@@ -13,6 +14,7 @@ const WARNING_LEFT = 5;
 
 export const STATUS_TONES: Partial<Record<string, Tone>> = {
   ACTIVE: 'good',
+  AUTOMATIC: 'good',
   RESOLVED: 'good',
   OPEN: 'warning',
   ON_LEAVE: 'warning',
@@ -21,7 +23,7 @@ export const STATUS_TONES: Partial<Record<string, Tone>> = {
   HIGH: 'danger',
   CRITICAL: 'danger',
 };
-const BADGE_FIELDS = new Set(['status', 'severity']);
+const BADGE_FIELDS = new Set(['status', 'severity', 'creation']);
 
 interface RecordValueProps {
   readonly spec: FieldSpec;
@@ -49,7 +51,7 @@ export function RecordValue({ spec: { name, type, deadline }, item, names }: Rec
     return <span className="tabular-nums">{format.number(value)}</span>;
   }
   if (type === 'weekdays' && Array.isArray(value)) {
-    const days = WEEKDAYS.filter((day) => value.includes(day)).map(format.weekday);
+    const days = WEEK.filter((day) => value.includes(day)).map(format.weekday);
     return <span className="md:whitespace-nowrap">{days.join(' · ')}</span>;
   }
   if (typeof value !== 'string') {
@@ -99,7 +101,12 @@ export function RecordValue({ spec: { name, type, deadline }, item, names }: Rec
       return name === 'phone' ? (
         <span className="whitespace-nowrap tabular-nums">{phoneText(value)}</span>
       ) : (
-        <span className="line-clamp-2 break-words">{value}</span>
+        // A name gets its whole width before the other columns, so it is rarely cut.
+        <span
+          className={classes('line-clamp-2 break-words', name === 'name' && 'md:w-max md:max-w-64')}
+        >
+          {value}
+        </span>
       );
   }
 }

@@ -37,7 +37,7 @@ import {
 import { useDeleteRecord, useSaveRecord } from './queries';
 import { AuthorizationHelp } from './authorization-help';
 import { ReferencePicker } from './reference-picker';
-import { useFilling } from './use-filling';
+import { TEMPLATE_FIELD, useFilling } from './use-filling';
 import { useRecordText } from './use-record-text';
 
 interface RecordFormProps {
@@ -188,6 +188,15 @@ export function RecordForm({
             </Notice>
           )}
           {remove.isError && <Notice tone="danger">{errorText(remove.error)}</Notice>}
+          {kind === 'runs' && id === null && can('schedules:view') && (
+            <RunTemplate
+              control={form.control}
+              onChoose={(template) => {
+                onDirtyChange(true);
+                void filling.fromTemplate(template);
+              }}
+            />
+          )}
           {sections.map(({ title, fields, isPrivate = false }) => (
             <FormSection
               key={title}
@@ -231,6 +240,30 @@ export function RecordForm({
         {footer}
       </footer>
     </form>
+  );
+}
+
+interface RunTemplateProps {
+  readonly control: Control<FormValues, unknown, Record<string, unknown>>;
+  readonly onChoose: (id: string) => void;
+}
+
+/** Fills a new run from one of the repeating runs. */
+function RunTemplate({ control, onChoose }: RunTemplateProps) {
+  const text = useRecordText();
+  const value = useWatch({ control, name: TEMPLATE_FIELD });
+  const hint = text.hint(TEMPLATE_FIELD);
+  return (
+    <Field id="run-template" label={text.field(TEMPLATE_FIELD)} hint={hint}>
+      <ReferencePicker
+        {...fieldAria('run-template', undefined, hint)}
+        kind="runSchedules"
+        value={typeof value === 'string' ? value : ''}
+        savedName=""
+        required={false}
+        onChange={onChoose}
+      />
+    </Field>
   );
 }
 

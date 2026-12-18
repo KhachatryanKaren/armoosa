@@ -513,10 +513,16 @@ export const RECORD_FORMS: Readonly<Record<RecordKind, RecordForm>> = {
     ],
   },
   runSchedules: {
-    columns: ['name', 'weekdays', 'workHours', 'unitId', 'driverId', 'status'],
-    defaults: { ...ACTIVE, attendants: '0', startTime: '06:00', endTime: '14:00' },
+    columns: ['name', 'creation', 'weekdays', 'workHours', 'driverId', 'unitId', 'status'],
+    defaults: {
+      ...ACTIVE,
+      creation: 'AUTOMATIC',
+      attendants: '0',
+      startTime: '06:00',
+      endTime: '14:00',
+    },
     sections: [
-      section('details', text('name'), choice('status')),
+      section('details', wide('name', 'full'), choice('creation', 'status')),
       section(
         'days',
         weekdays('weekdays'),

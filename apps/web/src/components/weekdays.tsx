@@ -12,7 +12,7 @@ const GROUPS = {
 } as const satisfies Record<string, readonly Weekday[]>;
 
 /** A week in a calendar of the United States begins on Sunday. */
-const SHOWN = ['SUN', ...WEEKDAYS.filter((day) => day !== 'SUN')] as const;
+export const WEEK = ['SUN', ...WEEKDAYS.filter((day) => day !== 'SUN')] as const;
 
 interface WeekdaysProps {
   readonly id: string;
@@ -42,7 +42,7 @@ export function Weekdays({ id, label, value, error, onChange }: WeekdaysProps) {
         </span>
       </legend>
       <div className="flex flex-wrap gap-1.5">
-        {SHOWN.map((day) => {
+        {WEEK.map((day) => {
           const chosen = value.includes(day);
           return (
             <label

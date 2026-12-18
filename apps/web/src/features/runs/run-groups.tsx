@@ -1,7 +1,6 @@
 'use client';
 
 import { recordPageSchema, runGroupsSchema, type RunGroup } from '@armoosa/contracts';
-import { WEEKDAYS } from '@armoosa/domain';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { ChevronRight, Pencil, Repeat } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -12,6 +11,7 @@ import { classes } from '@/components/classes';
 import { Badge, Notice } from '@/components/feedback';
 import { ChoiceCell, type RowChoice } from '@/components/row-choice';
 import { ACTIONS_CELL, rowButton } from '@/components/row-menu';
+import { WEEK } from '@/components/weekdays';
 import { useCompany } from '@/features/auth/session';
 import { recordQuery, type ListFilter } from '@/features/records/queries';
 import { RecordRow, type Column } from '@/features/records/record-row';
@@ -138,10 +138,10 @@ function GroupValue({ group, column }: { readonly group: RunGroup; readonly colu
     vehicleId: group.vehicleName,
     runDate: (
       <div className="md:whitespace-nowrap">
-        {weekdays.length === WEEKDAYS.length
+        {weekdays.length === WEEK.length
           ? t('everyDay')
           : t('repeats', {
-              days: WEEKDAYS.filter((day) => weekdays.includes(day))
+              days: WEEK.filter((day) => weekdays.includes(day))
                 .map(format.weekday)
                 .join(' · '),
             })}

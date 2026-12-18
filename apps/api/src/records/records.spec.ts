@@ -229,6 +229,7 @@ describe('records', () => {
     }),
     runSchedules: () => ({
       name: 'Morning',
+      creation: 'MANUAL',
       weekdays: ['TUE', 'THU'],
       startTime: '06:00',
       endTime: '14:00',

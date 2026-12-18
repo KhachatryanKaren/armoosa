@@ -64,6 +64,7 @@ describe('repeating plans', () => {
   });
   const schedule = (name: string, change: object = {}) => ({
     name,
+    creation: 'AUTOMATIC',
     weekdays: [...WEEKDAYS],
     startTime: '06:00',
     endTime: '14:00',
@@ -310,6 +311,26 @@ describe('repeating plans', () => {
       expect(auditPageSchema.parse(history.body).items).toMatchObject([
         { actorName: 'Armoosa', after: { count: 14, until: inDays(14) } },
       ]);
+    });
+
+    it('leaves the manual schedules for the button', async () => {
+      const id = await add('runSchedules', schedule('Morning', { creation: 'MANUAL' }));
+      await api.createAutomaticRuns();
+      expect(await runs()).toHaveLength(0);
+
+      expect(await create('runs', inDays(2))).toEqual({ created: 2, skipped: [] });
+      // The days that the button has created are not created again.
+      await owner
+        .put(path(`records/runSchedules/${id}`))
+        .send(schedule('Morning'))
+        .expect(200);
+      await api.createAutomaticRuns();
+      expect(await runs()).toHaveLength(14);
+
+      await owner
+        .post(path('records/runSchedules'))
+        .send(schedule('Evening', { creation: 'SOMETIMES' }))
+        .expect(400);
     });
 
     it('follows the days in the settings, and zero turns it off', async () => {

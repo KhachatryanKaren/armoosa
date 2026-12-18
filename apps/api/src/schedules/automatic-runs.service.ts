@@ -9,7 +9,7 @@ import { ScheduleService } from './schedule.service.js';
 const DAY_MINUTES = 24 * 60;
 const MINUTE_MS = 60_000;
 
-/** Creates the runs of the next days every night, so nobody has to press "Create runs". */
+/** Creates the runs of the next days every night, so nobody has to press "Generate runs". */
 @Injectable()
 export class AutomaticRunsService {
   private readonly logger = new Logger(AutomaticRunsService.name);
@@ -55,6 +55,7 @@ export class AutomaticRunsService {
         run: (work) => this.database.run({ companyId }, work),
       },
       until,
+      { onlyAutomatic: true },
     );
     if (created > 0) {
       this.logger.log(`Created ${created} runs for company ${companyId} until ${until}`);

@@ -102,10 +102,11 @@ export class ScheduleService {
     });
   }
 
-  /** For a person, or for the product itself every night. */
+  /** For a person, or for the product itself every night. Then only from the automatic schedules. */
   async createRuns(
     member: AuditActor & Pick<Member, 'run'>,
     until: string,
+    { onlyAutomatic = false } = {},
   ): Promise<CreatedPlanned> {
     const { companyId } = member;
     try {
@@ -113,7 +114,10 @@ export class ScheduleService {
         const period = await this.period(tx, companyId, until);
         const { timezone } = period.rules;
         const schedules = await tx.runSchedule.findMany({
-          where: this.activeUntil(companyId, until, period),
+          where: {
+            ...this.activeUntil(companyId, until, period),
+            ...(onlyAutomatic && { creation: 'AUTOMATIC' }),
+          },
           orderBy: { name: 'asc' },
         });
         const inPeriod = { gte: new Date(period.today), lte: new Date(until) };

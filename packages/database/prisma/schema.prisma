@@ -1489,11 +1489,13 @@ model Unit {
   @@map("unit")
 }
 
-/// A repeating run.
+/// A repeating run. People call it a run template.
 model RunSchedule {
   id         String    @id @default(uuid(7)) @db.Uuid
   companyId  String    @map("company_id") @db.Uuid
   name       String
+  /// AUTOMATIC: its runs are created every night. MANUAL: only when somebody asks for them.
+  creation   String    @default("AUTOMATIC")
   weekdays   String[]
   startTime  String    @map("start_time")
   endTime    String    @map("end_time")
