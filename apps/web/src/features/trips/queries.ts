@@ -1,10 +1,12 @@
 import {
   assignedManySchema,
+  cancelledManySchema,
   openedTripSchema,
   runSuggestionsSchema,
   tripPageSchema,
   tripSchema,
   type AssignManyInput,
+  type CancelManyInput,
   type CorrectDetailsInput,
   type NewTripInput,
   type OutsideTripInput,
@@ -112,6 +114,15 @@ export function useAssignTrip() {
     mutationFn: ({ tripId, runId }: { tripId: string; runId: string | null }) =>
       api.submit('PUT', path(`trips/${tripId}/run`), { runId }, tripSchema),
     onSettled: refresh,
+  });
+}
+
+export function useCancelMany() {
+  const { path } = useCompany();
+  return useMutation({
+    mutationFn: (input: CancelManyInput) =>
+      api.submit('POST', path('trips/cancel'), input, cancelledManySchema),
+    onSettled: useRefreshTrips(),
   });
 }
 

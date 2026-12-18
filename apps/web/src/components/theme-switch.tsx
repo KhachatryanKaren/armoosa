@@ -15,7 +15,7 @@ export function ThemeSwitch() {
   const t = useTranslations('theme');
   const chosen = useThemeChoice();
   return (
-    <fieldset className="bg-line/60 flex rounded-full p-0.5">
+    <fieldset className="bg-line/60 flex w-fit rounded-full p-0.5 text-sm">
       <legend className="sr-only">{t('title')}</legend>
       {THEME_CHOICES.map((name) => {
         const Icon = ICONS[name];

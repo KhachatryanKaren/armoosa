@@ -113,48 +113,68 @@ export function ComposeSheet({ drivers, onGroup, onClose }: ComposeSheetProps) {
   );
 }
 
+interface SeveralDriversProps extends Pick<ComposeSheetProps, 'drivers' | 'onClose'> {
+  /** Drivers that are chosen at the start. All of them when it is missing. */
+  readonly chosenFirst?: readonly string[];
+  /** Only after sending. Usually the same as `onClose`. */
+  readonly onSent?: (count: number) => void;
+}
+
 /** One text for several drivers, for example about the weather. */
-function SeveralDrivers({ drivers, onClose }: Pick<ComposeSheetProps, 'drivers' | 'onClose'>) {
+export function SeveralDrivers({
+  drivers,
+  chosenFirst,
+  onClose,
+  onSent = onClose,
+}: SeveralDriversProps) {
   const t = useTranslations('messages');
   const send = useSendToDrivers();
   const [chosen, setChosen] = useState<readonly string[]>(() =>
-    drivers.map(({ driverId }) => driverId),
+    drivers.map(({ driverId }) => driverId).filter((id) => chosenFirst?.includes(id) ?? true),
   );
+  const unreachable = (chosenFirst ?? []).filter((id) =>
+    drivers.every(({ driverId }) => driverId !== id),
+  ).length;
   const isAll = chosen.length === drivers.length;
   return (
     <Sheet title={t('toMany')} closeLabel={t('close')} onClose={onClose}>
       <div className="flex min-h-0 flex-col gap-4 p-5">
-        <p className="text-muted">{t('toManyText')}</p>
-        <fieldset className="border-line min-h-0 overflow-y-auto rounded-lg border px-4 py-2">
-          <legend className="sr-only">{t('drivers')}</legend>
-          <Checkbox
-            label={<span className="font-semibold">{t('all')}</span>}
-            checked={isAll}
-            onChange={() => setChosen(isAll ? [] : drivers.map(({ driverId }) => driverId))}
-          />
-          {drivers.map(({ driverId, driverName }) => (
-            <Checkbox
-              key={driverId}
-              label={driverName}
-              checked={chosen.includes(driverId)}
-              onChange={({ target }) =>
-                setChosen(
-                  target.checked
-                    ? [...chosen, driverId]
-                    : chosen.filter((other) => other !== driverId),
-                )
-              }
+        {unreachable > 0 && <Notice>{t('someNoLogin', { count: unreachable })}</Notice>}
+        {drivers.length > 0 && (
+          <>
+            <p className="text-muted">{t('toManyText')}</p>
+            <fieldset className="border-line min-h-0 overflow-y-auto rounded-lg border px-4 py-2">
+              <legend className="sr-only">{t('drivers')}</legend>
+              <Checkbox
+                label={<span className="font-semibold">{t('all')}</span>}
+                checked={isAll}
+                onChange={() => setChosen(isAll ? [] : drivers.map(({ driverId }) => driverId))}
+              />
+              {drivers.map(({ driverId, driverName }) => (
+                <Checkbox
+                  key={driverId}
+                  label={driverName}
+                  checked={chosen.includes(driverId)}
+                  onChange={({ target }) =>
+                    setChosen(
+                      target.checked
+                        ? [...chosen, driverId]
+                        : chosen.filter((other) => other !== driverId),
+                    )
+                  }
+                />
+              ))}
+            </fieldset>
+            <MessageForm
+              action={chosen.length > 1 ? t('sendMany', { count: chosen.length }) : t('send')}
+              disabled={chosen.length === 0}
+              onSend={async (message) => {
+                await send.mutateAsync({ ...message, driverIds: [...chosen] });
+                onSent(chosen.length);
+              }}
             />
-          ))}
-        </fieldset>
-        <MessageForm
-          action={chosen.length > 1 ? t('sendMany', { count: chosen.length }) : t('send')}
-          disabled={chosen.length === 0}
-          onSend={async (message) => {
-            await send.mutateAsync({ ...message, driverIds: [...chosen] });
-            onClose();
-          }}
-        />
+          </>
+        )}
       </div>
     </Sheet>
   );

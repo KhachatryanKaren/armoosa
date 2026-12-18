@@ -31,6 +31,7 @@ import { EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { SearchInput, Select, Switch } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
 import { ACTIONS_CELL, rowButton, RowMenu, RowMenuLink } from '@/components/row-menu';
+import { ChoiceCell, ChoiceHead, useRowChoice } from '@/components/row-choice';
 import { Sheet } from '@/components/sheet';
 import { useCompany } from '@/features/auth/session';
 import { DriverDispatchers } from '@/features/dispatchers/dispatcher-form';
@@ -41,6 +42,7 @@ import { UpdateRuns, useHasDifferences } from '@/features/schedules/update-runs'
 import { OdometerHistory } from '@/features/vehicles/odometer-history';
 import { useDebounced } from '@/lib/use-debounced';
 import { useErrorText } from '@/lib/use-error-text';
+import { DriverChoice, useCanChooseDrivers } from './driver-choice';
 import { fieldsOf, RECORD_FORMS } from './forms';
 import { useRecord, useRecords } from './queries';
 import { RecordForm } from './record-form';
@@ -212,6 +214,9 @@ function RecordList({ kind, hrefOf, actions }: RecordListProps) {
   const mayEdit = useCompany().can(`${recordDefinition(kind).area}:edit` as never);
   const filtered = search !== '' || status !== '' || (hasDays && period !== 'ALL');
   const { items = [], total = 0, pageSize = 1, hidden = 0, names = {} } = records.data ?? {};
+  const canChooseDrivers = useCanChooseDrivers();
+  const canChoose = kind === 'drivers' && canChooseDrivers;
+  const choice = useRowChoice(items);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   // Deleting the last record of the last page leaves that page empty.
   if (records.data !== undefined && !records.isPlaceholderData && page > pages) {
@@ -303,6 +308,7 @@ function RecordList({ kind, hrefOf, actions }: RecordListProps) {
           <table className="data-table">
             <thead>
               <tr>
+                {canChoose && <ChoiceHead choice={choice} />}
                 {columns.map(({ name }) => (
                   <th key={name} scope="col">
                     {text.field(name)}
@@ -316,6 +322,15 @@ function RecordList({ kind, hrefOf, actions }: RecordListProps) {
             <tbody>
               {items.map((item) => (
                 <tr key={item.id} className="hover:bg-canvas/60 relative">
+                  {canChoose && (
+                    <ChoiceCell
+                      choice={choice}
+                      id={item.id}
+                      name={[item.firstName, item.lastName]
+                        .filter((part) => typeof part === 'string')
+                        .join(' ')}
+                    />
+                  )}
                   {columns.map((spec, index) => (
                     <td key={spec.name} data-label={text.field(spec.name)}>
                       {index === 0 ? (
@@ -382,6 +397,7 @@ function RecordList({ kind, hrefOf, actions }: RecordListProps) {
           </table>
         )}
       </Panel>
+      {canChoose && <DriverChoice choice={choice} />}
       {records.data !== undefined && total > 0 && (
         <div className="flex flex-wrap items-center justify-end gap-3">
           <p role="status" className="text-muted mr-auto">

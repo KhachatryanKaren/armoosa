@@ -349,25 +349,39 @@ export const runSuggestionsSchema = z.object({
 });
 export type RunSuggestions = z.infer<typeof runSuggestionsSchema>;
 
-export const MAX_ASSIGNED_AT_ONCE = 200;
+export const MAX_TRIPS_AT_ONCE = 200;
+
+const isEachOnce = (items: readonly { readonly tripId: string }[]) =>
+  new Set(items.map(({ tripId }) => tripId)).size === items.length;
+
+/** One refused trip does not stop the others. */
+const refusedTripsSchema = z.array(z.object({ tripId: idSchema, problem: z.string() }));
 
 export const assignManySchema = z.object({
   items: z
     .array(z.object({ tripId: idSchema, runId: idSchema }))
     .min(1)
-    .max(MAX_ASSIGNED_AT_ONCE)
-    .refine((items) => new Set(items.map(({ tripId }) => tripId)).size === items.length, {
-      message: 'invalid',
-    }),
+    .max(MAX_TRIPS_AT_ONCE)
+    .refine(isEachOnce, { message: 'invalid' }),
 });
 export type AssignManyInput = z.infer<typeof assignManySchema>;
 
-/** One refused trip does not stop the others. */
-export const assignedManySchema = z.object({
-  assigned: z.int(),
-  refused: z.array(z.object({ tripId: idSchema, problem: z.string() })),
-});
+export const assignedManySchema = z.object({ assigned: z.int(), refused: refusedTripsSchema });
 export type AssignedMany = z.infer<typeof assignedManySchema>;
+
+export const cancelManySchema = z.object({
+  /** `from` is what the person saw. A trip that somebody has changed since then stays. */
+  items: z
+    .array(z.object({ tripId: idSchema, from: tripStatusSchema }))
+    .min(1)
+    .max(MAX_TRIPS_AT_ONCE)
+    .refine(isEachOnce, { message: 'invalid' }),
+  note: optionalText(300),
+});
+export type CancelManyInput = z.infer<typeof cancelManySchema>;
+
+export const cancelledManySchema = z.object({ cancelled: z.int(), refused: refusedTripsSchema });
+export type CancelledMany = z.infer<typeof cancelledManySchema>;
 
 export const boardRunSchema = z.object({
   id: idSchema,

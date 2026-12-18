@@ -6,20 +6,14 @@ import {
   type TripInput,
 } from '@armoosa/contracts';
 import { isUniqueViolation, type Prisma, type Transaction } from '@armoosa/database';
-import {
-  addMinutes,
-  cancelStatus,
-  PLANNED_STATUSES,
-  scheduledDays,
-  toLocal,
-  toMoment,
-} from '@armoosa/domain';
+import { addMinutes, PLANNED_STATUSES, scheduledDays, toLocal, toMoment } from '@armoosa/domain';
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { AuditService, type AuditActor } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
 import { conflict, invalid, notFound } from '../common/app-error.js';
 import { decrypt } from '../common/encryption.js';
+import { cancelTrips } from '../trips/cancel.service.js';
 import { saveNewTrips, type NewTrip } from '../trips/new-trips.js';
 import { toReturnInput, toTripData, type CompanyRules } from '../trips/trip-data.js';
 
@@ -194,16 +188,13 @@ export class ScheduleService {
     orderId: string,
     input: CancelPlannedInput,
   ): Promise<CancelledPlanned> {
-    const { companyId, userId, actorName } = member;
+    const { companyId } = member;
     const { from, until, note } = input;
     return member.run(async (tx) => {
       const order = await tx.standingOrder.findFirst({ where: { id: orderId, companyId } });
       if (order === null) {
         throw notFound();
       }
-      const { lateCancelHours } = await tx.companySettings.findUniqueOrThrow({
-        where: { companyId },
-      });
       const where = {
         companyId,
         standingOrderId: orderId,
@@ -213,28 +204,8 @@ export class ScheduleService {
       // Steps of single trips wait until this is finished, and are seen here when they were faster.
       await tx.$queryRaw`
         SELECT id FROM "trip" WHERE "standing_order_id" = ${orderId}::uuid ORDER BY id FOR UPDATE`;
-      const now = new Date();
-      const trips = (await tx.trip.findMany({ where })).map((trip) => ({
-        ...trip,
-        to: cancelStatus(trip.pickupAt, lateCancelHours, now),
-      }));
-      for (const status of ['CANCELLED', 'LATE_CANCEL'] as const) {
-        const ids = trips.filter(({ to }) => to === status).map(({ id }) => id);
-        if (ids.length > 0) {
-          await tx.trip.updateMany({ where: { companyId, id: { in: ids } }, data: { status } });
-        }
-      }
-      await tx.tripEvent.createMany({
-        data: trips.map(({ id, status, to }) => ({
-          companyId,
-          tripId: id,
-          fromStatus: status,
-          toStatus: to,
-          actorId: userId,
-          actorName,
-          note,
-        })),
-      });
+      const trips = await tx.trip.findMany({ where });
+      await cancelTrips(tx, member, trips, note);
       if (trips.length > 0) {
         await this.audit.record(tx, member, {
           action: 'UPDATE',

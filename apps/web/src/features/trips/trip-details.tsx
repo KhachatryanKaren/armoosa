@@ -201,7 +201,7 @@ export function TripDetails({
         {task === 'dispatchers' && (
           <DispatcherForm
             kind="trips"
-            id={trip.id}
+            ids={[trip.id]}
             saved={trip.dispatcherIds}
             onDone={() => setTask(null)}
           />

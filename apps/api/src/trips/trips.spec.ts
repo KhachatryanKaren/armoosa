@@ -671,6 +671,51 @@ describe('trips', () => {
     });
   });
 
+  it('cancels many trips, and leaves those that somebody has changed', async () => {
+    const planned = await createTrip();
+    const soon = await createTrip();
+    await api.client.trip.update({
+      where: { id: soon.id },
+      data: { pickupAt: new Date(Date.now() + 60 * 60 * 1000) },
+    });
+    const gone = await createTrip();
+    await step(gone.id, 'SCHEDULED', 'CANCELLED').expect(200);
+    const items = [
+      { tripId: planned.id, from: 'SCHEDULED' },
+      { tripId: soon.id, from: 'SCHEDULED' },
+      { tripId: gone.id, from: 'SCHEDULED' },
+    ];
+    const cancel = (body: object, by = owner, company = companyId) =>
+      by.post(path('trips/cancel', company)).send(body);
+
+    await (await employee(['trips:edit'])).post(path('trips/cancel')).send({ items }).expect(403);
+    await cancel({ items: [] }).expect(400);
+    await cancel({ items: [...items, ...items] }).expect(400);
+    const other = await api.createCompany('stranger-cancel');
+    const stranger = await api.join(other.token);
+    await cancel({ items }, stranger).expect(404);
+    expect((await cancel({ items }, stranger, other.companyId).expect(200)).body).toMatchObject({
+      cancelled: 0,
+    });
+
+    expect((await cancel({ items, note: 'Clinic closed' }).expect(200)).body).toEqual({
+      cancelled: 2,
+      refused: [{ tripId: gone.id, problem: 'changed_meanwhile' }],
+    });
+    const last = async (id: string) =>
+      openedTripSchema.parse((await owner.get(path(`trips/${id}`))).body).events.at(-1);
+    const note = 'Clinic closed';
+    expect(await last(planned.id)).toMatchObject({ toStatus: 'CANCELLED', note });
+    expect(await last(soon.id)).toMatchObject({ toStatus: 'LATE_CANCEL', note });
+    expect(await last(gone.id)).toMatchObject({ toStatus: 'CANCELLED', note: null });
+
+    const again = await cancel({ items: [{ tripId: planned.id, from: 'CANCELLED' }] }).expect(200);
+    expect(again.body).toEqual({
+      cancelled: 0,
+      refused: [{ tripId: planned.id, problem: 'step_not_allowed' }],
+    });
+  });
+
   it('keeps who did a finished trip when the run changes later', async () => {
     const driver = (firstName: string) =>
       add('drivers', { firstName, lastName: 'Lee', urgentButton: true, status: 'ACTIVE' });

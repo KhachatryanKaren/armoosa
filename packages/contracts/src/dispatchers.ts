@@ -19,3 +19,13 @@ export const responsibleSchema = z.object({
     .transform((ids) => [...new Set(ids)]),
 });
 export type Responsible = z.infer<typeof responsibleSchema>;
+
+/** The same people for many drivers or many trips. */
+export const manyResponsibleSchema = responsibleSchema.extend({
+  ids: z
+    .array(idSchema)
+    .min(1)
+    .max(200)
+    .transform((ids) => [...new Set(ids)]),
+});
+export type ManyResponsible = z.infer<typeof manyResponsibleSchema>;

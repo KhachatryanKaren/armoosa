@@ -10,17 +10,26 @@ import { useDispatchers, useDriverDispatchers, useSetDispatchers } from './queri
 
 interface DispatcherFormProps {
   readonly kind: 'drivers' | 'trips';
-  readonly id: string;
+  readonly ids: readonly string[];
+  /** Who is responsible now. Empty for several drivers or trips, because they can differ. */
   readonly saved: readonly string[];
   readonly onDone: () => void;
+  /** Only after saving. Usually the same as `onDone`. */
+  readonly onSaved?: () => void;
 }
 
 /** Chooses the people who look after a driver or a trip. */
-export function DispatcherForm({ kind, id, saved, onDone }: DispatcherFormProps) {
+export function DispatcherForm({
+  kind,
+  ids,
+  saved,
+  onDone,
+  onSaved = onDone,
+}: DispatcherFormProps) {
   const t = useTranslations('dispatchers');
   const errorText = useErrorText();
   const people = useDispatchers();
-  const save = useSetDispatchers(kind, id);
+  const save = useSetDispatchers(kind, ids);
   const [chosen, setChosen] = useState<readonly string[]>(saved);
 
   // People without access to dispatch can only be taken away.
@@ -34,12 +43,14 @@ export function DispatcherForm({ kind, id, saved, onDone }: DispatcherFormProps)
       onSubmit={(event) => {
         event.preventDefault();
         const known = offered.map(({ userId }) => userId).filter((each) => chosen.includes(each));
-        save.mutate(known, { onSuccess: onDone });
+        save.mutate(known, { onSuccess: onSaved });
       }}
     >
       <fieldset className="flex flex-col gap-1">
         <legend className="font-semibold">{t('title')}</legend>
-        <p className="text-muted mb-1">{t(`text.${kind}`)}</p>
+        <p className="text-muted mb-1">
+          {ids.length === 1 ? t(`text.${kind}`) : t(`many.${kind}`)}
+        </p>
         {people.isPending && <Skeleton rows={2} />}
         {people.isError && <Notice tone="danger">{errorText(people.error)}</Notice>}
         <div className="max-h-60 overflow-y-auto">
@@ -69,7 +80,11 @@ export function DispatcherForm({ kind, id, saved, onDone }: DispatcherFormProps)
 }
 
 /** The same form for a driver, whose people are loaded first. */
-export function DriverDispatchers({ driverId, onDone }: { driverId: string; onDone: () => void }) {
+export function DriverDispatchers({
+  driverId,
+  onDone,
+  onSaved = onDone,
+}: Pick<DispatcherFormProps, 'onDone' | 'onSaved'> & { readonly driverId: string }) {
   const errorText = useErrorText();
   const saved = useDriverDispatchers(driverId);
   return (
@@ -78,7 +93,13 @@ export function DriverDispatchers({ driverId, onDone }: { driverId: string; onDo
       {saved.isError && <Notice tone="danger">{errorText(saved.error)}</Notice>}
       {/* Saving loads the people again. The form must stay then, or it could not close itself. */}
       {saved.isSuccess && saved.isFetchedAfterMount && (
-        <DispatcherForm kind="drivers" id={driverId} saved={saved.data.userIds} onDone={onDone} />
+        <DispatcherForm
+          kind="drivers"
+          ids={[driverId]}
+          saved={saved.data.userIds}
+          onDone={onDone}
+          onSaved={onSaved}
+        />
       )}
     </div>
   );

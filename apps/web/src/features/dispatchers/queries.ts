@@ -33,12 +33,12 @@ export function useDriverDispatchers(driverId: string) {
   });
 }
 
-export function useSetDispatchers(kind: 'drivers' | 'trips', id: string) {
+export function useSetDispatchers(kind: 'drivers' | 'trips', ids: readonly string[]) {
   const { path } = useCompany();
   const client = useQueryClient();
   return useMutation({
     mutationFn: (userIds: readonly string[]) =>
-      api.send('PUT', path(`${kind}/${id}/dispatchers`), { userIds }),
+      api.send('PUT', path(`dispatchers/${kind}`), { ids, userIds }),
     // A driver's people are shown on the board and in the trips of that driver.
     onSuccess: () =>
       client.invalidateQueries({

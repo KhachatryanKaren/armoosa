@@ -196,6 +196,9 @@
   .data-table td {
     @apply border-line border-b px-5 py-3.5 align-top;
   }
+  .data-table .choice-cell {
+    @apply w-0 pr-0;
+  }
   .data-table tfoot td {
     @apply border-t border-b-0;
   }
@@ -217,11 +220,18 @@
       @apply text-muted text-left;
       content: attr(data-label);
     }
-    .data-table td:first-child {
+    .data-table td:is(:first-child, .choice-cell + td) {
       @apply text-left text-base font-medium;
     }
-    .data-table td:first-child::before {
+    .data-table td:is(:first-child, .choice-cell + td)::before {
       content: none;
+    }
+    /* In the corner, so the card begins with its name. */
+    .data-table .choice-cell {
+      @apply absolute top-4 right-4 w-auto p-0;
+    }
+    .data-table .choice-cell + td {
+      @apply pr-10;
     }
   }
 }

@@ -55,9 +55,9 @@ describe('responsible dispatchers', () => {
   const idOf = async (name: string) =>
     (await people()).find((person) => person.name === `${name} Lee`)?.userId ?? expect.fail(name);
   const setDriver = (userIds: string[], by = owner) =>
-    by.put(path(`drivers/${driverId}/dispatchers`)).send({ userIds });
+    by.put(path('dispatchers/drivers')).send({ ids: [driverId], userIds });
   const setTrip = (userIds: string[], by = owner) =>
-    by.put(path(`trips/${tripId}/dispatchers`)).send({ userIds });
+    by.put(path('dispatchers/trips')).send({ ids: [tripId], userIds });
   const ofDriver = async () =>
     responsibleSchema.parse((await owner.get(path(`drivers/${driverId}/dispatchers`))).body)
       .userIds;
@@ -176,13 +176,52 @@ describe('responsible dispatchers', () => {
     const other = await api.createCompany(`foreign-dispatchers-${companyNumber}`);
     const stranger = await api.join(other.token);
     await stranger
-      .put(path(`drivers/${driverId}/dispatchers`, other.companyId))
-      .send({ userIds: [] })
+      .put(path('dispatchers/drivers', other.companyId))
+      .send({ ids: [driverId], userIds: [] })
       .expect(404);
     await stranger
-      .put(path(`trips/${tripId}/dispatchers`, other.companyId))
-      .send({ userIds: [] })
+      .put(path('dispatchers/trips', other.companyId))
+      .send({ ids: [tripId], userIds: [] })
       .expect(404);
+  });
+
+  it('are set for many drivers and trips together', async () => {
+    const ann = await employee('Ann', ['dispatch:edit']);
+    await employee('Bob', ['dispatch:edit']);
+    await employee('Cat', ['members:view']);
+    const [annId, bobId, catId] = [await idOf('Ann'), await idOf('Bob'), await idOf('Cat')];
+    const second = await add('drivers', {
+      firstName: 'Dan',
+      lastName: 'Lee',
+      urgentButton: false,
+      status: 'ACTIVE',
+    });
+    const setMany = (kind: string, ids: string[], userIds: string[], by = owner) =>
+      by.put(path(`dispatchers/${kind}`)).send({ ids, userIds });
+
+    await setDriver([annId]).expect(204);
+    await setMany('drivers', [driverId, second], [bobId], ann).expect(403);
+    await setMany('drivers', [driverId, second], [catId]).expect(400);
+    await setMany('drivers', [driverId, crypto.randomUUID()], [bobId]).expect(404);
+    await setMany('drivers', [], [bobId]).expect(400);
+    expect(await ofDriver()).toEqual([annId]);
+
+    await setMany('drivers', [driverId, second, second], [bobId]).expect(204);
+    await setMany('trips', [tripId], [annId, bobId]).expect(204);
+    const rows = await api.client.driverDispatcher.findMany({ where: { companyId } });
+    expect(rows.map((row) => [row.driverId, row.userId]).sort()).toEqual(
+      [
+        [driverId, bobId],
+        [second, bobId],
+      ].sort(),
+    );
+    expect(await api.client.tripDispatcher.count({ where: { companyId, tripId } })).toBe(2);
+    const changes = await api.client.auditEvent.findMany({
+      where: { companyId, action: 'UPDATE', entityType: 'driver' },
+    });
+    // Only the first driver had somebody before.
+    expect(changes.filter(({ entityId }) => entityId === driverId)).toHaveLength(2);
+    expect(changes.filter(({ entityId }) => entityId === second)).toHaveLength(1);
   });
 
   it('stop being responsible when they leave the company', async () => {

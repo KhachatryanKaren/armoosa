@@ -12,12 +12,14 @@ import { EmptyState, Notice, Skeleton } from '@/components/feedback';
 import { SearchInput, Select } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
 import { ACTIONS_CELL, rowButton, RowMenu, RowMenuLink } from '@/components/row-menu';
+import { ChoiceCell, ChoiceHead, useRowChoice } from '@/components/row-choice';
 import { useCompany } from '@/features/auth/session';
 import { ImportTrips } from '@/features/import/import-trips';
 import { addDays, useFormat } from '@/lib/format';
 import { useDebounced } from '@/lib/use-debounced';
 import { useErrorText } from '@/lib/use-error-text';
 import { useTrips } from './queries';
+import { TripChoice, useCanChooseTrips } from './trip-choice';
 import { NEW_TRIP, OUTSIDE_TRIP, TRIP_TASKS, TripSheet, type TripTask } from './trip-sheet';
 import { placeOf, TripStatusBadge } from './trip-status';
 
@@ -62,11 +64,13 @@ export function TripsPage() {
     page: String(page),
   });
 
+  const { items = [], total = 0, pageSize = 1 } = trips.data ?? {};
+  const canChoose = useCanChooseTrips();
+  const choice = useRowChoice(items);
+  const pages = Math.max(1, Math.ceil(total / pageSize));
   if (!can('trips:view')) {
     return <EmptyState title={records('noAccessTitle')} text={records('noAccessText')} />;
   }
-  const { items = [], total = 0, pageSize = 1 } = trips.data ?? {};
-  const pages = Math.max(1, Math.ceil(total / pageSize));
   // Deleting the last record of the last page leaves that page empty.
   if (trips.data !== undefined && !trips.isPlaceholderData && page > pages) {
     setPage(pages);
@@ -155,6 +159,7 @@ export function TripsPage() {
           <table className="data-table">
             <thead>
               <tr>
+                {canChoose && <ChoiceHead choice={choice} />}
                 <th scope="col">{t('columns.number')}</th>
                 <th scope="col">{t('columns.day')}</th>
                 <th scope="col">{t('time')}</th>
@@ -173,6 +178,9 @@ export function TripsPage() {
             <tbody>
               {items.map((trip) => (
                 <tr key={trip.id} className="hover:bg-canvas/60 relative">
+                  {canChoose && (
+                    <ChoiceCell choice={choice} id={trip.id} name={`#${trip.number}`} />
+                  )}
                   <td className="tabular-nums">{`#${trip.number}`}</td>
                   <td data-label={t('columns.day')} className="whitespace-nowrap tabular-nums">
                     {format.day(trip.serviceDate)}
@@ -258,6 +266,7 @@ export function TripsPage() {
           </table>
         )}
       </Panel>
+      {canChoose && <TripChoice choice={choice} />}
       {(trips.data !== undefined || pages > 1) && (
         <div className="flex items-center justify-end gap-3">
           {trips.data !== undefined && (

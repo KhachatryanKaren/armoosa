@@ -2,6 +2,7 @@ import {
   assignManySchema,
   assignTripSchema,
   boardQuerySchema,
+  cancelManySchema,
   changeRunSchema,
   correctDetailsSchema,
   correctTripSchema,
@@ -17,6 +18,8 @@ import {
   type AssignedMany,
   type AssignManyInput,
   type Board,
+  type CancelledMany,
+  type CancelManyInput,
   type ChangeRunInput,
   type CorrectDetailsInput,
   type CorrectTripInput,
@@ -52,6 +55,7 @@ import {
 import { CurrentMember, Requires, type Member } from '../auth/access.js';
 import { forbidden } from '../common/app-error.js';
 import { AssignmentService } from './assignment.service.js';
+import { CancelService } from './cancel.service.js';
 import { PassengerService } from './passenger.service.js';
 import { TripImportService } from './trip-import.service.js';
 import { TripLogService } from './trip-log.service.js';
@@ -64,6 +68,7 @@ export class TripController {
     private readonly passengers: PassengerService,
     private readonly imports: TripImportService,
     private readonly assignments: AssignmentService,
+    private readonly cancels: CancelService,
     private readonly logs: TripLogService,
   ) {}
 
@@ -159,6 +164,16 @@ export class TripController {
     @Body({ schema: tripImportSchema }) input: TripImportInput,
   ): Promise<TripImportResult> {
     return this.imports.run(member, input);
+  }
+
+  @Post('trips/cancel')
+  @Requires('dispatch:edit')
+  @HttpCode(HttpStatus.OK)
+  cancelMany(
+    @CurrentMember() member: Member,
+    @Body({ schema: cancelManySchema }) input: CancelManyInput,
+  ): Promise<CancelledMany> {
+    return this.cancels.cancel(member, input);
   }
 
   /** Saved as completed, so it needs the right to change the status as well. */

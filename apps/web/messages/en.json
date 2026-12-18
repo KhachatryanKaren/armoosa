@@ -271,6 +271,15 @@
     "close": "Close",
     "delete": "Delete",
     "keep": "Keep",
+    "choice": {
+      "title": "Chosen rows",
+      "row": "Choose {name}",
+      "all": "Choose all rows on this page",
+      "allShort": "Choose all",
+      "none": "Choose none",
+      "count": "{count} chosen",
+      "close": "Close"
+    },
     "deleteQuestion": "Delete this record for good?",
     "discardQuestion": "Close without saving your changes?",
     "discard": "Close without saving",
@@ -1347,6 +1356,16 @@
       "appointment": "Appointment",
       "levelOfService": "Level of service"
     },
+    "many": {
+      "cancel": "Cancel trips",
+      "question": "{count, plural, one {Cancel # trip?} other {Cancel # trips?}}",
+      "confirm": "{count, plural, one {Cancel # trip} other {Cancel # trips}}",
+      "noteHint": "It is saved in the history of every trip.",
+      "others": "{count, plural, one {# chosen trip cannot be cancelled any more and stays as it is.} other {# chosen trips cannot be cancelled any more and stay as they are.}}",
+      "cancelled": "{count, plural, =0 {No trip was cancelled.} one {# trip cancelled.} other {# trips cancelled.}}",
+      "refused": "{count, plural, one {# trip was changed by somebody meanwhile and stays as it is.} other {# trips were changed by somebody meanwhile and stay as they are.}}",
+      "close": "Close"
+    },
     "anyStatus": "All statuses",
     "period": "Period",
     "periods": {
@@ -1636,6 +1655,15 @@
       "drivers": "They look after this driver and the trips on the driver's runs.",
       "trips": "They look after this trip instead of the dispatchers of the driver. Choose nobody to use those again."
     },
+    "many": {
+      "drivers": "The chosen people replace the ones that each driver has now. Choose nobody to remove all.",
+      "trips": "The chosen people replace the ones that each trip has now. Choose nobody to use the dispatchers of the driver again."
+    },
+    "for": {
+      "drivers": "{count, plural, one {Dispatchers of # driver} other {Dispatchers of # drivers}}",
+      "trips": "{count, plural, one {Dispatchers of # trip} other {Dispatchers of # trips}}"
+    },
+    "saved": "The dispatchers are saved.",
     "ofDriver": "{names} (from the driver)",
     "noAccess": "{name} (no access to dispatch now)",
     "save": "Save dispatchers",
@@ -1657,7 +1685,8 @@
     "close": "Close"
   },
   "theme": {
-    "title": "Colors of the pages",
+    "title": "Light or dark pages",
+    "text": "Only for this browser. “System” is the same as your computer or phone, also when it changes in the evening.",
     "system": "System",
     "light": "Light",
     "dark": "Dark"
@@ -2374,6 +2403,8 @@
     "drivers": "Drivers",
     "all": "All drivers",
     "close": "Close",
+    "someNoLogin": "{count, plural, one {# chosen driver has no login and cannot read messages.} other {# chosen drivers have no login and cannot read messages.}}",
+    "sentMany": "{count, plural, one {Message sent to # driver.} other {Message sent to # drivers.}}",
     "noLogin": "This driver has no login, so they cannot read messages.",
     "onlyRead": "You can read messages but not write them.",
     "search": "Search conversations",

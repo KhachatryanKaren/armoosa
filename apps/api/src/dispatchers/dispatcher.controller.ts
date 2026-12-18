@@ -1,7 +1,8 @@
 import {
   idSchema,
-  responsibleSchema,
+  manyResponsibleSchema,
   type Dispatchers,
+  type ManyResponsible,
   type Responsible,
 } from '@armoosa/contracts';
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Put } from '@nestjs/common';
@@ -28,25 +29,25 @@ export class DispatcherController {
     return this.dispatchers.ofDriver(member, id);
   }
 
-  @Put('drivers/:id/dispatchers')
+  /** Replaces the people of all these drivers. */
+  @Put('dispatchers/drivers')
   @Requires('dispatcherAssignment:edit')
   @HttpCode(HttpStatus.NO_CONTENT)
-  setForDriver(
+  setForDrivers(
     @CurrentMember() member: Member,
-    @Param('id', { schema: idSchema }) id: string,
-    @Body({ schema: responsibleSchema }) input: Responsible,
+    @Body({ schema: manyResponsibleSchema }) input: ManyResponsible,
   ): Promise<void> {
-    return this.dispatchers.setForDriver(member, id, input);
+    return this.dispatchers.setForDrivers(member, input);
   }
 
-  @Put('trips/:id/dispatchers')
+  /** Replaces the people of all these trips. */
+  @Put('dispatchers/trips')
   @Requires('dispatcherAssignment:edit')
   @HttpCode(HttpStatus.NO_CONTENT)
-  setForTrip(
+  setForTrips(
     @CurrentMember() member: Member,
-    @Param('id', { schema: idSchema }) id: string,
-    @Body({ schema: responsibleSchema }) input: Responsible,
+    @Body({ schema: manyResponsibleSchema }) input: ManyResponsible,
   ): Promise<void> {
-    return this.dispatchers.setForTrip(member, id, input);
+    return this.dispatchers.setForTrips(member, input);
   }
 }

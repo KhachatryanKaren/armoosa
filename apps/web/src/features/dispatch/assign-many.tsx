@@ -1,4 +1,4 @@
-import { MAX_ASSIGNED_AT_ONCE, type BoardRun, type Trip } from '@armoosa/contracts';
+import { MAX_TRIPS_AT_ONCE, type BoardRun, type Trip } from '@armoosa/contracts';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Button } from '@/components/button';
@@ -72,7 +72,7 @@ export function AssignMany({ day, trips, runs, onClose }: AssignManyProps) {
       return next;
     });
   const submit = () =>
-    save.mutate(ready.slice(0, MAX_ASSIGNED_AT_ONCE), {
+    save.mutate(ready.slice(0, MAX_TRIPS_AT_ONCE), {
       onSuccess: () => {
         setMarked(new Set());
         setSearch('');
@@ -105,9 +105,7 @@ export function AssignMany({ day, trips, runs, onClose }: AssignManyProps) {
         ) : (
           <>
             <p className="text-muted">{t('text')}</p>
-            {ready.length > MAX_ASSIGNED_AT_ONCE && (
-              <p>{t('limit', { count: MAX_ASSIGNED_AT_ONCE })}</p>
-            )}
+            {ready.length > MAX_TRIPS_AT_ONCE && <p>{t('limit', { count: MAX_TRIPS_AT_ONCE })}</p>}
             <div className="border-line bg-surface sticky -top-5 z-10 -mx-5 flex flex-col gap-2 border-b px-5 py-3">
               <Input
                 type="search"
@@ -246,7 +244,7 @@ export function AssignMany({ day, trips, runs, onClose }: AssignManyProps) {
                 disabled={ready.length === 0}
                 onClick={submit}
               >
-                {t('save', { count: Math.min(ready.length, MAX_ASSIGNED_AT_ONCE) })}
+                {t('save', { count: Math.min(ready.length, MAX_TRIPS_AT_ONCE) })}
               </Button>
             )}
           </>
