@@ -155,7 +155,7 @@ Both use the S3 API, so the code has one storage module and only the settings di
 | 11.4 | Maps and routing | To choose | ❓ | Compare price and traffic data |
 | 11.5 | Email and SMS | To choose | ❓ | No patient details in messages |
 | 11.6 | Error tracking | Sentry, patient data removed | ✅ | |
-| 11.7 | CI | GitHub Actions | ✅ | |
+| 11.7 | CI | None, checks run locally | ✅ | GitHub Actions removed 2026-12-19 |
 
 Every service that receives US patient data needs a signed BAA first.
 
