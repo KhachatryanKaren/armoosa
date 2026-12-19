@@ -8,13 +8,18 @@
   },
   "scripts": {
     "dev": "turbo run dev",
+    "start": "turbo run start --filter=@armoosa/web --filter=@armoosa/api",
+    "dev:mobile": "turbo run build --filter=./packages/domain --filter=./packages/contracts && pnpm --filter @armoosa/mobile start",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck && tsc --noEmit",
     "test": "turbo run test",
-    "lint": "turbo run build --filter=./packages/* && eslint . --max-warnings 0",
+    "lint": "turbo run build --filter=./packages/* && node --max-old-space-size=4096 node_modules/eslint/bin/eslint.js . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "company:create": "turbo run build --filter=@armoosa/api --output-logs=errors-only && node apps/api/dist/cli/create-company.js",
+    "two-step:reset": "turbo run build --filter=@armoosa/api --output-logs=errors-only && node apps/api/dist/cli/two-step-reset.js",
+    "server:check": "turbo run build --filter=@armoosa/api --output-logs=errors-only && node apps/api/dist/cli/server-check.js",
+    "db:login": "turbo run build --filter=@armoosa/api --output-logs=errors-only && node apps/api/dist/cli/database-login.js",
     "db:migrate": "pnpm --filter @armoosa/database db:migrate"
   },
   "devDependencies": {

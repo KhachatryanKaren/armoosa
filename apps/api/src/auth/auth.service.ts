@@ -5,7 +5,7 @@ import type {
   RegisterInput,
   Session,
 } from '@armoosa/contracts';
-import { actAs, isUniqueViolation, type Transaction } from '@armoosa/database';
+import { actAs, isUniqueViolation, together, type Transaction, type User } from '@armoosa/database';
 import { ALL_PERMISSIONS, effectivePermissions, isPermission } from '@armoosa/domain';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -15,7 +15,14 @@ import type { Device } from '../common/device.js';
 import { newCompany, slugForAttempt } from '../companies/new-company.js';
 import { DatabaseService } from '../database/database.service.js';
 import { hashPassword, verifyPassword } from './passwords.js';
-import { createSecretToken, hashToken, SESSION_SECONDS, signAccessToken } from './tokens.js';
+import {
+  createSecretToken,
+  hashToken,
+  nextSecretToken,
+  SESSION_SECONDS,
+  signAccessToken,
+} from './tokens.js';
+import { TwoStepService } from './two-step.service.js';
 
 /** Two tabs can refresh at the same moment. The slower one still has the old token. */
 const REFRESH_GRACE_MS = 30_000;
@@ -40,16 +47,11 @@ export class AuthService {
   constructor(
     private readonly database: DatabaseService,
     private readonly audit: AuditService,
+    private readonly twoStep: TwoStepService,
   ) {}
 
-  async login({ email, password }: LoginInput, device: Device): Promise<IssuedTokens> {
-    const user = await this.database.run({ email }, (tx) =>
-      tx.user.findUnique({ where: { email } }),
-    );
-    const correct = await verifyPassword(user?.passwordHash, password);
-    if (user === null || !correct || user.disabledAt !== null) {
-      throw wrongLogin();
-    }
+  async login(input: LoginInput, device: Device): Promise<IssuedTokens> {
+    const user = await this.identify(input);
     return this.database.run({ userId: user.id }, (tx) => this.openSession(tx, user.id, device));
   }
 
@@ -68,10 +70,14 @@ export class AuthService {
     }
   }
 
-  /** Exchanges a refresh token for new tokens. An old token used again ends the session. */
-  async refresh(refreshToken: string): Promise<IssuedTokens> {
+  /**
+   * Exchanges a refresh token for new tokens. An old token used again ends the session, except
+   * with the same renewal id: that is the same device, which did not receive the answer.
+   */
+  async refresh(refreshToken: string, renewalId: string = randomUUID()): Promise<IssuedTokens> {
     const tokenHash = hashToken(refreshToken);
-    const next = createSecretToken();
+    const next = nextSecretToken(refreshToken, renewalId);
+    const nextHash = hashToken(next);
 
     const result = await this.database.run({ tokenHash }, async (tx) => {
       const session = await tx.session.findFirst({
@@ -92,7 +98,7 @@ export class AuthService {
       const rotated = await tx.session.updateMany({
         where: { id: session.id, tokenHash },
         data: {
-          tokenHash: hashToken(next),
+          tokenHash: nextHash,
           previousTokenHash: tokenHash,
           rotatedAt: new Date(),
           expiresAt: sessionEnd(),
@@ -103,6 +109,9 @@ export class AuthService {
       }
 
       const current = await tx.session.findUniqueOrThrow({ where: { id: session.id } });
+      if (current.tokenHash === nextHash) {
+        return { claims, refreshToken: next };
+      }
       if (Date.now() - current.rotatedAt.getTime() <= REFRESH_GRACE_MS) {
         return { claims };
       }
@@ -135,21 +144,23 @@ export class AuthService {
   }
 
   async session(userId: string, sessionId: string): Promise<Session> {
-    const user = await this.database.run({ userId }, (tx) =>
-      tx.user.findFirst({
-        where: {
-          id: userId,
-          disabledAt: null,
-          sessions: { some: { id: sessionId, revokedAt: null } },
-        },
-        include: {
-          memberships: {
-            where: { company: { status: 'ACTIVE' } },
+    const [user, memberships] = await this.database.run({ userId }, (tx) =>
+      together(
+        () =>
+          tx.user.findFirst({
+            where: {
+              id: userId,
+              disabledAt: null,
+              sessions: { some: { id: sessionId, revokedAt: null } },
+            },
+          }),
+        () =>
+          tx.membership.findMany({
+            where: { userId, company: { status: 'ACTIVE' } },
             include: { company: { include: { settings: true } } },
             orderBy: { company: { name: 'asc' } },
-          },
-        },
-      }),
+          }),
+      ),
     );
     if (user === null) {
       throw unauthenticated();
@@ -161,8 +172,9 @@ export class AuthService {
         email: user.email,
         firstName: user.firstName,
         lastName: user.lastName,
+        twoStep: user.twoStepAt !== null,
       },
-      companies: user.memberships.map(({ company, role, permissions }) => ({
+      companies: memberships.map(({ company, role, permissions, jobTitle }) => ({
         id: company.id,
         name: company.name,
         slug: company.slug,
@@ -170,9 +182,11 @@ export class AuthService {
         permissions: [
           ...effectivePermissions({ role, permissions: permissions.filter(isPermission) }),
         ],
+        jobTitle,
         timezone: company.settings?.timezone ?? 'UTC',
         currency: company.settings?.currency ?? 'USD',
         distanceUnit: company.settings?.distanceUnit ?? 'MILE',
+        twoStepRequired: company.settings?.twoStepRequired ?? false,
       })),
     };
   }
@@ -199,22 +213,21 @@ export class AuthService {
     const tokenHash = hashToken(input.token);
     // Hashing is slow on purpose, so it happens before the transaction opens.
     const newHash = input.hasAccount ? undefined : await hashPassword(input.password);
+    if (input.hasAccount) {
+      const { email } = await this.database.run({ tokenHash }, (tx) =>
+        this.openInvitation(tx, tokenHash),
+      );
+      await this.identify({ ...input, email });
+    }
 
     try {
       return await this.database.run({ tokenHash }, async (tx) => {
-        const { companyId, email, role, permissions, id } = await this.openInvitation(
-          tx,
-          tokenHash,
-        );
+        const { companyId, email, role, permissions, jobTitle, driverId, id } =
+          await this.openInvitation(tx, tokenHash);
         await actAs(tx, { companyId, email });
 
         const account = await tx.user.findUnique({ where: { email } });
-        if (input.hasAccount) {
-          const correct = await verifyPassword(account?.passwordHash, input.password);
-          if (account === null || !correct || account.disabledAt !== null) {
-            throw wrongLogin();
-          }
-        } else if (account !== null) {
+        if (!input.hasAccount && account !== null) {
           throw conflict('account_exists', 'This email already has an account');
         }
 
@@ -238,8 +251,14 @@ export class AuthService {
           throw invalidInvitation();
         }
 
+        if (
+          driverId !== null &&
+          (await tx.membership.count({ where: { companyId, driverId } })) > 0
+        ) {
+          throw conflict('driver_connected', 'This driver already has a login');
+        }
         const membership = await tx.membership.create({
-          data: { companyId, userId: user.id, role, permissions },
+          data: { companyId, userId: user.id, role, permissions, jobTitle, driverId },
         });
         await this.audit.record(
           tx,
@@ -248,7 +267,7 @@ export class AuthService {
             action: 'CREATE',
             entityType: 'team_member',
             entityId: membership.id,
-            after: { email, role, permissions },
+            after: { email, role, permissions, jobTitle, driverId },
           },
         );
 
@@ -261,6 +280,21 @@ export class AuthService {
       }
       throw error;
     }
+  }
+
+  /** Checks the password, and the code of a person who uses two-step login. */
+  private async identify({ email, password, code }: LoginInput): Promise<User> {
+    const user = await this.database.run({ email }, (tx) =>
+      tx.user.findUnique({ where: { email } }),
+    );
+    const correct = await verifyPassword(user?.passwordHash, password);
+    if (user === null || !correct || user.disabledAt !== null) {
+      throw wrongLogin();
+    }
+    if (user.twoStepAt !== null) {
+      await this.twoStep.check(user.id, code);
+    }
+    return user;
   }
 
   private createCompany(

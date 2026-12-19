@@ -7,6 +7,7 @@ import {
   type AccessInput,
 } from '@armoosa/contracts';
 import { PRESETS } from '@armoosa/domain';
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PASSWORD, startTestApi, type Browser, type TestApi } from './testing.js';
 
@@ -19,7 +20,11 @@ describe('login, team, settings and audit', () => {
 
   const path = (rest: string, company = companyId) => `/api/v1/companies/${company}/${rest}`;
 
-  async function invite(by: Browser, email: string, access: AccessInput): Promise<string> {
+  async function invite(
+    by: Browser,
+    email: string,
+    access: Pick<AccessInput, 'role' | 'permissions'> & { driverId?: string; jobTitle?: string },
+  ): Promise<string> {
     const response = await by
       .post(path('team/invitations'))
       .send({ email, firstName: 'New', lastName: 'Person', ...access })
@@ -123,7 +128,7 @@ describe('login, team, settings and audit', () => {
       expect(response.body).toMatchObject({
         error: {
           code: 'validation_failed',
-          fields: { email: 'invalid_format', password: 'too_small' },
+          fields: { email: 'invalid_format', password: 'missing' },
         },
       });
     });
@@ -162,6 +167,7 @@ describe('login, team, settings and audit', () => {
       await browser.get(path('team', id)).expect(200);
       expect(await api.client.levelOfService.count({ where: { companyId: id } })).toBe(3);
 
+      await api.openHistory(browser, id);
       const audit = await browser.get(path('audit?entityType=company', id)).expect(200);
       expect(auditPageSchema.parse(audit.body).items).toMatchObject([
         { action: 'CREATE', actorName: 'Anna Petrosyan' },
@@ -190,7 +196,9 @@ describe('login, team, settings and audit', () => {
 
     it('checks the values and replaces an unknown timezone', async () => {
       const response = await register(api.browser(), { password: 'short' }).expect(400);
-      expect(response.body).toMatchObject({ error: { fields: { password: 'too_small' } } });
+      expect(response.body).toMatchObject({
+        error: { fields: { password: 'password_too_short' } },
+      });
 
       const browser = api.browser();
       await register(browser, { timezone: 'Etc/Unknown' }).expect(204);
@@ -206,8 +214,10 @@ describe('login, team, settings and audit', () => {
         expect.fail('no refresh cookie')
       );
     };
-    const refreshWith = (cookie: string) =>
-      api.browser().post('/api/v1/auth/refresh').set('Cookie', cookie);
+    const refreshWith = (cookie: string, body?: object) =>
+      api.browser().post('/api/v1/auth/refresh').set('Cookie', cookie).send(body);
+    const makeOld = () =>
+      api.client.session.updateMany({ data: { rotatedAt: new Date(Date.now() - 60_000) } });
     const login = async () => {
       const response = await api
         .browser()
@@ -229,10 +239,35 @@ describe('login, team, settings and audit', () => {
     it('ends the session when an old token is used later', async () => {
       const first = await login();
       const second = refreshCookie((await refreshWith(first).expect(204)).headers);
-      await api.client.session.updateMany({ data: { rotatedAt: new Date(Date.now() - 60_000) } });
+      await makeOld();
 
       await refreshWith(first).expect(401);
       await refreshWith(second).expect(401);
+    });
+
+    it('gives the same token again when the answer was lost', async () => {
+      const renewal = { renewalId: randomUUID() };
+      const first = await login();
+      const lost = refreshCookie((await refreshWith(first, renewal).expect(204)).headers);
+      await makeOld();
+
+      const repeated = refreshCookie((await refreshWith(first, renewal).expect(204)).headers);
+      expect(repeated).toBe(lost);
+      const third = refreshCookie((await refreshWith(repeated, renewal).expect(204)).headers);
+      expect(third).not.toBe(repeated);
+
+      // Two renewals later the first token is unknown. The login itself goes on.
+      await refreshWith(first, renewal).expect(401);
+      await refreshWith(third).expect(204);
+    });
+
+    it('ends the session when an old token comes with another renewal id', async () => {
+      const first = await login();
+      const renewed = await refreshWith(first, { renewalId: randomUUID() }).expect(204);
+      await makeOld();
+
+      await refreshWith(first, { renewalId: randomUUID() }).expect(401);
+      await refreshWith(refreshCookie(renewed.headers)).expect(401);
     });
 
     it('refuses an expired session', async () => {
@@ -261,7 +296,10 @@ describe('login, team, settings and audit', () => {
 
     it('stops after it is revoked, replaced or expired', async () => {
       const email = `stop@${companyId}.com`;
-      const access: AccessInput = { role: 'EMPLOYEE', permissions: [] };
+      const access: Pick<AccessInput, 'role' | 'permissions'> = {
+        role: 'EMPLOYEE',
+        permissions: [],
+      };
       const isOpen = async (token: string) => {
         const { status } = await api
           .browser()
@@ -360,7 +398,8 @@ describe('login, team, settings and audit', () => {
         .put(path(`team/${await memberId(adminEmail)}`))
         .send({ role: 'ADMIN', permissions: [] })
         .expect(403);
-      await admin.get(path('audit')).expect(403);
+      const closed = await admin.post(path('audit/open')).send({ password: PASSWORD }).expect(403);
+      expect(closed.body).toMatchObject({ error: { code: 'forbidden' } });
     });
 
     it('refuses to make someone an owner', async () => {
@@ -396,11 +435,124 @@ describe('login, team, settings and audit', () => {
       await worker.get(path('team')).expect(404);
     });
 
+    it('sends the invitation by email, and replaces a lost link', async () => {
+      const email = `late@${companyId}.com`;
+      const first = await invite(owner, email, { role: 'EMPLOYEE', permissions: [] });
+      const sent = () => api.emails.filter(({ to }) => to === email);
+      expect(sent()[0]).toMatchObject({ subject: `Join company-${companyNumber}` });
+      expect(sent()[0]?.button?.url).toContain(`/invite#${first}`);
+
+      // Nobody answered for two days.
+      await api.client.invitation.updateMany({
+        where: { email },
+        data: { expiresAt: new Date(Date.now() - 24 * 60 * 60_000) },
+      });
+      const team = teamSchema.parse((await owner.get(path('team')).expect(200)).body);
+      const id = team.invitations.find((invitation) => invitation.email === email)?.id;
+      const response = await owner.post(path(`team/invitations/${id}/renew`)).expect(200);
+      const { token } = createdInvitationSchema.parse(response.body);
+      expect(sent()[1]?.button?.url).toContain(`/invite#${token}`);
+
+      const preview = (value: string) =>
+        api.browser().post('/api/v1/auth/invitations/preview').send({ token: value });
+      await preview(first).expect(404);
+      await preview(token).expect(200);
+      await api.join(token);
+      await owner.post(path(`team/invitations/${id}/renew`)).expect(404);
+    });
+
+    it('signs a person out on every device, and only with the right to do it', async () => {
+      const email = `lost@${companyId}.com`;
+      const worker = await api.join(
+        await invite(owner, email, { role: 'EMPLOYEE', permissions: ['team:view'] }),
+      );
+      const phone = api.browser();
+      await phone.post('/api/v1/auth/login').send({ email, password: PASSWORD }).expect(204);
+      const id = await memberId(email);
+      const ownerId = await memberId(ownerEmail);
+
+      await worker.post(path(`team/${ownerId}/sign-out`)).expect(403);
+      // The own devices are on the own login page.
+      await owner.post(path(`team/${ownerId}/sign-out`)).expect(403);
+      const other = await api.createCompany(`sign-out-${companyNumber}`);
+      const stranger = await api.join(other.token);
+      await stranger.post(path(`team/${id}/sign-out`, other.companyId)).expect(404);
+      await phone.get(path('team')).expect(200);
+
+      await owner.post(path(`team/${id}/sign-out`)).expect(204);
+      await phone.get(path('team')).expect(401);
+      await phone.post('/api/v1/auth/refresh').expect(401);
+      await worker.get(path('team')).expect(401);
+      await owner.get(path('team')).expect(200);
+
+      await phone.post('/api/v1/auth/login').send({ email, password: PASSWORD }).expect(204);
+      await api.openHistory(owner, companyId);
+      const audit = await owner.get(path('audit?entityType=team_member')).expect(200);
+      expect(auditPageSchema.parse(audit.body).items[0]).toMatchObject({
+        action: 'UPDATE',
+        after: { email, signedOut: true },
+      });
+    });
+
+    it('keeps a job title, which gives no rights and can be written by the person', async () => {
+      const email = `night@${companyId}.com`;
+      const access = {
+        role: 'EMPLOYEE',
+        permissions: ['team:view'],
+      } satisfies Partial<AccessInput>;
+      const worker = await api.join(
+        await invite(owner, email, { ...access, jobTitle: ' Night dispatcher ' }),
+      );
+      const titles = async () => {
+        const team = teamSchema.parse((await worker.get(path('team')).expect(200)).body);
+        return Object.fromEntries(team.members.map((person) => [person.email, person.jobTitle]));
+      };
+      expect(await titles()).toEqual({ [ownerEmail]: null, [email]: 'Night dispatcher' });
+
+      const own = (by: Browser, jobTitle: string) =>
+        by.put(path('team/own/job-title')).send({ jobTitle });
+      await own(owner, 'Director').expect(204);
+      await own(worker, 'x'.repeat(61)).expect(400);
+      await own(worker, '').expect(204);
+      expect(await titles()).toEqual({ [ownerEmail]: 'Director', [email]: null });
+      const session = await owner.get('/api/v1/auth/session').expect(200);
+      expect(sessionSchema.parse(session.body).companies[0]?.jobTitle).toBe('Director');
+
+      // Nobody writes the one of another person without the right to change the team.
+      const id = await memberId(email);
+      await worker
+        .put(path(`team/${id}`))
+        .send({ ...access, jobTitle: 'Boss' })
+        .expect(403);
+      await owner
+        .put(path(`team/${id}`))
+        .send({ ...access, jobTitle: 'Biller' })
+        .expect(204);
+      expect((await titles())[email]).toBe('Biller');
+
+      await api.openHistory(owner, companyId);
+      const audit = await owner.get(path('audit?entityType=team_member')).expect(200);
+      expect(auditPageSchema.parse(audit.body).items[0]).toMatchObject({
+        before: { email, jobTitle: null },
+        after: { email, jobTitle: 'Biller' },
+      });
+    });
+
     it('gives drivers no office access', async () => {
+      const { id: driverId } = await api.client.driver.create({
+        data: {
+          companyId,
+          firstName: 'New',
+          lastName: 'Driver',
+          urgentButton: false,
+          status: 'ACTIVE',
+        },
+      });
       const driver = await api.join(
         await invite(owner, `driver@${companyId}.com`, {
           role: 'DRIVER',
           permissions: ['trips:view'],
+          driverId,
         }),
       );
       await driver.get(path('team')).expect(403);
@@ -427,6 +579,7 @@ describe('login, team, settings and audit', () => {
       .send({ ...before, dwellMinutes: 20 })
       .expect(200);
 
+    await api.openHistory(owner, companyId);
     const response = await owner.get(path('audit?entityType=settings')).expect(200);
     const { items } = auditPageSchema.parse(response.body);
     expect(items).toHaveLength(1);
@@ -448,6 +601,7 @@ describe('login, team, settings and audit', () => {
         entityId: String(index),
       })),
     });
+    await api.openHistory(owner, companyId);
     const seen = new Set<string>();
     let cursor: string | null = null;
     do {

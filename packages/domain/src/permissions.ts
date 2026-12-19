@@ -27,6 +27,7 @@ export const AREAS = {
   payers: { actions: FULL },
   authorizations: { actions: FULL },
   invoices: { actions: ['view', 'edit'], patientData: true },
+  claims: { actions: ['view', 'edit'], patientData: true },
   facilities: { actions: FULL },
   reference: { actions: FULL },
   reports: { actions: ['view'] },

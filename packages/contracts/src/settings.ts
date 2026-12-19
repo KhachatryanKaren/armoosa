@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import { textSchema } from './common.js';
+import { optionalTextSchema, textSchema } from './common.js';
+import { optionalEmail, optionalPhone } from './records/fields.js';
+import { MAX_DAYS_AHEAD } from './schedules.js';
 
 export const distanceUnitSchema = z.enum(['MILE', 'KILOMETER']);
 
@@ -26,6 +28,25 @@ export const companySettingsSchema = z.object({
   lateCancelHours: z.int().min(0).max(168),
   onTimeToleranceMinutes: z.int().min(0).max(240),
   noShowWaitMinutes: z.int().min(0).max(120),
+  /** Zero turns the alert off. */
+  pickupSoonMinutes: z.int().min(0).max(240),
+  appointmentRiskMinutes: z.int().min(0).max(240),
+  lateRepeatMinutes: z.int().min(0).max(240),
+  willCallWaitMinutes: z.int().min(0).max(240),
+  /** In the distance unit in an hour. Zero turns the alert off. */
+  speedLimit: z.int().min(0).max(200),
+  /** Runs are created this many days ahead every night. Zero: only by hand. */
+  runDaysAhead: z.int().min(0).max(MAX_DAYS_AHEAD),
   allowFinishedTripCorrection: z.boolean(),
+  /** The driver app asks for the odometer at each pickup and drop-off. */
+  tripOdometer: z.boolean(),
+  /** Everybody except drivers must use two-step login. */
+  twoStepRequired: z.boolean(),
+  /** Printed on invoices. */
+  billingAddress: optionalTextSchema(300),
+  billingPhone: optionalPhone,
+  billingEmail: optionalEmail,
+  taxId: optionalTextSchema(40),
+  paymentInstructions: optionalTextSchema(500),
 });
 export type CompanySettings = z.infer<typeof companySettingsSchema>;

@@ -10,32 +10,21 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useSyncExternalStore } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/button';
 import { Notice, Skeleton } from '@/components/feedback';
 import { Field, fieldAria, Input } from '@/components/field';
-import { api } from '@/lib/api-client';
+import { api, ApiError, namesFields } from '@/lib/api-client';
 import { useErrorText, useFieldErrorText } from '@/lib/use-error-text';
 import { useZodForm } from '@/lib/use-zod-form';
 import { AuthCard } from './auth-card';
-
-function subscribeToHash(listener: () => void): () => void {
-  window.addEventListener('hashchange', listener);
-  return () => window.removeEventListener('hashchange', listener);
-}
-
-/** The secret is behind `#`, so browsers never send it to a server or write it to server logs. */
-const useToken = () =>
-  useSyncExternalStore(
-    subscribeToHash,
-    () => window.location.hash.slice(1),
-    () => null,
-  );
+import { CodeField } from './code-field';
+import { useLinkToken } from './use-link-token';
 
 export function Invitation() {
   const t = useTranslations('invitation');
   const errorText = useErrorText();
-  const token = useToken();
+  const token = useLinkToken();
   const preview = useQuery({
     queryKey: ['invitation', token],
     enabled: token !== null,
@@ -46,7 +35,7 @@ export function Invitation() {
   if (preview.isError) {
     return (
       <AuthCard title={t('invalidTitle')} text={errorText(preview.error)}>
-        <Link href="/login" className="text-accent font-medium underline">
+        <Link href="/login" className="link">
           {t('toLogin')}
         </Link>
       </AuthCard>
@@ -63,7 +52,7 @@ interface InvitationFormProps {
   readonly preview: InvitationPreview;
 }
 
-type Values = Record<'firstName' | 'lastName' | 'password', string>;
+type Values = Record<'firstName' | 'lastName' | 'password' | 'code', string>;
 
 function InvitationForm({ token, preview }: InvitationFormProps) {
   const t = useTranslations('invitation');
@@ -73,17 +62,40 @@ function InvitationForm({ token, preview }: InvitationFormProps) {
   const client = useQueryClient();
   const { hasAccount, companyName, email } = preview;
 
-  const { register, handleSubmit, formState } = useZodForm<Values, AcceptInvitationInput>({
+  const twoStep = useTranslations('twoStep');
+  const [asksCode, setAsksCode] = useState(false);
+  const { register, handleSubmit, formState, showApiProblems } = useZodForm<
+    Values,
+    AcceptInvitationInput
+  >({
     schema: acceptInvitationSchema,
-    defaultValues: { firstName: preview.firstName, lastName: preview.lastName, password: '' },
-    prepare: (values) => ({ ...values, token, hasAccount }),
+    defaultValues: {
+      firstName: preview.firstName,
+      lastName: preview.lastName,
+      password: '',
+      code: '',
+    },
+    prepare: ({ code, ...values }) => ({
+      ...values,
+      token,
+      hasAccount,
+      ...(asksCode && { code }),
+    }),
   });
   const accept = useMutation({
     mutationFn: (input: AcceptInvitationInput) =>
       api.send('POST', '/auth/invitations/accept', input),
     onSuccess: () => {
       client.clear();
-      router.replace('/');
+      router.replace('/companies');
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === 'code_needed') {
+        setAsksCode(true);
+        accept.reset();
+      } else {
+        showApiProblems(error);
+      }
     },
   });
 
@@ -94,11 +106,15 @@ function InvitationForm({ token, preview }: InvitationFormProps) {
   return (
     <AuthCard title={t('title', { company: companyName })} text={t('text', { email })}>
       <form
+        // Before React is ready the browser sends the form itself. GET would show the password.
+        method="post"
         noValidate
         className="flex flex-col gap-4"
         onSubmit={(event) => void handleSubmit((input) => accept.mutate(input))(event)}
       >
-        {accept.isError && <Notice tone="danger">{errorText(accept.error)}</Notice>}
+        {accept.isError && !namesFields(accept.error) && (
+          <Notice tone="danger">{errorText(accept.error)}</Notice>
+        )}
         {/* Tells password managers which login this password belongs to. */}
         <input type="hidden" name="username" autoComplete="username" value={email} readOnly />
         {!hasAccount &&
@@ -119,6 +135,14 @@ function InvitationForm({ token, preview }: InvitationFormProps) {
             {...register('password')}
           />
         </Field>
+        {asksCode && (
+          <CodeField
+            autoFocus
+            hint={twoStep('codeHint')}
+            error={problem('code')}
+            {...register('code')}
+          />
+        )}
         <Button type="submit" variant="primary" busy={accept.isPending || accept.isSuccess}>
           {t('submit')}
         </Button>

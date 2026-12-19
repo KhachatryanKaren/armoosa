@@ -2,60 +2,126 @@
 
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
+/* White cards on a cool grey page, with one blue for what can be pressed. */
 :root {
   color-scheme: light;
-  --canvas: #f3f6f4;
+  --canvas: #f9fafd;
   --surface: #ffffff;
-  --line: #d9e1dc;
-  --ink: #14201b;
-  --muted: #566860;
-  --accent: #0b6b4f;
-  --accent-hover: #08563f;
+  --line: #d5dae4;
+  /* Under the pointer. */
+  --hover: #f1f4f9;
+  --ink: #111827;
+  --muted: #5a6475;
+  --accent: #2f54eb;
+  --accent-hover: #2446cf;
   --accent-ink: #ffffff;
-  --accent-soft: #e0f0e9;
+  --accent-soft: #e8eefd;
+  --good: #0a7a45;
+  --good-soft: #e5f6ec;
   --danger: #b3261e;
-  --danger-soft: #fbe9e7;
-  --warning: #855300;
-  --warning-soft: #fcefd6;
+  --danger-soft: #fdecea;
+  --warning: #9a5b00;
+  --warning-soft: #fff4de;
+  /* Only for the sign of a group of people. */
+  --group: #6d28d9;
+  --group-soft: #ede9fe;
 }
 
-[data-theme='dark'] {
-  color-scheme: dark;
-  --canvas: #0d1311;
-  --surface: #151d1a;
-  --line: #2a3731;
-  --ink: #e7eeea;
-  --muted: #9aaba2;
-  --accent: #56c79c;
-  --accent-hover: #74d7b1;
-  --accent-ink: #06231a;
-  --accent-soft: #17352a;
-  --danger: #ff9b91;
-  --danger-soft: #3d1d1a;
-  --warning: #f2bd62;
-  --warning-soft: #3a2b10;
+/* Paper is always light. */
+@media screen {
+  [data-theme='dark'] {
+    color-scheme: dark;
+    --canvas: #0f1218;
+    --surface: #171b24;
+    --line: #2b3242;
+    --hover: #202634;
+    --ink: #e8ebf2;
+    --muted: #9aa4b6;
+    --accent: #7c98ff;
+    --accent-hover: #9db2ff;
+    --accent-ink: #0b1020;
+    --accent-soft: #1d2848;
+    --good: #5fd39a;
+    --good-soft: #12301f;
+    --danger: #ff9b91;
+    --danger-soft: #3d1d1a;
+    --warning: #f2bd62;
+    --warning-soft: #3a2b10;
+    --group: #c4b5fd;
+    --group-soft: #2e2350;
+  }
 }
 
 @theme inline {
-  --font-sans: var(--font-public-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-line: var(--line);
+  --color-hover: var(--hover);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-ink: var(--accent-ink);
   --color-accent-soft: var(--accent-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
+  --color-group: var(--group);
+  --color-group-soft: var(--group-soft);
 }
 
 @layer base {
+  /* Almost every size on the page is in rem, so the whole page follows. Paper does not. */
+  @media screen {
+    [data-text-size='large'] {
+      font-size: 112.5%;
+    }
+    [data-text-size='largest'] {
+      font-size: 125%;
+    }
+  }
+
   body {
     @apply bg-canvas text-ink font-sans text-sm antialiased;
+  }
+
+  @media print {
+    @page {
+      margin: 14mm;
+    }
+    body {
+      @apply bg-surface;
+    }
+  }
+
+  /* The paper form for claims. Its text has its own place on the whole sheet. */
+  @page claim-form {
+    size: letter;
+    margin: 0;
+  }
+  .claim-sheet {
+    page: claim-form;
+    break-inside: avoid;
+  }
+  /* One sheet of the trip log for each run. Its table is wide. */
+  @page trip-log {
+    size: letter landscape;
+    margin: 9mm;
+  }
+  .log-sheet {
+    page: trip-log;
+  }
+  /* Letters with exactly 10 characters to an inch. */
+  .claim-text {
+    font:
+      12pt / calc(1in / 6) 'Courier New',
+      'Liberation Mono',
+      Courier,
+      monospace;
   }
 
   button:not(:disabled),
@@ -73,7 +139,7 @@
   }
 
   dialog::backdrop {
-    background: rgb(8 14 12 / 45%);
+    background: rgb(15 23 42 / 45%);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -88,14 +154,57 @@
 
 /* On a phone every table row becomes a card, so nobody scrolls sideways. */
 @layer components {
+  .link {
+    @apply text-accent font-semibold underline-offset-4 hover:underline;
+  }
+
+  /* Shown while the mouse is on the message. A finger cannot hover, so there it always stays. */
+  @media (hover: hover) {
+    .message-line:not(:hover, :focus-within) .pin-button {
+      opacity: 0;
+    }
+  }
+
+  /* The front page. The clock under the shown picture fills up, then the next one comes. */
+  @media (prefers-reduced-motion: no-preference) {
+    .landing-clock {
+      animation: landing-clock 7s linear forwards;
+    }
+    @supports (animation-timeline: view()) {
+      .landing-rise {
+        animation: landing-rise linear backwards;
+        animation-timeline: view();
+        animation-range: entry 0% entry 60%;
+      }
+    }
+  }
+  /* The first card starts under the title, and the last one ends at the same place. */
+  .landing-cards {
+    --edge: max(1.25rem, calc((100% - 72rem) / 2 + 2rem));
+    padding-inline: var(--edge);
+    scroll-padding-inline: var(--edge);
+    scrollbar-width: none;
+  }
+
+  /* A round button that fills in a usual value. */
+  .chip {
+    @apply border-line bg-surface hover:bg-hover rounded-full border font-semibold transition-colors;
+  }
+
   .data-table {
     @apply w-full border-collapse text-left;
   }
   .data-table th {
-    @apply text-muted border-line border-b px-4 py-2.5 text-xs font-medium whitespace-nowrap;
+    @apply text-muted border-line bg-canvas/60 border-b px-5 py-3 text-xs font-semibold tracking-wider whitespace-nowrap uppercase;
   }
   .data-table td {
-    @apply border-line border-b px-4 py-3 align-top;
+    @apply border-line border-b px-5 py-3 align-middle;
+  }
+  .data-table .choice-cell {
+    @apply w-0 pr-0;
+  }
+  .data-table tfoot td {
+    @apply border-t border-b-0;
   }
   .data-table tbody tr:last-child td {
     @apply border-b-0;
@@ -105,7 +214,7 @@
     .data-table thead {
       @apply sr-only;
     }
-    .data-table tbody tr {
+    .data-table :is(tbody, tfoot) tr {
       @apply border-line block border-b px-4 py-3 last:border-b-0;
     }
     .data-table td {
@@ -115,11 +224,30 @@
       @apply text-muted text-left;
       content: attr(data-label);
     }
-    .data-table td:first-child {
+    .data-table td:is(:first-child, .choice-cell + td) {
       @apply text-left text-base font-medium;
     }
-    .data-table td:first-child::before {
+    .data-table td:is(:first-child, .choice-cell + td)::before {
       content: none;
     }
+    /* In the corner, so the card begins with its name. */
+    .data-table .choice-cell {
+      @apply absolute top-4 right-4 w-auto p-0;
+    }
+    .data-table .choice-cell + td {
+      @apply pr-10;
+    }
+  }
+}
+
+@keyframes landing-clock {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes landing-rise {
+  from {
+    opacity: 0;
+    transform: translateY(2.5rem);
   }
 }

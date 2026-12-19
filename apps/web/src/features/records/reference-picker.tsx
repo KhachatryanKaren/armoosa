@@ -3,9 +3,10 @@
 import type { RecordKind } from '@armoosa/contracts';
 import { ChevronDown } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useDeferredValue, useState, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { classes } from '@/components/classes';
 import { Input } from '@/components/field';
+import { useDebounced } from '@/lib/use-debounced';
 import { useRecordOptions } from './queries';
 
 interface ReferencePickerProps {
@@ -15,10 +16,17 @@ interface ReferencePickerProps {
   /** Name of the saved value, known before any option is loaded. */
   readonly savedName: string;
   readonly required: boolean;
-  readonly onChange: (id: string) => void;
+  /** Offers only records of this member. */
+  readonly memberId?: string;
+  /** For a filter without a label: it offers also what is no longer used. */
+  readonly filterName?: string;
+  readonly onChange: (id: string, name: string) => void;
   readonly 'aria-invalid'?: boolean | undefined;
   readonly 'aria-describedby'?: string | undefined;
 }
+
+/** After the chosen name is shown, so the next letter replaces it. */
+const selectText = (input: HTMLInputElement) => void setTimeout(() => input.select());
 
 /** Chooses another record by typing a part of its name. */
 export function ReferencePicker({
@@ -27,18 +35,27 @@ export function ReferencePicker({
   value,
   savedName,
   required,
+  memberId,
+  filterName,
   onChange,
   ...aria
 }: ReferencePickerProps) {
   const t = useTranslations('records');
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState<string | null>(null);
-  const [name, setName] = useState(savedName);
+  const [chosen, setChosen] = useState<{ id: string; name: string } | null>(null);
   const [active, setActive] = useState(0);
-  const search = useDeferredValue(typed ?? '');
-  const options = useRecordOptions(kind, search, open);
+  const search = useDebounced(typed ?? '');
+  const options = useRecordOptions(kind, search, open, {
+    memberId,
+    withRetired: filterName !== undefined,
+  });
+  /** The list belongs to what is typed now, so Enter cannot choose from an older list. */
+  const settled = search === (typed ?? '') && !options.isPlaceholderData;
 
-  const none = { id: '', name: t('noValue') };
+  const none = { id: '', name: t(filterName === undefined ? 'noValue' : 'anyValue') };
+  // The value can also be changed from outside, for example when a member fills the form.
+  const name = chosen?.id === value ? chosen.name : savedName;
   const items = [...(required || search !== '' ? [] : [none]), ...(options.data ?? [])];
   const listId = `${id}-options`;
 
@@ -48,12 +65,12 @@ export function ReferencePicker({
   };
   const choose = (item: { id: string; name: string } | undefined) => {
     if (item !== undefined) {
-      setName(item.id === '' ? '' : item.name);
-      onChange(item.id);
+      setChosen(item);
+      onChange(item.id, item.id === '' ? '' : item.name);
       close();
     }
   };
-  const onKeyDown = (event: KeyboardEvent) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       setOpen(true);
@@ -61,7 +78,10 @@ export function ReferencePicker({
       setActive((index) => Math.min(Math.max(index + step, 0), Math.max(items.length - 1, 0)));
     } else if (event.key === 'Enter' && open) {
       event.preventDefault();
-      choose(items[active]);
+      if (settled) {
+        choose(items[active]);
+        selectText(event.currentTarget);
+      }
     } else if (event.key === 'Escape' && open) {
       // Closes only the list, not the whole form.
       event.preventDefault();
@@ -80,10 +100,16 @@ export function ReferencePicker({
         aria-expanded={open}
         aria-controls={listId}
         aria-activedescendant={open && items[active] ? `${listId}-${active}` : undefined}
-        placeholder={t('choose')}
-        className="pr-8"
+        aria-label={filterName}
+        placeholder={filterName ?? t('choose')}
+        className={classes('truncate pr-9', filterName !== undefined && 'placeholder:text-muted!')}
         value={typed ?? (value === '' ? '' : name)}
-        onClick={() => setOpen(true)}
+        onClick={(event) => {
+          if (!open) {
+            event.currentTarget.select();
+          }
+          setOpen(true);
+        }}
         onChange={(event) => {
           setTyped(event.target.value);
           setActive(0);
@@ -94,13 +120,13 @@ export function ReferencePicker({
       />
       <ChevronDown
         aria-hidden
-        className="text-muted pointer-events-none absolute top-2.5 right-2.5 size-4"
+        className="text-muted pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2"
       />
       {open && (
         <ul
           id={listId}
           role="listbox"
-          className="border-line bg-surface absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-md border py-1 shadow-lg"
+          className="border-line bg-surface absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border py-1 shadow-lg"
         >
           {items.map((item, index) => (
             <li

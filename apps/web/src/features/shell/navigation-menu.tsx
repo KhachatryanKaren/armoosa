@@ -1,58 +1,153 @@
 'use client';
 
+import { ChevronDown } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import Link from 'next/link';
+import Link, { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useState } from 'react';
 import { classes } from '@/components/classes';
+import { AlertCount } from '@/features/alerts/alert-count';
 import { useCompany } from '@/features/auth/session';
-import { NAVIGATION } from './navigation';
+import { MessageCount } from '@/features/messages/message-count';
+import { NAVIGATION, type GroupName } from './navigation';
+import { PAGE_ICONS } from './page-icons';
 
-/** The menu is drawn like a route: one line, and a stop for every page. */
-export function NavigationMenu({ onNavigate }: { onNavigate?: () => void }) {
+/** Marks the pressed button at once, also when the page itself needs a moment. */
+function PressedMark() {
+  const { pending } = useLinkStatus();
+  return (
+    pending && <span aria-hidden className="bg-accent-soft absolute inset-0 -z-10 rounded-lg" />
+  );
+}
+
+const CLOSED_KEY = 'menu-closed';
+
+function readClosed(): readonly GroupName[] {
+  try {
+    return JSON.parse(localStorage.getItem(CLOSED_KEY) ?? '[]') as GroupName[];
+  } catch {
+    return [];
+  }
+}
+
+/** The pages of the menu that this person may open, with their addresses. */
+export function usePages() {
+  const t = useTranslations('navigation');
+  const { company, can } = useCompany();
+  return NAVIGATION.map((group) => ({
+    name: group.name,
+    items: group.items
+      .filter(({ permission }) => permission === undefined || can(permission))
+      .map(({ name }) => ({
+        name,
+        label: t(`items.${name}`),
+        href: `/${company.slug}${name === 'dashboard' ? '' : `/${name}`}`,
+      })),
+  })).filter(({ items }) => items.length > 0);
+}
+
+interface NavigationMenuProps {
+  /** Only icons. */
+  readonly narrow?: boolean;
+  /** Shows only the pages with these letters in their name. */
+  readonly search?: string;
+  readonly onNavigate?: () => void;
+}
+
+export function NavigationMenu({ narrow = false, search = '', onNavigate }: NavigationMenuProps) {
   const t = useTranslations('navigation');
   const pathname = usePathname();
-  const { company, can } = useCompany();
+  const wanted = search.trim().toLowerCase();
+  // Read after the first paint, because the server does not know the choice.
+  const [closed, setClosed] = useState<readonly GroupName[] | null>(null);
+  const closedNow = closed ?? (typeof window === 'undefined' ? [] : readClosed());
 
-  const groups = NAVIGATION.map((group) => ({
-    ...group,
-    items: group.items.filter(({ permission }) => permission === undefined || can(permission)),
-  })).filter(({ items }) => items.length > 0);
+  const toggle = (name: GroupName) => {
+    const next = closedNow.includes(name)
+      ? closedNow.filter((other) => other !== name)
+      : [...closedNow, name];
+    setClosed(next);
+    try {
+      localStorage.setItem(CLOSED_KEY, JSON.stringify(next));
+    } catch {
+      // Storage can be blocked. The choice then lasts until the page is closed.
+    }
+  };
 
+  const groups = usePages()
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(({ label }) => label.toLowerCase().includes(wanted)),
+    }))
+    .filter(({ items }) => items.length > 0);
+
+  if (groups.length === 0) {
+    return <p className="text-muted px-3 py-2">{t('noPage')}</p>;
+  }
   return (
-    <nav aria-label={t('label')} className="flex flex-col gap-5">
-      {groups.map(({ name, items }) => (
-        <div key={name}>
-          <p className="text-muted mb-1.5 text-xs font-medium">{t(`groups.${name}`)}</p>
-          <ul className="before:bg-line relative before:absolute before:inset-y-4 before:left-1.5 before:w-0.5">
-            {items.map(({ name: item }) => {
-              const href = `/${company.slug}${item === 'dashboard' ? '' : `/${item}`}`;
-              const active = pathname === href;
-              return (
-                <li key={item}>
-                  <Link
-                    href={href}
-                    onClick={onNavigate}
-                    aria-current={active ? 'page' : undefined}
-                    className={classes(
-                      'group relative flex min-h-9 items-center gap-3 rounded-md pr-3',
-                      active ? 'font-semibold' : 'text-muted hover:text-ink',
-                    )}
-                  >
-                    <span
-                      aria-hidden
-                      className={classes(
-                        'border-canvas z-10 size-3.5 shrink-0 rounded-full border-2 transition-colors',
-                        active ? 'bg-accent' : 'bg-line group-hover:bg-muted',
-                      )}
-                    />
-                    {t(`items.${item}`)}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
+    <nav aria-label={t('label')} className="flex flex-col gap-4">
+      {groups.map(({ name, items }) => {
+        const isOpen = narrow || wanted !== '' || !closedNow.includes(name);
+        const groupLabel = t(`groups.${name}`);
+        return (
+          <div key={name}>
+            {!narrow && (
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                title={t(isOpen ? 'hideGroup' : 'showGroup', { name: groupLabel })}
+                onClick={() => toggle(name)}
+                suppressHydrationWarning
+                className="text-muted hover:text-ink mb-1 flex w-full items-center gap-2 rounded-md px-2 py-1 text-xs font-semibold tracking-wider uppercase"
+              >
+                <ChevronDown
+                  aria-hidden
+                  className={classes('size-3.5 transition-transform', !isOpen && '-rotate-90')}
+                />
+                {groupLabel}
+              </button>
+            )}
+            {isOpen && (
+              <ul className="flex flex-col gap-0.5" suppressHydrationWarning>
+                {items.map(({ name: item, label, href }) => {
+                  const active =
+                    pathname === href || (item !== 'dashboard' && pathname.startsWith(`${href}/`));
+                  const Icon = PAGE_ICONS[item];
+                  return (
+                    <li key={item}>
+                      <Link
+                        href={href}
+                        // The pages hold no data of the company, so loading all of them early is cheap.
+                        prefetch
+                        onClick={onNavigate}
+                        aria-current={active ? 'page' : undefined}
+                        title={narrow ? label : undefined}
+                        aria-label={narrow ? label : undefined}
+                        className={classes(
+                          'relative isolate flex min-h-9 items-center gap-3 rounded-lg transition-colors',
+                          narrow ? 'justify-center px-0' : 'px-3',
+                          active
+                            ? 'bg-accent-soft text-accent font-semibold'
+                            : 'text-ink hover:bg-hover font-medium',
+                        )}
+                      >
+                        <PressedMark />
+                        <Icon
+                          aria-hidden
+                          className={classes('size-4.5 shrink-0', !active && 'text-muted')}
+                        />
+                        {!narrow && <span className="truncate">{label}</span>}
+                        {!narrow && item === 'alerts' && <AlertCount />}
+                        {!narrow && item === 'messages' && <MessageCount />}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        );
+      })}
     </nav>
   );
 }

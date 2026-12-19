@@ -44,7 +44,7 @@ export function CompanyChooser() {
           <li key={id}>
             <Link
               href={`/${slug}`}
-              className="border-line bg-surface hover:border-accent flex justify-between gap-4 rounded-md border px-4 py-3"
+              className="border-line bg-surface hover:border-accent flex justify-between gap-4 rounded-lg border px-4 py-3"
             >
               <span className="font-medium">{name}</span>
               <span className="text-muted">{t(`roles.${role}`)}</span>

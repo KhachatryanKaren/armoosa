@@ -2,12 +2,14 @@
   "$schema": "https://turborepo.com/schema.json",
   "globalDependencies": [".env"],
   "globalPassThroughEnv": [
+    "API_HOST",
     "API_PORT",
     "API_URL",
     "AUTH_SECRET",
     "DATA_KEY",
     "DATABASE_URL",
     "LOG_LEVEL",
+    "OPERATOR_EMAIL",
     "WEB_URL"
   ],
   "tasks": {
@@ -17,6 +19,11 @@
     },
     "dev": {
       "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true
+    },
+    "start": {
+      "dependsOn": ["build"],
       "cache": false,
       "persistent": true
     },

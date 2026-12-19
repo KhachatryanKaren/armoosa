@@ -37,3 +37,23 @@ export function inContext<T>(
     return work(tx);
   }, TRANSACTION_OPTIONS);
 }
+
+type Results<T extends readonly (() => Promise<unknown>)[]> = {
+  [K in keyof T]: Awaited<ReturnType<T[K]>>;
+};
+
+/**
+ * Asks several independent questions of one transaction in a single trip to the database.
+ * Prisma puts questions that start in the same moment in a line, so each one gets its own moment.
+ * Only for reading: the order in which they finish is not known.
+ */
+export function together<const T extends readonly (() => Promise<unknown>)[]>(
+  ...questions: T
+): Promise<Results<T>> {
+  return Promise.all(
+    questions.map(async (ask) => {
+      await new Promise((resolve) => setImmediate(resolve));
+      return ask();
+    }),
+  ) as Promise<Results<T>>;
+}

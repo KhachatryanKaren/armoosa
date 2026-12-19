@@ -10,9 +10,16 @@ import {
   type RecordItem,
   type RecordKind,
 } from '@armoosa/contracts';
-import type { Permission } from '@armoosa/domain';
+import { arrangeBoxes, type Permission } from '@armoosa/domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startTestApi, type Browser, type TestApi } from '../testing.js';
+import {
+  EXACT_RATES,
+  NO_AMBULANCE,
+  NO_CLAIMS,
+  startTestApi,
+  type Browser,
+  type TestApi,
+} from '../testing.js';
 
 const today = new Date().toISOString().slice(0, 10);
 const yearFrom = (years: number) => {
@@ -41,6 +48,7 @@ describe('records', () => {
       positionType: 'WHEELCHAIR',
       capacityUnits: 1,
       requiresLift: true,
+      isAmbulance: false,
       requiresAttendant: false,
       maxWeightLb: 400,
       sortOrder: 2,
@@ -115,6 +123,7 @@ describe('records', () => {
       noShowFee: '25',
       lateCancelFee: '25',
       escortFee: '10',
+      ...EXACT_RATES,
       status: 'ACTIVE',
     }),
     payers: () => ({
@@ -127,7 +136,13 @@ describe('records', () => {
       noShowLateGraceMinutes: 0,
       noShowEvidence: 'LOCATION',
       noShowWithoutArrival: 'NEVER',
+      ...NO_CLAIMS,
       status: 'ACTIVE',
+    }),
+    levelRates: () => ({
+      payerId: id('payers'),
+      levelOfServiceId: id('levelsOfService'),
+      rateScheduleId: id('rateSchedules'),
     }),
     members: () => ({
       firstName: 'Mary',
@@ -146,6 +161,7 @@ describe('records', () => {
       status: 'ACTIVE',
     }),
     authorizations: () => ({
+      ...NO_AMBULANCE,
       memberId: id('members'),
       payerId: id('payers'),
       number: 'AUTH-1',
@@ -174,6 +190,55 @@ describe('records', () => {
       severity: 'LOW',
       description: 'Broken mirror',
       status: 'OPEN',
+    }),
+    units: () => ({
+      number: '12',
+      driverId: id('drivers'),
+      vehicleId: id('vehicles'),
+      garageId: id('garages'),
+      status: 'ACTIVE',
+    }),
+    runs: () => ({
+      name: 'Morning 1',
+      serviceDate: today,
+      startTime: '06:00',
+      endTime: '14:00',
+      unitId: id('units'),
+      driverId: id('drivers'),
+      vehicleId: id('vehicles'),
+      attendants: 0,
+      status: 'PLANNED',
+    }),
+    standingOrders: () => ({
+      memberId: id('members'),
+      weekdays: ['MON', 'WED', 'FRI'],
+      validFrom: today,
+      pickupTime: '09:00',
+      appointmentTime: '10:00',
+      returnTrip: 'WILL_CALL',
+      pickupAddress: '1 Main St, Glendale',
+      dropoffFacilityId: id('facilities'),
+      dropoffAddress: '2 Oak Ave, Burbank',
+      levelOfServiceId: id('levelsOfService'),
+      payerId: id('payers'),
+      authorizationId: id('authorizations'),
+      escorts: 0,
+      careAttendants: 0,
+      notes: 'Ring twice',
+      status: 'ACTIVE',
+    }),
+    runSchedules: () => ({
+      name: 'Morning',
+      creation: 'MANUAL',
+      weekdays: ['TUE', 'THU'],
+      startTime: '06:00',
+      endTime: '14:00',
+      validFrom: today,
+      unitId: id('units'),
+      driverId: id('drivers'),
+      vehicleId: id('vehicles'),
+      attendants: 0,
+      status: 'ACTIVE',
     }),
     expenses: () => ({ spentOn: today, category: 'TOLLS', amount: '12.5' }),
   };
@@ -275,6 +340,12 @@ describe('records', () => {
       .send({ ...examples.noShowReasons(), status: 'INACTIVE' })
       .expect(200);
     expect(await options()).toEqual([]);
+    const list = async (query: string) =>
+      recordPageSchema.parse((await owner.get(path('noShowReasons', `?${query}`))).body);
+    expect(await list('')).toMatchObject({ total: 1, hidden: 0 });
+    expect(await list('retired=HIDE')).toMatchObject({ total: 0, hidden: 1, items: [] });
+    expect(await list('retired=HIDE&search=nothing')).toMatchObject({ total: 0, hidden: 0 });
+    expect(await list('retired=HIDE&status=INACTIVE')).toMatchObject({ total: 1, hidden: 0 });
     await owner.put(url).send(examples.noShowReasons()).expect(200);
   });
 
@@ -322,6 +393,30 @@ describe('records', () => {
     expect(event.before).toMatchObject({ category: 'TOLLS', amount: '12.5' });
   });
 
+  it('does not overwrite what another person has just saved', async () => {
+    const created = await owner
+      .post(path('garages'))
+      .send({ name: 'North garage', type: 'GARAGE', spaces: 4 })
+      .expect(201);
+    const { id: garageId } = recordSchema.parse(created.body);
+    const open = async () =>
+      openedRecordSchema.parse((await owner.get(path('garages', `/${garageId}`)).expect(200)).body);
+    const save = (version: string, spaces: number) =>
+      owner
+        .put(path('garages', `/${garageId}`))
+        .query({ version })
+        .send({ name: 'North garage', type: 'GARAGE', spaces });
+
+    const { version } = await open();
+    await save(version, 5).expect(200);
+    const refused = await save(version, 6).expect(409);
+    expect(refused.body).toMatchObject({ error: { code: 'edited_meanwhile' } });
+
+    const newest = await open();
+    expect(newest.item.spaces).toBe(5);
+    await save(newest.version, 6).expect(200);
+  });
+
   it('checks view, edit and delete separately', async () => {
     const viewer = await employee(['vehicles:view']);
     await viewer.get(path('vehicles')).expect(200);
@@ -347,10 +442,15 @@ describe('records', () => {
     const all = await overview(owner);
     expect(all).toMatchObject({ activeMembers: 1, activeDrivers: 1, openIncidents: 1 });
     expect(all.deadlines).toMatchObject([{ field: 'licenseExpiresOn', date: '2020-01-31' }]);
-    expect(await overview(await employee(['vehicles:view']))).toEqual({
+    const { boxes, ...rest } = await overview(await employee(['vehicles:view']));
+    expect(rest).toEqual({
       activeVehicles: 1,
+      // The example run is today.
+      vehiclesToday: 1,
+      openDefects: 0,
       deadlines: [],
     });
+    expect(boxes).toEqual(arrangeBoxes([]));
     await owner.put(path('drivers', `/${id('drivers')}`)).send(examples.drivers());
   });
 
@@ -378,6 +478,7 @@ describe('records', () => {
 
     it('records who opened a member', async () => {
       await owner.get(path('members', `/${id('members')}`)).expect(200);
+      await api.openHistory(owner, companyId);
       const response = await owner.get(
         `/api/v1/companies/${companyId}/audit?action=READ&entityType=member`,
       );
@@ -395,7 +496,7 @@ describe('records', () => {
     ['vehicles', { vin: 'IOQ' }, { vin: 'invalid_vin' }],
     ['authorizations', { validTo: yearFrom(-1) }, { validTo: 'end_before_start' }],
     ['rateSchedules', { baseFare: '-5' }, { baseFare: 'invalid_format' }],
-    ['members', { firstName: ' ' }, { firstName: 'too_small' }],
+    ['members', { firstName: ' ' }, { firstName: 'missing' }],
   ])('refuses unlikely values in %s: %o', async (kind, change, fields) => {
     const response = await owner
       .post(path(kind))

@@ -8,6 +8,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./api-login": {
+      "types": "./dist/api-login.d.ts",
+      "default": "./dist/api-login.js"
+    },
     "./testing": {
       "types": "./dist/testing.d.ts",
       "default": "./dist/testing.js"
@@ -25,13 +29,15 @@
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
-    "@prisma/client": "7.10.1"
+    "@prisma/client": "7.10.1",
+    "pg": "8.23.1"
   },
   "devDependencies": {
     "@armoosa/config": "workspace:*",
     "@electric-sql/pglite": "0.6.3",
     "@electric-sql/pglite-socket": "0.3.3",
     "@types/node": "catalog:",
+    "@types/pg": "8.23.1",
     "prisma": "7.10.1",
     "typescript": "catalog:",
     "vitest": "catalog:"

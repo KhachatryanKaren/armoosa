@@ -1,5 +1,7 @@
 import {
   recordDefinition,
+  RETIRED_STATUSES,
+  retiredStatusOf,
   type OpenedRecord,
   type RecordItem,
   type RecordKind,
@@ -8,11 +10,14 @@ import {
   type RecordQuery,
 } from '@armoosa/contracts';
 import {
+  isMissingRow,
   isReferenceViolation,
   isUniqueViolation,
+  together,
   type Prisma,
   type Transaction,
 } from '@armoosa/database';
+import { toLocal } from '@armoosa/domain';
 import { Injectable } from '@nestjs/common';
 import { AuditService, changedValues } from '../audit/audit.service.js';
 import type { Member } from '../auth/access.js';
@@ -37,33 +42,75 @@ function searchFilter(kind: RecordKind, search: string | undefined): object {
   };
 }
 
+const memberFilter = (kind: RecordKind, memberId: string | undefined) =>
+  memberId !== undefined && 'memberId' in recordDefinition(kind).input.shape ? { memberId } : {};
+
+const scheduleFilter = (kind: RecordKind, scheduleId: RecordQuery['runScheduleId']) =>
+  scheduleId !== undefined && kind === 'runs'
+    ? { runScheduleId: scheduleId === 'NONE' ? null : scheduleId }
+    : {};
+
+async function todayOf(tx: Transaction, companyId: string): Promise<Date> {
+  const { timezone } = await tx.companySettings.findUniqueOrThrow({ where: { companyId } });
+  return new Date(toLocal(new Date(), timezone).day);
+}
+
+type ListQuery = Pick<RecordQuery, 'search' | 'status' | 'memberId' | 'runScheduleId' | 'period'>;
+
+/** Which rows a list shows, also those that are no longer used. */
+export async function listFilter(
+  tx: Transaction,
+  companyId: string,
+  kind: RecordKind,
+  { search, status, memberId, runScheduleId, period }: ListQuery,
+): Promise<{ companyId: string }> {
+  const { day } = STORAGE[kind];
+  const hasStatus = 'status' in recordDefinition(kind).input.shape;
+  return {
+    companyId,
+    ...searchFilter(kind, search),
+    ...(status !== undefined && hasStatus && { status }),
+    ...memberFilter(kind, memberId),
+    ...scheduleFilter(kind, runScheduleId),
+    ...(day !== undefined &&
+      period === 'UPCOMING' && { [day]: { gte: await todayOf(tx, companyId) } }),
+  };
+}
+
+const IN_USE = { status: { notIn: [...RETIRED_STATUSES] } };
+const NOT_IN_USE = { status: { in: [...RETIRED_STATUSES] } };
+
 @Injectable()
 export class RecordService {
   constructor(private readonly audit: AuditService) {}
 
-  list(
-    member: Member,
-    kind: RecordKind,
-    { search, status, page }: RecordQuery,
-  ): Promise<RecordPage> {
+  list(member: Member, kind: RecordKind, query: RecordQuery): Promise<RecordPage> {
     const { companyId } = member;
+    const { status, retired, period, page } = query;
     const storage = STORAGE[kind];
-    const hasStatus = 'status' in recordDefinition(kind).input.shape;
-    const where = {
-      companyId,
-      ...searchFilter(kind, search),
-      ...(status !== undefined && hasStatus && { status }),
-    };
+    const { day } = storage;
 
     return member.run(async (tx) => {
-      const total = await tableOf(tx, kind).count({ where });
-      const rows = await tableOf(tx, kind).findMany({
-        where,
-        // The id makes the order complete, so no row is skipped between pages.
-        orderBy: [...storage.orderBy, { id: 'asc' }],
-        skip: (page - 1) * PAGE_SIZE,
-        take: PAGE_SIZE,
-      });
+      const isUpcoming = day !== undefined && period === 'UPCOMING';
+      const hides =
+        retired === 'HIDE' && status === undefined && retiredStatusOf(kind) !== undefined;
+      const all = await listFilter(tx, companyId, kind, query);
+      const where = hides ? { ...all, ...IN_USE } : all;
+      const orderBy = isUpcoming
+        ? [{ [day]: 'asc' }, ...storage.orderBy.slice(1)]
+        : storage.orderBy;
+      const [total, hidden, rows] = await together(
+        () => tableOf(tx, kind).count({ where }),
+        async () => (hides ? tableOf(tx, kind).count({ where: { ...all, ...NOT_IN_USE } }) : 0),
+        () =>
+          tableOf(tx, kind).findMany({
+            where,
+            // The id makes the order complete, so no row is skipped between pages.
+            orderBy: [...orderBy, { id: 'asc' }],
+            skip: (page - 1) * PAGE_SIZE,
+            take: PAGE_SIZE,
+          }),
+      );
       if (storage.logReads === true && rows.length > 0) {
         await this.audit.record(tx, member, {
           action: 'READ',
@@ -72,11 +119,19 @@ export class RecordService {
           after: { count: rows.length, page },
         });
       }
+      const [counted, names] = await together(
+        async () => storage.count?.(tx, companyId, rows),
+        () => this.names(tx, companyId, kind, rows),
+      );
       return {
-        items: rows.map((row) => toItem(companyId, kind, row, { withSecrets: false })),
+        items: rows.map((row) => ({
+          ...toItem(companyId, kind, row, { withSecrets: false }),
+          ...counted?.get(row.id),
+        })),
         total,
         pageSize: PAGE_SIZE,
-        names: await this.names(tx, companyId, kind, rows),
+        hidden,
+        names,
       };
     });
   }
@@ -85,15 +140,15 @@ export class RecordService {
   options(
     { companyId, run }: Member,
     kind: RecordKind,
-    { search }: RecordQuery,
+    { search, memberId, withRetired }: RecordQuery,
   ): Promise<RecordOptions> {
-    const hasStatus = 'status' in recordDefinition(kind).input.shape;
     return run(async (tx) => {
       const rows = await tableOf(tx, kind).findMany({
         where: {
           companyId,
           ...searchFilter(kind, search),
-          ...(hasStatus && { status: { notIn: ['INACTIVE', 'RETIRED'] } }),
+          ...memberFilter(kind, memberId),
+          ...(!withRetired && retiredStatusOf(kind) !== undefined && IN_USE),
         },
         orderBy: STORAGE[kind].orderBy,
         take: OPTION_COUNT,
@@ -117,6 +172,7 @@ export class RecordService {
       return {
         item: toItem(companyId, kind, row, { withSecrets: true }),
         names: await this.names(tx, companyId, kind, [row]),
+        version: row.updatedAt.toISOString(),
       };
     });
   }
@@ -145,6 +201,7 @@ export class RecordService {
     kind: RecordKind,
     id: string,
     input: Record<string, unknown>,
+    version?: string,
   ): Promise<RecordItem> {
     const { companyId } = member;
     return this.saving(kind, () =>
@@ -153,7 +210,7 @@ export class RecordService {
           withSecrets: true,
         });
         const row = await tableOf(tx, kind).update({
-          where: { id, companyId },
+          where: { id, companyId, ...(version !== undefined && { updatedAt: new Date(version) }) },
           data: toRow(companyId, kind, input),
         });
         const after = toItem(companyId, kind, row, { withSecrets: true });
@@ -217,24 +274,30 @@ export class RecordService {
     kind: RecordKind,
     rows: readonly Row[],
   ): Promise<Record<string, string>> {
-    const names: Record<string, string> = {};
-    for (const [field, target] of Object.entries(recordDefinition(kind).references ?? {})) {
-      const targetKind = target as RecordKind;
-      const ids = rows.map((row) => row[field]).filter((id) => typeof id === 'string');
-      if (ids.length > 0) {
-        const found = await tableOf(tx, targetKind).findMany({
+    const references = Object.entries(recordDefinition(kind).references ?? {});
+    const found = await together(
+      ...references.map(([field, target]) => async () => {
+        const targetKind = target as RecordKind;
+        const ids = rows.map((row) => row[field]).filter((id) => typeof id === 'string');
+        if (ids.length === 0) {
+          return [];
+        }
+        const targets = await tableOf(tx, targetKind).findMany({
           where: { companyId, id: { in: [...new Set(ids)] } },
         });
-        found.forEach((row) => (names[row.id] = labelOf(targetKind, row)));
-      }
-    }
-    return names;
+        return targets.map((row) => [row.id, labelOf(targetKind, row)] as const);
+      }),
+    );
+    return Object.fromEntries(found.flat());
   }
 
   private async saving<T>(kind: RecordKind, save: () => Promise<T>): Promise<T> {
     try {
       return await save();
     } catch (error) {
+      if (isMissingRow(error)) {
+        throw conflict('edited_meanwhile', 'Another person has changed this record');
+      }
       if (isUniqueViolation(error)) {
         const unique = STORAGE[kind].unique ?? [];
         const text = describeViolation(error);
@@ -244,7 +307,11 @@ export class RecordService {
       if (isReferenceViolation(error)) {
         const references = Object.keys(recordDefinition(kind).references ?? {});
         const text = describeViolation(error);
-        const field = references.find((name) => text.includes(snakeCase(name))) ?? '';
+        const field = references.find((name) => text.includes(snakeCase(name)));
+        if (field === undefined) {
+          // For example the day of a run that already has trips.
+          throw conflict('used_elsewhere', 'Other records depend on this value');
+        }
         throw invalid({ [field]: 'unknown_reference' });
       }
       throw error;

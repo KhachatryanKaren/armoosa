@@ -1,0 +1,5 @@
+# The only door to the internet. Caddy gets and renews the https certificate itself, and it replaces
+# what a visitor says about their own address, so nobody can go around the limits of the login.
+app.example.com {
+	reverse_proxy 127.0.0.1:3000
+}

@@ -1,17 +1,19 @@
 'use client';
 
 import { auditPageSchema, type AuditEvent } from '@armoosa/contracts';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/button';
 import { Badge, EmptyState, Notice, Skeleton, type Tone } from '@/components/feedback';
 import { Select } from '@/components/field';
 import { Page, Panel } from '@/components/layout';
 import { useCompany } from '@/features/auth/session';
-import { api } from '@/lib/api-client';
+import { api, ApiError } from '@/lib/api-client';
 import { useFormat } from '@/lib/format';
 import { useErrorText } from '@/lib/use-error-text';
+import { OpenHistory } from './open-history';
+import { SealState } from './seal-state';
 
 const ACTIONS = ['CREATE', 'UPDATE', 'DELETE', 'READ'] as const;
 const TONES: Record<(typeof ACTIONS)[number], Tone> = {
@@ -25,6 +27,7 @@ export function AuditPage() {
   const t = useTranslations('audit');
   const records = useTranslations('records');
   const errorText = useErrorText();
+  const client = useQueryClient();
   const { path, can } = useCompany();
   const [action, setAction] = useState('');
   const url = path('audit');
@@ -43,13 +46,36 @@ export function AuditPage() {
     getNextPageParam: ({ nextCursor }) => nextCursor,
   });
 
+  // Then the events also disappear from a screen that somebody left open.
+  const closesInSeconds = events.data?.pages.at(-1)?.closesInSeconds;
+  const closesAt =
+    closesInSeconds === undefined ? null : events.dataUpdatedAt + closesInSeconds * 1000;
+  useEffect(() => {
+    if (closesAt === null) {
+      return;
+    }
+    const timer = setTimeout(
+      () => void client.resetQueries({ queryKey: [url] }),
+      closesAt - Date.now() + 1000,
+    );
+    return () => clearTimeout(timer);
+  }, [client, closesAt, url]);
+
   if (!mayView) {
     return <EmptyState title={records('noAccessTitle')} text={records('noAccessText')} />;
+  }
+  if (events.error instanceof ApiError && events.error.code === 'password_needed') {
+    return (
+      <Page title={t('title')} text={t('text')}>
+        <OpenHistory onOpened={() => client.resetQueries({ queryKey: [url] })} />
+      </Page>
+    );
   }
   const items = events.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
     <Page title={t('title')} text={t('text')}>
+      {events.isSuccess && <SealState url={url} />}
       <Select
         aria-label={t('filter')}
         className="max-w-52"
@@ -88,23 +114,47 @@ export function AuditPage() {
   );
 }
 
-function shown(value: unknown): string {
-  if (value === null || value === undefined || value === '') {
-    return '–';
-  }
-  return typeof value === 'string' ? value : JSON.stringify(value);
+/** Saved values as people know them, for example "Garage" for `GARAGE`. */
+function useShownValue(): (value: unknown) => string {
+  const t = useTranslations('records');
+  const choices = useTranslations('choices');
+  const roles = useTranslations('companies.roles');
+  const show = (value: unknown): string => {
+    if (value === null || value === undefined || value === '') {
+      return '–';
+    }
+    if (typeof value === 'boolean') {
+      return value ? t('yes') : t('no');
+    }
+    if (typeof value === 'string') {
+      if (/^[A-Z_]+$/.test(value)) {
+        const texts = [choices, roles].find((candidate) => candidate.has(value as never));
+        return texts === undefined ? value : texts(value as never);
+      }
+      return value;
+    }
+    if (Array.isArray(value)) {
+      return value.length === 0 ? '–' : value.map(show).join(', ');
+    }
+    return JSON.stringify(value);
+  };
+  return show;
 }
 
 function AuditRow({ event }: { event: AuditEvent }) {
   const t = useTranslations('audit');
   const fields = useTranslations('fields');
   const format = useFormat();
-  const names = [...new Set(Object.keys({ ...event.before, ...event.after }))];
+  const shown = useShownValue();
+  // Fields that were and stayed empty say nothing.
+  const names = Object.keys({ ...event.before, ...event.after }).filter(
+    (name) => shown(event.before?.[name]) !== shown(event.after?.[name]),
+  );
 
   return (
     <li>
       <details className="group">
-        <summary className="hover:bg-canvas/60 flex list-none flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
+        <summary className="hover:bg-hover/50 flex list-none flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
           <Badge tone={TONES[event.action]}>{t(`actions.${event.action}`)}</Badge>
           <span className="font-medium">
             {t.has(`entities.${event.entityType}` as never)
@@ -140,6 +190,9 @@ function AuditRow({ event }: { event: AuditEvent }) {
                 ))}
               </tbody>
             </table>
+          )}
+          {event.reason !== null && (
+            <p className="mb-2 break-words">{t('reason', { reason: event.reason })}</p>
           )}
           <p className="text-muted text-xs break-all">
             {t('origin', { ip: event.ip ?? '–', browser: event.userAgent ?? '–' })}

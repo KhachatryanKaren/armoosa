@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { createContext, useContext } from 'react';
 import { api } from '@/lib/api-client';
 
-const SESSION_KEY = ['session'];
+export const SESSION_KEY = ['session'];
 
 export const useSession = () =>
   useQuery({

@@ -1,12 +1,20 @@
 import { idSchema } from '@armoosa/contracts';
+import { together } from '@armoosa/database';
 import { can, isPermission, type Permission } from '@armoosa/domain';
-import { Injectable, type CanActivate, type ExecutionContext } from '@nestjs/common';
+import { HttpStatus, Injectable, type CanActivate, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { forbidden, notFound, unauthenticated } from '../common/app-error.js';
+import { AppError, forbidden, notFound, unauthenticated } from '../common/app-error.js';
 import { deviceOf } from '../common/device.js';
 import { env } from '../config/env.js';
 import { DatabaseService } from '../database/database.service.js';
-import { ANY_OFFICE_ROLE, PUBLIC, REQUIRED, type CheckedRequest, type Member } from './access.js';
+import {
+  ANY_OFFICE_ROLE,
+  DRIVER_APP,
+  PUBLIC,
+  REQUIRED,
+  type CheckedRequest,
+  type Member,
+} from './access.js';
 import { ACCESS_COOKIE, readCookie } from './cookies.js';
 import { verifyAccessToken, type AccessClaims } from './tokens.js';
 
@@ -34,7 +42,10 @@ export class AccessGuard implements CanActivate {
       return true;
     }
 
-    const token = readCookie(request, ACCESS_COOKIE);
+    // The driver app has no cookies and names its token in a header.
+    const token =
+      /^Bearer (\S+)$/.exec(request.get('authorization') ?? '')?.[1] ??
+      readCookie(request, ACCESS_COOKIE);
     const claims = token === undefined ? null : await verifyAccessToken(token);
     if (claims === null) {
       throw unauthenticated();
@@ -47,13 +58,27 @@ export class AccessGuard implements CanActivate {
     }
 
     const needed = this.reflector.getAllAndOverride<
-      Permission | typeof ANY_OFFICE_ROLE | undefined
+      readonly Permission[] | typeof ANY_OFFICE_ROLE | typeof DRIVER_APP | undefined
     >(REQUIRED, targets);
     const member = await this.loadMember(request, claims, companyId);
+    if (needed === DRIVER_APP) {
+      if (member.role !== 'DRIVER') {
+        throw forbidden('The driver app is only for drivers');
+      }
+      if (member.driverId === null) {
+        throw new AppError(
+          HttpStatus.FORBIDDEN,
+          'driver_not_connected',
+          'The office has not chosen the driver record of this person yet',
+        );
+      }
+      request.member = member;
+      return true;
+    }
     const allowed =
       needed === ANY_OFFICE_ROLE
         ? member.role !== 'DRIVER'
-        : needed !== undefined && can(member, needed);
+        : needed !== undefined && needed.some((permission) => can(member, permission));
     if (!allowed) {
       throw forbidden();
     }
@@ -72,28 +97,46 @@ export class AccessGuard implements CanActivate {
       throw notFound();
     }
 
-    const user = await this.database.run({ userId }, (tx) =>
-      tx.user.findFirst({
-        where: {
-          id: userId,
-          disabledAt: null,
-          sessions: { some: { id: sessionId, revokedAt: null } },
-        },
-        include: { memberships: { where: { companyId: id.data, company: { status: 'ACTIVE' } } } },
-      }),
+    const [user, membership, settings] = await this.database.run({ userId }, (tx) =>
+      together(
+        () =>
+          tx.user.findFirst({
+            where: {
+              id: userId,
+              disabledAt: null,
+              sessions: { some: { id: sessionId, revokedAt: null } },
+            },
+          }),
+        () =>
+          tx.membership.findFirst({
+            where: { userId, companyId: id.data, company: { status: 'ACTIVE' } },
+          }),
+        () => tx.companySettings.findUnique({ where: { companyId: id.data } }),
+      ),
     );
     if (user === null) {
       throw unauthenticated();
     }
-    const membership = user.memberships[0];
-    if (membership === undefined) {
+    if (membership === null) {
       throw notFound();
+    }
+    if (
+      settings?.twoStepRequired === true &&
+      membership.role !== 'DRIVER' &&
+      user.twoStepAt === null
+    ) {
+      throw new AppError(
+        HttpStatus.FORBIDDEN,
+        'two_step_needed',
+        'This company asks for two-step login. Turn it on first',
+      );
     }
 
     return {
       membershipId: membership.id,
       companyId: membership.companyId,
       userId,
+      driverId: membership.driverId,
       actorName: `${user.firstName} ${user.lastName}`,
       device: deviceOf(request),
       role: membership.role,

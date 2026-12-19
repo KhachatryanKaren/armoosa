@@ -1,23 +1,42 @@
 'use client';
 
-import { recordDefinition, type RecordKind } from '@armoosa/contracts';
-import { Plus } from 'lucide-react';
+import {
+  isImportKind,
+  RECORD_PERIODS,
+  recordDefinition,
+  retiredStatusOf,
+  type RecordItem,
+  type RecordKind,
+  type RecordPeriod,
+} from '@armoosa/contracts';
+import { CalendarDays, Plus, Repeat, SearchX } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useDeferredValue, useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
-import { Button } from '@/components/button';
-import { classes } from '@/components/classes';
+import { Button, buttonClasses } from '@/components/button';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
-import { Input, Select } from '@/components/field';
-import { Page, Panel } from '@/components/layout';
-import { Sheet } from '@/components/sheet';
+import { SearchInput, Select, Switch } from '@/components/field';
+import { Page } from '@/components/layout';
+import { ACTIONS_CELL } from '@/components/row-menu';
+import { ChoiceHead, useRowChoice } from '@/components/row-choice';
+import { Pager, TablePanel } from '@/components/table-panel';
+import { Tabs } from '@/components/tabs';
 import { useCompany } from '@/features/auth/session';
+import { ImportRecords } from '@/features/import/import-records';
+import { CreatePlanned, isPlanKind } from '@/features/schedules/create-planned';
+import { RunChoice } from '@/features/runs/run-choice';
+import { RunGroupRows, useRunGroups } from '@/features/runs/run-groups';
+import { PAGE_ICONS } from '@/features/shell/page-icons';
+import { useDebounced } from '@/lib/use-debounced';
 import { useErrorText } from '@/lib/use-error-text';
+import { DriverChoice, useCanChooseDrivers } from './driver-choice';
 import { fieldsOf, RECORD_FORMS } from './forms';
-import { useRecord, useRecords } from './queries';
-import { RecordForm } from './record-form';
+import { JOINED } from './joined';
+import { useRecords } from './queries';
+import { RecordRow, useTasks, type Column, type Task } from './record-row';
+import { RecordSheet } from './record-sheet';
 import { RecordValue } from './record-value';
 import { SECTIONS, viewPermission, type Section } from './sections';
 import { useRecordText } from './use-record-text';
@@ -29,6 +48,7 @@ export function RecordsPage({ section }: { section: Section }) {
   const t = useTranslations('records');
   const kinds = useTranslations('recordKinds');
   const navigation = useTranslations('navigation.items');
+  const runs = useTranslations('runList');
   const { can } = useCompany();
   const pathname = usePathname();
   const router = useRouter();
@@ -37,62 +57,93 @@ export function RecordsPage({ section }: { section: Section }) {
   const tabs: readonly RecordKind[] = SECTIONS[section];
   const kind = tabs.find((tab) => tab === params.get('tab')) ?? SECTIONS[section][0];
   const opened = params.get('open');
+  /** The schedule of runs is opened above their list. */
+  const schedule = kind === 'runs' && can('schedules:view') ? params.get('schedule') : null;
+  const { tasks } = useTasks(kind);
+  const task = tasks.find((name) => name === params.get('task')) ?? null;
   const mayEdit = can(`${recordDefinition(kind).area}:edit` as never);
+  const mayPlan = kind === 'runs' && can('schedules:edit');
 
   if (!can(viewPermission(section))) {
     return <EmptyState title={t('noAccessTitle')} text={t('noAccessText')} />;
   }
 
-  const address = (open?: string) => {
+  const scheduleHref = (id: string) =>
+    `${pathname}?${new URLSearchParams({ schedule: id }).toString()}`;
+  const address = (open?: string, what?: Task) => {
     const next = new URLSearchParams({ ...(kind !== tabs[0] && { tab: kind }) });
     if (open !== undefined) {
       next.set('open', open);
+    }
+    if (what !== undefined) {
+      next.set('task', what);
     }
     const query = next.toString();
     return query === '' ? pathname : `${pathname}?${query}`;
   };
 
   return (
-    <Page
-      title={navigation(section)}
-      text={kinds(`${kind}.text`)}
-      actions={
-        mayEdit && (
-          <Button variant="primary" onClick={() => router.push(address(NEW), { scroll: false })}>
-            <Plus aria-hidden className="size-4" />
-            {kinds(`${kind}.add`)}
-          </Button>
-        )
-      }
-    >
+    <Page title={navigation(section)} text={kinds(`${kind}.text`)}>
       {tabs.length > 1 && (
-        <nav
-          aria-label={navigation(section)}
-          className="border-line flex gap-5 overflow-x-auto border-b"
-        >
-          {tabs.map((tab) => (
-            <Link
-              key={tab}
-              href={tab === tabs[0] ? pathname : `${pathname}?tab=${tab}`}
-              aria-current={tab === kind ? 'page' : undefined}
-              className={classes(
-                '-mb-px border-b-2 px-0.5 py-2 whitespace-nowrap',
-                tab === kind
-                  ? 'border-accent font-semibold'
-                  : 'text-muted hover:text-ink border-transparent',
-              )}
-            >
-              {kinds(`${tab}.title`)}
-            </Link>
-          ))}
-        </nav>
+        <Tabs
+          label={navigation(section)}
+          current={kind}
+          tabs={tabs.map((tab) => ({
+            name: tab,
+            label: kinds(`${tab}.title`),
+            href: tab === tabs[0] ? pathname : `${pathname}?tab=${tab}`,
+          }))}
+        />
       )}
-      <RecordList key={kind} kind={kind} hrefOf={address} />
+      <RecordList
+        key={kind}
+        section={section}
+        kind={kind}
+        hrefOf={address}
+        scheduleHref={scheduleHref}
+        mayEdit={mayEdit}
+        actions={
+          (mayEdit || mayPlan) && (
+            <div className="flex flex-wrap gap-2 lg:ml-auto">
+              {isPlanKind(kind) && mayEdit && <CreatePlanned kind={kind} />}
+              {mayPlan && (
+                <>
+                  <CreatePlanned kind="runSchedules" />
+                  <Button onClick={() => router.push(scheduleHref(NEW), { scroll: false })}>
+                    <Repeat aria-hidden className="size-4" />
+                    {runs('newSchedule')}
+                  </Button>
+                </>
+              )}
+              {isImportKind(kind) && mayEdit && <ImportRecords key={kind} kind={kind} />}
+              {mayEdit && (
+                <Button
+                  variant="primary"
+                  onClick={() => router.push(address(NEW), { scroll: false })}
+                >
+                  <Plus aria-hidden className="size-4" />
+                  {kinds(`${kind}.add`)}
+                </Button>
+              )}
+            </div>
+          )
+        }
+      />
       {opened !== null && (
         <RecordSheet
-          key={`${kind}-${opened}`}
+          key={`${kind}-${opened}-${task}`}
           kind={kind}
           id={opened === NEW ? null : opened}
+          startsWith={task}
+          onClose={() => router.push(address(), { scroll: false })}
+        />
+      )}
+      {schedule !== null && (
+        <RecordSheet
+          key={`schedule-${schedule}`}
+          kind="runSchedules"
+          id={schedule === NEW ? null : schedule}
+          newTitle={runs('newSchedule')}
           onClose={() => router.push(address(), { scroll: false })}
         />
       )}
@@ -101,168 +152,230 @@ export function RecordsPage({ section }: { section: Section }) {
 }
 
 interface RecordListProps {
+  readonly section: Section;
   readonly kind: RecordKind;
-  readonly hrefOf: (id: string) => string;
+  readonly hrefOf: (id: string, task?: Task) => string;
+  readonly scheduleHref: (id: string) => string;
+  readonly mayEdit: boolean;
+  /** Buttons at the end of the filters. */
+  readonly actions: ReactNode;
 }
 
-function RecordList({ kind, hrefOf }: RecordListProps) {
+function RecordList(props: RecordListProps) {
+  const { section, kind, hrefOf, scheduleHref, mayEdit, actions } = props;
   const t = useTranslations('records');
   const kinds = useTranslations('recordKinds');
   const text = useRecordText();
   const errorText = useErrorText();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
+  const [showsRetired, setShowsRetired] = useState(false);
   const [page, setPage] = useState(1);
-  const deferredSearch = useDeferredValue(search);
-  const records = useRecords(kind, { search: deferredSearch, status, page });
+  const settledSearch = useDebounced(search);
+  const hasDays = kind === 'runs';
+  const [period, setPeriod] = useState<RecordPeriod>(hasDays ? 'UPCOMING' : 'ALL');
+  const filter = { search: settledSearch, status, showsRetired, page, period };
+  // The other runs stand in one line for each schedule.
+  const records = useRecords(kind, hasDays ? { ...filter, runScheduleId: 'NONE' } : filter);
+  const runGroups = useRunGroups(filter, hasDays);
+  const groups = runGroups.data ?? [];
+  const shownGroups = page === 1 ? groups : [];
+  const isPending = records.isPending || (hasDays && runGroups.isPending);
+  const error = records.error ?? runGroups.error;
 
   const statusSchema = recordDefinition(kind).input.shape.status;
   const statuses = statusSchema instanceof z.ZodEnum ? statusSchema.options : [];
-  const specs = fieldsOf(kind);
-  const columns = RECORD_FORMS[kind].columns.flatMap((name) =>
-    specs.filter((spec) => spec.name === name),
-  );
-  const filtered = search !== '' || status !== '';
-  const { items = [], total = 0, pageSize = 1, names = {} } = records.data ?? {};
+  const retired = retiredStatusOf(kind);
+  const specs = [...fieldsOf(kind), ...(RECORD_FORMS[kind].counted ?? [])];
+  const { items = [], total = 0, pageSize = 1, hidden = 0, names = {} } = records.data ?? {};
+  const columns = RECORD_FORMS[kind].columns.flatMap((name): Column[] => {
+    const joined = JOINED[name];
+    const spec = specs.find((one) => one.name === name);
+    if (joined !== undefined) {
+      const show = (item: RecordItem) => <joined.Value item={item} />;
+      return [{ name, label: text.field(joined.label), show }];
+    }
+    if (spec === undefined) {
+      return [];
+    }
+    const show: Column['show'] = (item, names) => (
+      <RecordValue spec={spec} item={item} names={names} />
+    );
+    return [{ name, label: text.field(name), show }];
+  });
+  const filtered = search !== '' || status !== '' || (hasDays && period !== 'ALL');
+  const canChooseDrivers = useCanChooseDrivers();
+  const canChoose = kind === 'drivers' && canChooseDrivers;
+  const choice = useRowChoice(items);
+  const runChoice = useRowChoice([
+    ...shownGroups.flatMap(({ plannedIds }) => plannedIds.map((id) => ({ id }))),
+    ...items.filter((item) => item.status === 'PLANNED').map(({ id }) => ({ id })),
+  ]);
+  const rowChoice = canChoose ? choice : hasDays && mayEdit ? runChoice : undefined;
   const pages = Math.max(1, Math.ceil(total / pageSize));
+  // Deleting the last record of the last page leaves that page empty.
+  if (records.data !== undefined && !records.isPlaceholderData && page > pages) {
+    setPage(pages);
+  }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Input
-          type="search"
-          aria-label={t('search')}
-          placeholder={t('search')}
-          className="max-w-xs"
+        <SearchInput
+          label={t('search')}
           value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
+          onChange={(value) => {
+            setSearch(value);
             setPage(1);
           }}
         />
         {statuses.length > 0 && (
-          <Select
-            aria-label={text.field('status')}
-            className="max-w-44"
-            value={status}
-            onChange={(event) => {
-              setStatus(event.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">{t('anyStatus')}</option>
-            {statuses.map((option) => (
-              <option key={option} value={option}>
-                {text.choice(String(option))}
-              </option>
-            ))}
-          </Select>
+          <div className="w-52">
+            <Select
+              aria-label={text.field('status')}
+              value={status}
+              onChange={(event) => {
+                setStatus(event.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">{t('anyStatus')}</option>
+              {statuses.map((option) => (
+                <option key={option} value={option}>
+                  {text.choice(String(option))}
+                </option>
+              ))}
+            </Select>
+          </div>
         )}
-        {records.data !== undefined && (
-          <p role="status" className="text-muted ml-auto">
-            {t('total', { count: total })}
-          </p>
+        {retired !== undefined && status === '' && (
+          <label className="flex cursor-pointer items-center gap-2.5 px-1 font-medium">
+            <Switch
+              checked={showsRetired}
+              onChange={(event) => {
+                setShowsRetired(event.target.checked);
+                setPage(1);
+              }}
+            />
+            {t(`showRetired.${retired}`)}
+          </label>
         )}
+        {hasDays && (
+          <span className="flex items-center gap-2">
+            <CalendarDays aria-hidden className="text-muted size-4" />
+            <span className="w-48">
+              <Select
+                aria-label={t('period')}
+                value={period}
+                onChange={(event) => {
+                  setPeriod(event.target.value as RecordPeriod);
+                  setPage(1);
+                }}
+              >
+                {RECORD_PERIODS.map((name) => (
+                  <option key={name} value={name}>
+                    {t(`periods.${name}`)}
+                  </option>
+                ))}
+              </Select>
+            </span>
+          </span>
+        )}
+        {actions}
       </div>
 
-      {records.isError && <Notice tone="danger">{errorText(records.error)}</Notice>}
-      <Panel className={classes('overflow-x-auto', records.isPlaceholderData && 'opacity-70')}>
-        {records.isPending && <Skeleton />}
-        {records.data !== undefined && total === 0 && (
+      {error !== null && <Notice tone="danger">{errorText(error)}</Notice>}
+      <TablePanel
+        isOld={records.isPlaceholderData}
+        footer={
+          !isPending &&
+          total + groups.length > 0 && (
+            <Pager
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              shown={items.length}
+              onPage={setPage}
+              grouped={{
+                rows: groups.reduce((sum, { runs: count }) => sum + count, 0),
+                lines: groups.length,
+              }}
+            />
+          )
+        }
+      >
+        {isPending && error === null && <Skeleton />}
+        {!isPending && error === null && total + groups.length === 0 && (
           <EmptyState
-            title={filtered ? t('nothingFound') : kinds(`${kind}.emptyTitle`)}
-            text={filtered ? t('nothingFoundText') : kinds(`${kind}.emptyText`)}
-          />
+            icon={filtered ? SearchX : PAGE_ICONS[section]}
+            title={filtered || hidden > 0 ? t('nothingFound') : kinds(`${kind}.emptyTitle`)}
+            text={
+              hidden > 0 && retired !== undefined
+                ? t(`hidden.${retired}`, { count: hidden })
+                : filtered
+                  ? t('nothingFoundText')
+                  : kinds(`${kind}.emptyText`)
+            }
+          >
+            {mayEdit && !filtered && hidden === 0 && (
+              <Link
+                href={hrefOf(NEW)}
+                scroll={false}
+                prefetch={false}
+                className={buttonClasses('primary', 'min-h-9 px-3.5')}
+              >
+                <Plus aria-hidden className="size-4" />
+                {kinds(`${kind}.add`)}
+              </Link>
+            )}
+          </EmptyState>
         )}
-        {items.length > 0 && (
+        {!isPending && items.length + shownGroups.length > 0 && (
           <table className="data-table">
             <thead>
               <tr>
-                {columns.map(({ name }) => (
+                {rowChoice !== undefined && <ChoiceHead choice={rowChoice} />}
+                {columns.map(({ name, label }) => (
                   <th key={name} scope="col">
-                    {text.field(name)}
+                    {label}
                   </th>
                 ))}
+                <th scope="col" className={ACTIONS_CELL}>
+                  {t('actions')}
+                </th>
               </tr>
             </thead>
             <tbody>
+              {shownGroups.map((group) => (
+                <RunGroupRows
+                  key={group.id}
+                  group={group}
+                  filter={filter}
+                  columns={columns}
+                  choice={rowChoice}
+                  hrefOf={hrefOf}
+                  scheduleHref={scheduleHref}
+                  mayEdit={mayEdit}
+                />
+              ))}
               {items.map((item) => (
-                <tr key={item.id} className="hover:bg-canvas/60 relative">
-                  {columns.map((spec, index) => (
-                    <td key={spec.name} data-label={text.field(spec.name)}>
-                      {index === 0 ? (
-                        // The link covers the whole row, so the row is easy to hit.
-                        <Link
-                          href={hrefOf(item.id)}
-                          scroll={false}
-                          prefetch={false}
-                          className="font-medium after:absolute after:inset-0"
-                        >
-                          <RecordValue spec={spec} item={item} names={names} />
-                        </Link>
-                      ) : (
-                        <RecordValue spec={spec} item={item} names={names} />
-                      )}
-                    </td>
-                  ))}
-                </tr>
+                <RecordRow
+                  key={item.id}
+                  kind={kind}
+                  item={item}
+                  columns={columns}
+                  names={names}
+                  choice={rowChoice}
+                  hrefOf={hrefOf}
+                  mayEdit={mayEdit}
+                />
               ))}
             </tbody>
           </table>
         )}
-      </Panel>
-      {pages > 1 && (
-        <div className="flex items-center justify-end gap-3">
-          <span className="text-muted">{t('pageOf', { page, pages })}</span>
-          <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            {t('previous')}
-          </Button>
-          <Button disabled={page >= pages} onClick={() => setPage(page + 1)}>
-            {t('next')}
-          </Button>
-        </div>
-      )}
+      </TablePanel>
+      {canChoose && <DriverChoice choice={choice} />}
+      {hasDays && mayEdit && <RunChoice choice={runChoice} />}
     </div>
-  );
-}
-
-interface RecordSheetProps {
-  readonly kind: RecordKind;
-  readonly id: string | null;
-  readonly onClose: () => void;
-}
-
-function RecordSheet({ kind, id, onClose }: RecordSheetProps) {
-  const t = useTranslations('records');
-  const kinds = useTranslations('recordKinds');
-  const errorText = useErrorText();
-  const record = useRecord(kind, id);
-  const [dirty, setDirty] = useState(false);
-  const [asksToDiscard, setAsksToDiscard] = useState(false);
-  const ready = id === null || record.data !== undefined;
-
-  return (
-    <Sheet
-      title={id === null ? kinds(`${kind}.add`) : kinds(`${kind}.one`)}
-      closeLabel={t('close')}
-      onClose={() => (dirty ? setAsksToDiscard(true) : onClose())}
-    >
-      {record.isError && (
-        <div className="p-5">
-          <Notice tone="danger">{errorText(record.error)}</Notice>
-        </div>
-      )}
-      {!ready && !record.isError && <Skeleton rows={8} />}
-      {ready && (
-        <RecordForm
-          kind={kind}
-          opened={record.data ?? null}
-          onClose={onClose}
-          asksToDiscard={asksToDiscard}
-          onKeepEditing={() => setAsksToDiscard(false)}
-          onDirtyChange={setDirty}
-        />
-      )}
-    </Sheet>
   );
 }

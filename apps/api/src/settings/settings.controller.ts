@@ -3,6 +3,7 @@ import type { Transaction } from '@armoosa/database';
 import { Body, Controller, Get, Put } from '@nestjs/common';
 import { AuditService, changedValues } from '../audit/audit.service.js';
 import { CurrentMember, Requires, type Member } from '../auth/access.js';
+import { invalid } from '../common/app-error.js';
 
 async function load(tx: Transaction, companyId: string): Promise<CompanySettings> {
   const company = await tx.company.findUniqueOrThrow({
@@ -31,8 +32,15 @@ export class SettingsController {
   ): Promise<CompanySettings> {
     const { companyId } = member;
     return member.run(async (tx) => {
-      const changes = changedValues(await load(tx, companyId), input);
+      const before = await load(tx, companyId);
+      const changes = changedValues(before, input);
       if (changes !== null) {
+        if (input.twoStepRequired && !before.twoStepRequired) {
+          const user = await tx.user.findUniqueOrThrow({ where: { id: member.userId } });
+          if (user.twoStepAt === null) {
+            throw invalid({ twoStepRequired: 'two_step_first' });
+          }
+        }
         const { name, ...settings } = input;
         await tx.company.update({ where: { id: companyId }, data: { name } });
         await tx.companySettings.update({ where: { companyId }, data: settings });

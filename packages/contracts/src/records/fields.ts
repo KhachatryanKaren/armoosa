@@ -1,3 +1,4 @@
+import { MAX_BREAKS, MOST_ODOMETER, WEEKDAYS } from '@armoosa/domain';
 import { z } from 'zod';
 
 const nothingToNull = <T>(value: T | null | undefined): T | null => value ?? null;
@@ -6,12 +7,23 @@ export const wholeNumber = (min: number, max: number) => z.int().min(min).max(ma
 export const optionalWholeNumber = (min: number, max: number) =>
   wholeNumber(min, max).nullish().transform(nothingToNull);
 
+export const optionalOdometer = optionalWholeNumber(0, MOST_ODOMETER);
+
 /** Exact amounts travel as text, because JavaScript numbers round them. */
 const decimalText = (digits: number, decimals: number) =>
   z.string().regex(new RegExp(`^\\d{1,${digits}}(\\.\\d{1,${decimals}})?$`));
 export const money = decimalText(8, 2);
 export const optionalMoney = money.nullish().transform(nothingToNull);
 export const quantity = decimalText(6, 3);
+/** Longer rides are almost always typing mistakes. */
+export const miles = decimalText(4, 2).refine((value) => Number(value) <= 2000, {
+  message: 'unlikely_miles',
+});
+
+export const optionalMiles = z
+  .union([z.literal(''), miles])
+  .nullish()
+  .transform((value) => value || null);
 
 export const optionalEmail = z
   .union([z.literal(''), z.string().trim().toLowerCase().pipe(z.email())])
@@ -52,6 +64,32 @@ export const birthDate = z.iso
   })
   .nullish()
   .transform(nothingToNull);
+
+/** Clock time in the company's timezone. */
+export const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+export const optionalTime = z
+  .union([z.literal(''), clockTime])
+  .nullish()
+  .transform((value) => value || null);
+
+/** A day and a time on the clock of the company, `YYYY-MM-DDTHH:mm`. */
+export const optionalDayTime = z
+  .union([z.literal(''), z.iso.datetime({ local: true, precision: -1 })])
+  .nullish()
+  .transform((value) => value || null);
+
+/** Always saved from Monday to Sunday, each day once. */
+export const weekdays = z
+  .array(z.enum(WEEKDAYS))
+  .refine((days) => days.length > 0, { message: 'no_weekday' })
+  .transform((days) => WEEKDAYS.filter((day) => days.includes(day)));
+
+/** Like `12:00-12:30`. Their times are checked together with the hours of the run. */
+export const breaks = z
+  .array(z.string().max(11))
+  .max(MAX_BREAKS)
+  .transform((list) => list.toSorted())
+  .default([]);
 
 export const reference = z.uuid();
 export const optionalReference = z

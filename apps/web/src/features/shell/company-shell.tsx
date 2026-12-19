@@ -1,20 +1,22 @@
 'use client';
 
 import type { Permission } from '@armoosa/domain';
-import { Menu } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Button } from '@/components/button';
 import { EmptyState, Notice, Skeleton } from '@/components/feedback';
-import { RouteMark } from '@/components/route-mark';
 import { Sheet } from '@/components/sheet';
+import { TwoStepGate } from '@/features/account/two-step-gate';
+import { AlertToast } from '@/features/alerts/alert-toast';
 import { CompanyContext, useSession, type CompanyContextValue } from '@/features/auth/session';
+import { DriverPage } from '@/features/driver/driver-page';
+import { LiveChanges } from '@/features/live/live-changes';
 import { ApiError } from '@/lib/api-client';
 import { useErrorText } from '@/lib/use-error-text';
-import { AccountMenu } from './account-menu';
 import { NavigationMenu } from './navigation-menu';
+import { SideBar } from './side-bar';
+import { TopBar } from './top-bar';
 
 interface CompanyShellProps {
   readonly slug: string;
@@ -60,11 +62,13 @@ export function CompanyShell({ slug, children }: CompanyShellProps) {
   if (session.data === undefined || signedOut) {
     return <Skeleton rows={6} />;
   }
-  if (context === null || context.company.role === 'DRIVER') {
-    const reason = context === null ? 'noCompany' : 'driver';
+  if (context?.company.role === 'DRIVER') {
+    return <DriverPage user={context.user} company={context.company} />;
+  }
+  if (context === null) {
     return (
-      <EmptyState title={t(`${reason}.title`)} text={t(`${reason}.text`)}>
-        <Link href="/" className="text-accent font-medium underline">
+      <EmptyState title={t('noCompany.title')} text={t('noCompany.text')}>
+        <Link href="/companies" className="link">
           {t('toCompanies')}
         </Link>
       </EmptyState>
@@ -73,38 +77,32 @@ export function CompanyShell({ slug, children }: CompanyShellProps) {
 
   return (
     <CompanyContext value={context}>
-      <div className="min-h-dvh md:grid md:grid-cols-[15rem_1fr]">
-        <div className="border-line flex items-center justify-between gap-3 border-b px-4 py-2 md:hidden">
-          <span className="truncate font-semibold">{context.company.name}</span>
-          <Button variant="quiet" className="-mr-2 px-2.5" onClick={() => setMenuOpen(true)}>
-            <Menu aria-hidden className="size-5" />
-            {t('menu')}
-          </Button>
-        </div>
-        <aside className="border-line sticky top-0 hidden h-dvh flex-col justify-between gap-6 overflow-y-auto border-r p-5 md:flex">
-          <div className="flex flex-col gap-7">
-            <p className="flex items-center gap-2.5 font-semibold">
-              <RouteMark className="text-accent size-5 shrink-0" />
-              <span className="truncate">{context.company.name}</span>
-            </p>
-            <NavigationMenu />
+      <TwoStepGate
+        companyName={context.company.name}
+        needed={context.company.twoStepRequired && !context.user.twoStep}
+      >
+        <div className="flex min-h-dvh print:block">
+          <SideBar />
+          {menuOpen && (
+            <Sheet
+              variant="side"
+              title={context.company.name}
+              closeLabel={t('closeMenu')}
+              onClose={() => setMenuOpen(false)}
+            >
+              <div className="flex-1 overflow-y-auto p-4">
+                <NavigationMenu onNavigate={() => setMenuOpen(false)} />
+              </div>
+            </Sheet>
+          )}
+          <div className="flex min-w-0 flex-1 flex-col">
+            <TopBar onMenu={() => setMenuOpen(true)} />
+            <main className="flex min-w-0 flex-1 flex-col print:block">{children}</main>
           </div>
-          <AccountMenu />
-        </aside>
-        {menuOpen && (
-          <Sheet
-            title={context.company.name}
-            closeLabel={t('closeMenu')}
-            onClose={() => setMenuOpen(false)}
-          >
-            <div className="flex flex-1 flex-col justify-between gap-6 overflow-y-auto p-5">
-              <NavigationMenu onNavigate={() => setMenuOpen(false)} />
-              <AccountMenu />
-            </div>
-          </Sheet>
-        )}
-        <main className="min-w-0">{children}</main>
-      </div>
+          <AlertToast />
+          <LiveChanges />
+        </div>
+      </TwoStepGate>
     </CompanyContext>
   );
 }

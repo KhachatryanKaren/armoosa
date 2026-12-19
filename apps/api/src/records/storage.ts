@@ -1,7 +1,8 @@
 import type { RecordKind } from '@armoosa/contracts';
 import type { Transaction } from '@armoosa/database';
+import { AUTHORIZED_STATUSES } from '@armoosa/domain';
 
-export type Row = Record<string, unknown> & { id: string };
+export type Row = Record<string, unknown> & { id: string; updatedAt: Date };
 
 /** The few database operations that every kind of record needs. */
 interface RecordTable {
@@ -26,13 +27,20 @@ type TableName = Extract<
   | 'driverCredential'
   | 'rateSchedule'
   | 'payer'
+  | 'levelRate'
   | 'member'
   | 'authorization'
   | 'maintenance'
   | 'fuel'
   | 'incident'
   | 'expense'
+  | 'run'
+  | 'unit'
+  | 'runSchedule'
+  | 'standingOrder'
 >;
+
+type Direction = 'asc' | 'desc';
 
 interface Storage {
   readonly table: TableName;
@@ -42,11 +50,53 @@ interface Storage {
   readonly label: readonly string[];
   /** Columns to search. `driver.lastName` searches in a connected record. */
   readonly search: readonly string[];
-  readonly orderBy: readonly Readonly<Record<string, 'asc' | 'desc'>>[];
+  /** `{ member: { lastName: 'asc' } }` orders by a connected record. */
+  readonly orderBy: readonly Readonly<Record<string, Direction | Record<string, Direction>>>[];
+  /** The day of a record, for lists that begin today. */
+  readonly day?: string;
   /** Field to blame when a value that must be unique already exists. */
   readonly unique?: readonly string[];
   /** Opening a record or a list is written to the audit history. */
   readonly logReads?: boolean;
+  /** Counts the `counted` fields for the rows of one page, by id. */
+  readonly count?: (
+    tx: Transaction,
+    companyId: string,
+    rows: readonly Row[],
+  ) => Promise<ReadonlyMap<string, Readonly<Record<string, number | boolean | null>>>>;
+}
+
+/** `null` when the payer gave no limit. */
+async function countTripsLeft(tx: Transaction, companyId: string, rows: readonly Row[]) {
+  const used = await tx.trip.groupBy({
+    by: ['authorizationId'],
+    where: {
+      companyId,
+      authorizationId: { in: rows.map(({ id }) => id) },
+      status: { in: [...AUTHORIZED_STATUSES] },
+    },
+    _count: true,
+  });
+  const usedBy = new Map(used.map((group) => [group.authorizationId, group._count]));
+  return new Map(
+    rows.map(({ id, tripsAuthorized }) => [
+      id,
+      {
+        tripsLeft:
+          typeof tripsAuthorized === 'number' ? tripsAuthorized - (usedBy.get(id) ?? 0) : null,
+      },
+    ]),
+  );
+}
+
+/** Which drivers can open the driver app. */
+async function findLogins(tx: Transaction, companyId: string, rows: readonly Row[]) {
+  const ids = rows.map(({ id }) => id);
+  const logins = await tx.membership.findMany({
+    where: { companyId, driverId: { in: ids } },
+    select: { driverId: true },
+  });
+  return new Map(ids.map((id) => [id, { hasLogin: logins.some((row) => row.driverId === id) }]));
 }
 
 const VEHICLE_SEARCH = ['vehicle.fleetNumber', 'vehicle.plate'];
@@ -114,6 +164,7 @@ export const STORAGE: Readonly<Record<RecordKind, Storage>> = {
     search: ['firstName', 'lastName', 'employeeNumber', 'phone', 'email'],
     orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
     unique: ['employeeNumber'],
+    count: findLogins,
   },
   driverCredentials: {
     table: 'driverCredential',
@@ -138,6 +189,15 @@ export const STORAGE: Readonly<Record<RecordKind, Storage>> = {
     orderBy: [{ name: 'asc' }],
     unique: ['name'],
   },
+  levelRates: {
+    table: 'levelRate',
+    entityType: 'level_rate',
+    // No form offers these records for choosing.
+    label: [],
+    search: ['payer.name', 'levelOfService.name', 'rateSchedule.name'],
+    orderBy: [{ payer: { name: 'asc' } }, { levelOfService: { sortOrder: 'asc' } }],
+    unique: ['levelOfServiceId'],
+  },
   members: {
     table: 'member',
     entityType: 'member',
@@ -154,6 +214,7 @@ export const STORAGE: Readonly<Record<RecordKind, Storage>> = {
     orderBy: [{ validTo: 'desc' }],
     unique: ['number'],
     logReads: true,
+    count: countTripsLeft,
   },
   maintenance: {
     table: 'maintenance',
@@ -183,6 +244,39 @@ export const STORAGE: Readonly<Record<RecordKind, Storage>> = {
     search: ['vendor', 'notes', ...VEHICLE_SEARCH],
     orderBy: [{ spentOn: 'desc' }],
   },
+  runs: {
+    table: 'run',
+    entityType: 'run',
+    label: ['name'],
+    search: ['name', 'driver.firstName', 'driver.lastName', ...VEHICLE_SEARCH],
+    orderBy: [{ serviceDate: 'desc' }, { startTime: 'asc' }],
+    day: 'serviceDate',
+    unique: ['name'],
+  },
+  units: {
+    table: 'unit',
+    entityType: 'unit',
+    label: ['number'],
+    search: ['number', 'driver.firstName', 'driver.lastName', ...VEHICLE_SEARCH],
+    orderBy: [{ number: 'asc' }],
+    unique: ['number'],
+  },
+  standingOrders: {
+    table: 'standingOrder',
+    entityType: 'standing_order',
+    label: ['pickupTime', 'dropoffAddress'],
+    search: ['member.firstName', 'member.lastName', 'pickupAddress', 'dropoffAddress'],
+    orderBy: [{ member: { lastName: 'asc' } }, { pickupTime: 'asc' }],
+    logReads: true,
+  },
+  runSchedules: {
+    table: 'runSchedule',
+    entityType: 'run_schedule',
+    label: ['name'],
+    search: ['name', 'unit.number', 'driver.firstName', 'driver.lastName', ...VEHICLE_SEARCH],
+    orderBy: [{ name: 'asc' }],
+    unique: ['name'],
+  },
 };
 
 /**
@@ -191,6 +285,19 @@ export const STORAGE: Readonly<Record<RecordKind, Storage>> = {
  */
 export function tableOf(tx: Transaction, kind: RecordKind): RecordTable {
   return tx[STORAGE[kind].table];
+}
+
+interface ManyRows {
+  createManyAndReturn(args: { data: readonly object[] }): Promise<Row[]>;
+}
+
+/** Saves many rows with one trip to the database. The rows are checked like for `tableOf`. */
+export function createMany(
+  tx: Transaction,
+  kind: RecordKind,
+  data: readonly object[],
+): Promise<Row[]> {
+  return (tx[STORAGE[kind].table] as unknown as ManyRows).createManyAndReturn({ data });
 }
 
 export function labelOf(kind: RecordKind, row: Row): string {

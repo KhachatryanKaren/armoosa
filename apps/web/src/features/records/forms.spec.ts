@@ -1,8 +1,10 @@
 import { RECORD_KINDS, recordDefinition } from '@armoosa/contracts';
+import { WEEKDAYS } from '@armoosa/domain';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import messages from '../../../messages/en.json';
 import { fieldsOf, fromFormValues, RECORD_FORMS, toFormValues } from './forms';
+import { JOINED } from './joined';
 import { SECTIONS } from './sections';
 
 describe.each(RECORD_KINDS)('form of %s', (kind) => {
@@ -14,16 +16,26 @@ describe.each(RECORD_KINDS)('form of %s', (kind) => {
   });
 
   it('shows only known columns and never a secret one', () => {
-    const { columns } = RECORD_FORMS[kind];
+    const { columns, counted = [] } = RECORD_FORMS[kind];
+    const { counted: countedByApi = [] } = recordDefinition(kind);
+    expect(counted.map(({ name }) => name)).toEqual(countedByApi);
+    expect(countedByApi.filter((name) => !(name in messages.fields))).toEqual([]);
     const secret = recordDefinition(kind).secret ?? [];
-    expect(columns.filter((name) => !(name in shape) || secret.includes(name))).toEqual([]);
+    const known = [...Object.keys(shape), ...countedByApi];
+    const shown = columns.flatMap((name) => JOINED[name]?.fields ?? [name]);
+    expect(shown.filter((name) => !known.includes(name) || secret.includes(name))).toEqual([]);
+    const labels = columns.map((name) => JOINED[name]?.label ?? name);
+    expect(labels.filter((name) => !(name in messages.fields))).toEqual([]);
   });
 
   it('has a text for every section, field and choice', () => {
-    const choices = fields.flatMap(({ name }) => {
+    const choices = fields.flatMap(({ name, options = [] }) => {
       const schema = shape[name];
-      return schema instanceof z.ZodEnum ? schema.options.map(String) : [];
+      return schema instanceof z.ZodEnum ? schema.options.map(String) : options;
     });
+    if (fields.some(({ type }) => type === 'weekdays')) {
+      choices.push(...WEEKDAYS);
+    }
     const missing = [
       ...RECORD_FORMS[kind].sections.filter(({ title }) => !(title in messages.recordSections)),
       ...fields.filter(({ name }) => !(name in messages.fields)),
@@ -73,6 +85,33 @@ describe('form values', () => {
     expect(
       fromFormValues('vehicleConfigurations', toFormValues('vehicleConfigurations', item)),
     ).toMatchObject(item);
+  });
+
+  it('keeps several choices as one text', () => {
+    expect(toFormValues('authorizations').ambulanceConditions).toEqual([]);
+    const saved = { ambulanceConditions: 'NEEDS_AMBULANCE,BED_CONFINED' };
+    const values = toFormValues('authorizations', saved);
+    expect(values.ambulanceConditions).toEqual(['NEEDS_AMBULANCE', 'BED_CONFINED']);
+    expect(fromFormValues('authorizations', values)).toMatchObject(saved);
+    expect(fromFormValues('authorizations', toFormValues('authorizations'))).toMatchObject({
+      ambulanceConditions: '',
+      ambulanceReason: 'NO_AMBULANCE',
+      isOwnNumber: false,
+    });
+  });
+
+  it('keeps the chosen weekdays', () => {
+    expect(toFormValues('runSchedules').weekdays).toEqual([]);
+    const values = toFormValues('runSchedules', { weekdays: ['MON', 'FRI'] });
+    expect(fromFormValues('runSchedules', values).weekdays).toEqual(['MON', 'FRI']);
+  });
+
+  it('shows the breaks of a night run in the order of the shift', () => {
+    expect(toFormValues('runs').breaks).toEqual([]);
+    const saved = { startTime: '19:00', breaks: ['01:00-01:15', '22:00-22:30'] };
+    const values = toFormValues('runs', saved);
+    expect(values.breaks).toEqual(['22:00-22:30', '01:00-01:15']);
+    expect(fromFormValues('runs', values).breaks).toEqual(values.breaks);
   });
 
   it('does not turn a wrong number into an empty value', () => {

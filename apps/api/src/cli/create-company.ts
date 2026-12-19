@@ -46,8 +46,14 @@ async function main(): Promise<void> {
 
   const { name, slug, email, first, last, timezone } = input.data;
   const token = createSecretToken();
-  // Runs outside of the API and its limited role, so this uses the owner link.
-  const client = createDatabaseClient(process.env.DIRECT_URL ?? env.DATABASE_URL);
+  // Runs outside of the API and its limited role, so this needs the owner link.
+  const { DIRECT_URL } = process.env;
+  if (!DIRECT_URL) {
+    process.stderr.write('DIRECT_URL is needed in .env\n');
+    process.exitCode = 1;
+    return;
+  }
+  const client = createDatabaseClient(DIRECT_URL);
   try {
     await client.company.create({
       data: {

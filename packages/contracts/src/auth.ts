@@ -5,11 +5,26 @@ import { permissionSchema } from './permissions.js';
 import { distanceUnitSchema, timezoneSchema } from './settings.js';
 
 /** A long password is stronger than a short one with special characters. */
-const newPasswordSchema = z.string().min(12).max(128);
+export const newPasswordSchema = z
+  .string()
+  .min(1)
+  .max(128)
+  .refine((value) => value.length >= 12, { message: 'password_too_short' });
+
+const passwordSchema = z.string().min(1).max(128);
+
+/** Six digits of the authenticator app, or a recovery code. Spaces and dashes do not matter. */
+export const loginCodeSchema = z
+  .string()
+  .max(40)
+  .transform((value) => value.replace(/[\s-]/g, '').toUpperCase())
+  .refine((value) => /^(\d{6}|[A-Z2-7]{16})$/.test(value), { message: 'wrong_code' });
 
 export const loginSchema = z.object({
   email: emailSchema,
-  password: z.string().min(1).max(128),
+  password: passwordSchema,
+  /** Asked with `code_needed` when the person uses two-step login. */
+  code: loginCodeSchema.optional(),
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 
@@ -32,9 +47,12 @@ export const sessionCompanySchema = z.object({
   role: z.enum(ROLES),
   /** What the person can really do, already calculated from role and permissions. */
   permissions: z.array(permissionSchema),
+  jobTitle: z.string().nullable(),
   timezone: z.string(),
   currency: z.string(),
   distanceUnit: distanceUnitSchema,
+  /** Everybody except drivers needs two-step login here. */
+  twoStepRequired: z.boolean(),
 });
 export type SessionCompany = z.infer<typeof sessionCompanySchema>;
 
@@ -44,6 +62,7 @@ export const sessionSchema = z.object({
     email: z.string(),
     firstName: z.string(),
     lastName: z.string(),
+    twoStep: z.boolean(),
   }),
   companies: z.array(sessionCompanySchema),
 });
@@ -65,7 +84,8 @@ export type InvitationPreview = z.infer<typeof invitationPreviewSchema>;
 export const acceptInvitationSchema = z.discriminatedUnion('hasAccount', [
   invitationTokenSchema.extend({
     hasAccount: z.literal(true),
-    password: z.string().min(1).max(128),
+    password: passwordSchema,
+    code: loginCodeSchema.optional(),
   }),
   invitationTokenSchema.extend({
     hasAccount: z.literal(false),

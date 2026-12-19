@@ -41,13 +41,47 @@ model User {
   lastName     String    @map("last_name")
   passwordHash String    @map("password_hash")
   disabledAt   DateTime? @map("disabled_at") @db.Timestamptz(3)
+  /// Since when the login asks for a second step. Null: only the password.
+  twoStepAt    DateTime? @map("two_step_at") @db.Timestamptz(3)
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  sessions    Session[]
-  memberships Membership[]
+  sessions      Session[]
+  memberships   Membership[]
+  twoStep       TwoStep?
+  recoveryCodes RecoveryCode[]
 
   @@map("app_user")
+}
+
+/// The shared secret with the authenticator app of one person. Without `User.twoStepAt` it waits
+/// for its first code. Only the person can reach it, never their colleagues.
+model TwoStep {
+  userId       String    @id @map("user_id") @db.Uuid
+  /// Encrypted.
+  secret       String
+  /// Number of the 30 seconds of the last used code, so nobody can use a seen code again.
+  lastStep     Int       @default(0) @map("last_step")
+  wrongCodes   Int       @default(0) @map("wrong_codes")
+  blockedUntil DateTime? @map("blocked_until") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("two_step")
+}
+
+/// Opens the login once when the phone is lost. Deleted when it is used.
+model RecoveryCode {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  codeHash  String   @map("code_hash")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, codeHash])
+  @@map("recovery_code")
 }
 
 /// One signed-in device. Only hashes of refresh tokens are stored.
@@ -81,9 +115,10 @@ model Company {
   memberships           Membership[]
   invitations           Invitation[]
   auditEvents           AuditEvent[]
+  auditSeals            AuditSeal[]
   levelsOfService       LevelOfService[]
   noShowReasons         NoShowReason[]
-  facilities             Facility[]
+  facilities            Facility[]
   garages               Garage[]
   vehicleGroups         VehicleGroup[]
   vehicles              Vehicle[]
@@ -91,6 +126,7 @@ model Company {
   drivers               Driver[]
   driverCredentials     DriverCredential[]
   rateSchedules         RateSchedule[]
+  levelRates            LevelRate[]
   payers                Payer[]
   members               Member[]
   authorizations        Authorization[]
@@ -98,6 +134,44 @@ model Company {
   fuelRecords           Fuel[]
   incidents             Incident[]
   expenses              Expense[]
+
+  units             Unit[]
+  standingOrders    StandingOrder[]
+  standingOrderDays StandingOrderDay[]
+  runSchedules      RunSchedule[]
+  runScheduleDays   RunScheduleDay[]
+  runs              Run[]
+  trips             Trip[]
+  tripEvents        TripEvent[]
+  noShowApprovals   NoShowApproval[]
+  reportAdjustments ReportAdjustment[]
+  tripStops         TripStop[]
+  driverDispatchers DriverDispatcher[]
+  tripDispatchers   TripDispatcher[]
+
+  tripCounter TripCounter?
+
+  tripCharges     TripCharge[]
+  tripChargeLines TripChargeLine[]
+  invoices        Invoice[]
+  invoiceCounters InvoiceCounter[]
+  payments        Payment[]
+  claimSetup      ClaimSetup?
+  claimBatches    ClaimBatch[]
+  claims          Claim[]
+  claimAnswers    ClaimAnswer[]
+
+  vehicleInspections VehicleInspection[]
+  inspectionForms    InspectionForm[]
+  driverShifts       DriverShift[]
+  runReadings        RunReading[]
+  driverPositions    DriverPosition[]
+  driverMessages     DriverMessage[]
+  chats              Chat[]
+  chatMembers        ChatMember[]
+  chatMessages       ChatMessage[]
+  handledAlerts      HandledAlert[]
+  tripSignatures     TripSignature[]
 
   @@map("company")
 }
@@ -114,7 +188,29 @@ model CompanySettings {
   lateCancelHours             Int          @default(24) @map("late_cancel_hours")
   onTimeToleranceMinutes      Int          @default(15) @map("on_time_tolerance_minutes")
   noShowWaitMinutes           Int          @default(5) @map("no_show_wait_minutes")
+  /// Minutes before the pickup when dispatch is warned that nobody has left. Zero: never.
+  pickupSoonMinutes           Int          @default(30) @map("pickup_soon_minutes")
+  /// Dispatch is warned above this speed, in the distance unit in an hour. Zero: never.
+  speedLimit                  Int          @default(80) @map("speed_limit")
+  /// The same before the appointment, while the passenger is not on board.
+  appointmentRiskMinutes      Int          @default(30) @map("appointment_risk_minutes")
+  /// A trip that is still late this long after its first alert warns once more. Zero: never.
+  lateRepeatMinutes           Int          @default(15) @map("late_repeat_minutes")
+  /// Dispatch is warned when a passenger is ready this long and nobody drives there. Zero: never.
+  willCallWaitMinutes         Int          @default(45) @map("will_call_wait_minutes")
+  /// Runs of the run schedules are created this many days ahead every night. Zero: only by hand.
+  runDaysAhead                Int          @default(14) @map("run_days_ahead")
   allowFinishedTripCorrection Boolean      @default(true) @map("allow_finished_trip_correction")
+  /// The driver app asks for the odometer at each pickup and drop-off.
+  tripOdometer                Boolean      @default(true) @map("trip_odometer")
+  /// Everybody except drivers must use two-step login.
+  twoStepRequired             Boolean      @default(false) @map("two_step_required")
+  /// Printed on invoices, like the next four.
+  billingAddress              String?      @map("billing_address")
+  billingPhone                String?      @map("billing_phone")
+  billingEmail                String?      @map("billing_email")
+  taxId                       String?      @map("tax_id")
+  paymentInstructions         String?      @map("payment_instructions")
   updatedAt                   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
@@ -123,18 +219,30 @@ model CompanySettings {
 }
 
 model Membership {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  companyId   String   @map("company_id") @db.Uuid
-  userId      String   @map("user_id") @db.Uuid
-  role        Role
-  permissions String[] @default([])
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id            String   @id @default(uuid(7)) @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  role          Role
+  permissions   String[] @default([])
+  /// Only a text for colleagues, for example Night dispatcher. It gives no rights.
+  jobTitle      String?  @map("job_title")
+  /// The driver record of this person. Only for the role DRIVER.
+  driverId      String?  @map("driver_id") @db.Uuid
+  /// How this person arranged the own overview. Empty: the usual order.
+  overviewBoxes Json?    @map("overview_boxes")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  driver  Driver? @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  driverDispatchers DriverDispatcher[]
+  tripDispatchers   TripDispatcher[]
+  chats             ChatMember[]
 
   @@unique([companyId, userId])
+  @@unique([companyId, driverId])
   @@index([userId])
   @@map("membership")
 }
@@ -147,6 +255,8 @@ model Invitation {
   lastName    String    @map("last_name")
   role        Role
   permissions String[]  @default([])
+  jobTitle    String?   @map("job_title")
+  driverId    String?   @map("driver_id") @db.Uuid
   tokenHash   String    @unique @map("token_hash")
   invitedById String?   @map("invited_by_id") @db.Uuid
   expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
@@ -155,8 +265,10 @@ model Invitation {
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  driver  Driver? @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([companyId, createdAt(sort: Desc)])
+  @@index([companyId, driverId])
   @@map("invitation")
 }
 
@@ -183,6 +295,22 @@ model AuditEvent {
   @@map("audit_event")
 }
 
+/// One finished day (UTC) of the change history. A later change of its events, also directly in
+/// the database, no longer fits the seal. Days without events have none.
+model AuditSeal {
+  companyId String   @map("company_id") @db.Uuid
+  day       DateTime @db.Date
+  events    Int
+  /// Signed with a key that is not in the database. Includes the seal before this one.
+  seal      String
+  sealedAt  DateTime @default(now()) @map("sealed_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@id([companyId, day])
+  @@map("audit_seal")
+}
+
 // Master data. The pair (company, id) is used in relations, so a record can never point to
 // another company.
 
@@ -195,6 +323,8 @@ model LevelOfService {
   capacityUnits     Int      @map("capacity_units")
   requiresLift      Boolean  @map("requires_lift")
   requiresAttendant Boolean  @map("requires_attendant")
+  /// Claims of its trips have the details of an ambulance.
+  isAmbulance       Boolean  @default(false) @map("is_ambulance")
   maxWeightLb       Int?     @map("max_weight_lb")
   sortOrder         Int      @map("sort_order")
   status            String
@@ -204,6 +334,10 @@ model LevelOfService {
   company        Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
   members        Member[]
   authorizations Authorization[]
+
+  rates          LevelRate[]
+  standingOrders StandingOrder[]
+  trips          Trip[]
 
   @@unique([companyId, id])
   @@unique([companyId, name])
@@ -222,6 +356,8 @@ model NoShowReason {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  trips Trip[]
 
   @@unique([companyId, id])
   @@unique([companyId, code])
@@ -251,6 +387,12 @@ model Facility {
   company Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
   members Member[]
 
+  standingOrderPickups  StandingOrder[] @relation("standingOrderPickup")
+  standingOrderDropoffs StandingOrder[] @relation("standingOrderDropoff")
+  tripPickups           Trip[]          @relation("pickupFacility")
+  tripDropoffs          Trip[]          @relation("dropoffFacility")
+  tripStops             TripStop[]
+
   @@unique([companyId, id])
   @@index([companyId, name])
   @@map("facility")
@@ -274,9 +416,12 @@ model Garage {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company  Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  vehicles Vehicle[]
-  drivers  Driver[]
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  vehicles     Vehicle[]
+  units        Unit[]
+  drivers      Driver[]
+  runs         Run[]
+  runSchedules RunSchedule[]
 
   @@unique([companyId, id])
   @@unique([companyId, name])
@@ -292,8 +437,10 @@ model VehicleGroup {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company  Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  vehicles Vehicle[]
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  vehicles     Vehicle[]
+  runs         Run[]
+  runSchedules RunSchedule[]
 
   @@unique([companyId, id])
   @@unique([companyId, name])
@@ -334,6 +481,14 @@ model Vehicle {
   fuelRecords           Fuel[]
   incidents             Incident[]
   expenses              Expense[]
+
+  units        Unit[]
+  runSchedules RunSchedule[]
+  runs         Run[]
+  trips        Trip[]
+
+  shifts      DriverShift[]
+  inspections VehicleInspection[]
 
   @@unique([companyId, id])
   @@unique([companyId, fleetNumber])
@@ -391,6 +546,20 @@ model Driver {
   incidents         Incident[]
   expenses          Expense[]
 
+  units        Unit[]
+  runSchedules RunSchedule[]
+  runs         Run[]
+  trips        Trip[]
+
+  dispatchers DriverDispatcher[]
+
+  membership  Membership?
+  invitations Invitation[]
+  readings    RunReading[]
+  inspections VehicleInspection[]
+  messages    DriverMessage[]
+  shifts      DriverShift[]
+
   @@unique([companyId, id])
   @@unique([companyId, employeeNumber])
   @@index([companyId, lastName])
@@ -422,28 +591,38 @@ model DriverCredential {
 }
 
 model RateSchedule {
-  id              String   @id @default(uuid(7)) @db.Uuid
-  companyId       String   @map("company_id") @db.Uuid
-  name            String
-  baseFare        Decimal  @map("base_fare") @db.Decimal(10, 2)
-  perLoadedMile   Decimal  @map("per_loaded_mile") @db.Decimal(10, 2)
-  perDeadheadMile Decimal  @map("per_deadhead_mile") @db.Decimal(10, 2)
-  minimumFare     Decimal  @map("minimum_fare") @db.Decimal(10, 2)
-  freeWaitMinutes Int      @map("free_wait_minutes")
-  perWaitMinute   Decimal  @map("per_wait_minute") @db.Decimal(10, 2)
-  noShowFee       Decimal  @map("no_show_fee") @db.Decimal(10, 2)
-  lateCancelFee   Decimal  @map("late_cancel_fee") @db.Decimal(10, 2)
-  escortFee       Decimal  @map("escort_fee") @db.Decimal(10, 2)
-  baseCode        String?  @map("base_code")
-  mileageCode     String?  @map("mileage_code")
-  waitCode        String?  @map("wait_code")
-  notes           String?
-  status          String
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id               String   @id @default(uuid(7)) @db.Uuid
+  companyId        String   @map("company_id") @db.Uuid
+  name             String
+  baseFare         Decimal  @map("base_fare") @db.Decimal(10, 2)
+  perLoadedMile    Decimal  @map("per_loaded_mile") @db.Decimal(10, 2)
+  perDeadheadMile  Decimal  @map("per_deadhead_mile") @db.Decimal(10, 2)
+  /// How miles are rounded before they are paid: EXACT, TENTH_UP or WHOLE_UP.
+  mileRounding     String   @default("EXACT") @map("mile_rounding")
+  minimumFare      Decimal  @map("minimum_fare") @db.Decimal(10, 2)
+  freeWaitMinutes  Int      @map("free_wait_minutes")
+  perWaitMinute    Decimal  @map("per_wait_minute") @db.Decimal(10, 2)
+  /// Paid waiting is rounded up to blocks of so many minutes.
+  waitBlockMinutes Int      @default(1) @map("wait_block_minutes")
+  noShowFee        Decimal  @map("no_show_fee") @db.Decimal(10, 2)
+  lateCancelFee    Decimal  @map("late_cancel_fee") @db.Decimal(10, 2)
+  escortFee        Decimal  @map("escort_fee") @db.Decimal(10, 2)
+  baseCode         String?  @map("base_code")
+  mileageCode      String?  @map("mileage_code")
+  waitCode         String?  @map("wait_code")
+  deadheadCode     String?  @map("deadhead_code")
+  escortCode       String?  @map("escort_code")
+  /// Also for a late cancel.
+  noShowCode       String?  @map("no_show_code")
+  notes            String?
+  status           String
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  company Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
   payers  Payer[]
+  levels  LevelRate[]
+  charges TripCharge[]
 
   @@unique([companyId, id])
   @@unique([companyId, name])
@@ -458,6 +637,7 @@ model Payer {
   payerIdentifier        String?  @map("payer_identifier")
   requiresAuthorization  Boolean  @map("requires_authorization")
   contact                String?
+  mailingAddress         String?  @map("mailing_address")
   phone                  String?
   email                  String?
   paysNoShow             Boolean  @map("pays_no_show")
@@ -466,6 +646,19 @@ model Payer {
   noShowLateGraceMinutes Int      @map("no_show_late_grace_minutes")
   noShowEvidence         String   @map("no_show_evidence")
   noShowWithoutArrival   String   @map("no_show_without_arrival")
+  /// Which kind of insurance it is for a claim. NO_CLAIMS gets invoices only.
+  claimType              String   @default("NO_CLAIMS") @map("claim_type")
+  claimPlaceOfService    String   @default("41") @map("claim_place_of_service")
+  /// One claim for all trips of a passenger and a day.
+  claimPerDay            Boolean  @default(false) @map("claim_per_day")
+  claimPlaceLetters      Boolean  @default(false) @map("claim_place_letters")
+  claimNightModifier     Boolean  @default(false) @map("claim_night_modifier")
+  claimAddresses         Boolean  @default(true) @map("claim_addresses")
+  claimTimes             Boolean  @default(true) @map("claim_times")
+  claimDefaultDiagnosis  String?  @map("claim_default_diagnosis")
+  claimProviderNumber    String?  @map("claim_provider_number")
+  /// Claims of this payer need the doctor who ordered the transport.
+  claimNeedsReferrer     Boolean  @default(false) @map("claim_needs_referrer")
   billingNotes           String?  @map("billing_notes")
   status                 String
   rateScheduleId         String?  @map("rate_schedule_id") @db.Uuid
@@ -474,13 +667,42 @@ model Payer {
 
   company        Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
   rateSchedule   RateSchedule?   @relation(fields: [companyId, rateScheduleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  levelRates     LevelRate[]
   members        Member[]
   authorizations Authorization[]
+
+  standingOrders StandingOrder[]
+  trips          Trip[]
+  charges        TripCharge[]
+  invoices       Invoice[]
+  claimBatches   ClaimBatch[]
 
   @@unique([companyId, id])
   @@unique([companyId, name])
   @@index([companyId, rateScheduleId])
   @@map("payer")
+}
+
+/// Another rate schedule for one level of service of a payer, for example for its ambulances.
+model LevelRate {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  companyId        String   @map("company_id") @db.Uuid
+  payerId          String   @map("payer_id") @db.Uuid
+  levelOfServiceId String   @map("level_of_service_id") @db.Uuid
+  rateScheduleId   String   @map("rate_schedule_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company        Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  payer          Payer          @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  levelOfService LevelOfService @relation(fields: [companyId, levelOfServiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  rateSchedule   RateSchedule   @relation(fields: [companyId, rateScheduleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, payerId, levelOfServiceId])
+  @@index([companyId, levelOfServiceId])
+  @@index([companyId, rateScheduleId])
+  @@map("level_rate")
 }
 
 /// Encrypted by the API: mobilityNotes, privateComment, medicalNotes.
@@ -524,6 +746,11 @@ model Member {
   payer          Payer?          @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   authorizations Authorization[]
 
+  standingOrders StandingOrder[]
+  trips          Trip[]
+  claims         Claim[]
+  invoices       Invoice[]
+
   @@unique([companyId, id])
   @@index([companyId, lastName])
   @@index([companyId, memberNumber])
@@ -533,26 +760,39 @@ model Member {
   @@map("member")
 }
 
-/// Encrypted by the API: diagnosisCodes.
+/// Encrypted by the API: diagnosisCodes, ambulanceConditions, stretcherPurpose.
 model Authorization {
-  id               String   @id @default(uuid(7)) @db.Uuid
-  companyId        String   @map("company_id") @db.Uuid
-  number           String
-  validFrom        DateTime @map("valid_from") @db.Date
-  validTo          DateTime @map("valid_to") @db.Date
-  tripsAuthorized  Int?     @map("trips_authorized")
-  diagnosisCodes   String?  @map("diagnosis_codes")
-  notes            String?
-  memberId         String   @map("member_id") @db.Uuid
-  payerId          String   @map("payer_id") @db.Uuid
-  levelOfServiceId String?  @map("level_of_service_id") @db.Uuid
-  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                  String   @id @default(uuid(7)) @db.Uuid
+  companyId           String   @map("company_id") @db.Uuid
+  number              String
+  /// The payer gave no number, so claims do not have it.
+  isOwnNumber         Boolean  @default(false) @map("is_own_number")
+  validFrom           DateTime @map("valid_from") @db.Date
+  validTo             DateTime @map("valid_to") @db.Date
+  tripsAuthorized     Int?     @map("trips_authorized")
+  diagnosisCodes      String?  @map("diagnosis_codes")
+  /// The doctor who ordered the transport.
+  referrerFirstName   String?  @map("referrer_first_name")
+  referrerLastName    String?  @map("referrer_last_name")
+  referrerNpi         String?  @map("referrer_npi")
+  /// Why an ambulance was needed. NO_AMBULANCE for all other rides.
+  ambulanceReason     String   @default("NO_AMBULANCE") @map("ambulance_reason")
+  ambulanceConditions String?  @map("ambulance_conditions")
+  stretcherPurpose    String?  @map("stretcher_purpose")
+  notes               String?
+  memberId            String   @map("member_id") @db.Uuid
+  payerId             String   @map("payer_id") @db.Uuid
+  levelOfServiceId    String?  @map("level_of_service_id") @db.Uuid
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   company        Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
   member         Member          @relation(fields: [companyId, memberId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   payer          Payer           @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   levelOfService LevelOfService? @relation(fields: [companyId, levelOfServiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  standingOrders StandingOrder[]
+  trips          Trip[]
 
   @@unique([companyId, id])
   @@unique([companyId, payerId, number])
@@ -622,17 +862,24 @@ model Incident {
   status      String
   vehicleId   String?  @map("vehicle_id") @db.Uuid
   driverId    String?  @map("driver_id") @db.Uuid
+  /// Filled when it was reported from the dispatch board.
+  runId       String?  @map("run_id") @db.Uuid
+  tripId      String?  @map("trip_id") @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   company Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
   vehicle Vehicle? @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
   driver  Driver?  @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  run     Run?     @relation(fields: [companyId, runId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  trip    Trip?    @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([companyId, id])
   @@index([companyId, happenedOn])
   @@index([companyId, vehicleId])
   @@index([companyId, driverId])
+  @@index([companyId, runId])
+  @@index([companyId, tripId])
   @@map("incident")
 }
 
@@ -658,4 +905,982 @@ model Expense {
   @@index([companyId, vehicleId])
   @@index([companyId, driverId])
   @@map("expense")
+}
+
+// Daily operations.
+
+/// Start and end are clock times of the company. An end before the start means the next day.
+model Run {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  companyId      String   @map("company_id") @db.Uuid
+  name           String
+  serviceDate    DateTime @map("service_date") @db.Date
+  startTime      String   @map("start_time")
+  endTime        String   @map("end_time")
+  unitId         String?  @map("unit_id") @db.Uuid
+  runScheduleId  String?  @map("run_schedule_id") @db.Uuid
+  driverId       String?  @map("driver_id") @db.Uuid
+  vehicleId      String?  @map("vehicle_id") @db.Uuid
+  attendants     Int
+  /// Each one like `12:00-12:30`.
+  breaks         String[] @default([])
+  vehicleGroupId String?  @map("vehicle_group_id") @db.Uuid
+  garageId       String?  @map("garage_id") @db.Uuid
+  notes          String?
+  status         String
+  /// The name of who let the driver start without the check of the vehicle.
+  uncheckedBy    String?  @map("unchecked_by")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company      Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  driver       Driver?             @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle      Vehicle?            @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  unit         Unit?               @relation(fields: [companyId, unitId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicleGroup VehicleGroup?       @relation(fields: [companyId, vehicleGroupId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  garage       Garage?             @relation(fields: [companyId, garageId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  runSchedule  RunSchedule?        @relation(fields: [companyId, runScheduleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  trips        Trip[]
+  incidents    Incident[]
+  adjustments  ReportAdjustment[]
+  readings     RunReading[]
+  shifts       DriverShift[]
+  inspections  VehicleInspection[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, id, serviceDate])
+  @@unique([companyId, serviceDate, name])
+  @@index([companyId, unitId])
+  @@index([companyId, runScheduleId])
+  @@index([companyId, driverId])
+  @@index([companyId, vehicleId])
+  @@index([companyId, vehicleGroupId])
+  @@index([companyId, garageId])
+  @@map("run")
+}
+
+enum TripStatus {
+  WILL_CALL
+  SCHEDULED
+  ASSIGNED
+  EN_ROUTE
+  ARRIVED
+  ON_BOARD
+  COMPLETED
+  NO_SHOW
+  CANCELLED
+  LATE_CANCEL
+}
+
+/// Addresses are copied, so a later change of a member or facility does not rewrite old trips.
+/// Encrypted by the API: notes.
+model Trip {
+  id                String     @id @default(uuid(7)) @db.Uuid
+  companyId         String     @map("company_id") @db.Uuid
+  number            Int
+  status            TripStatus
+  serviceDate       DateTime   @map("service_date") @db.Date
+  memberId          String     @map("member_id") @db.Uuid
+  pickupAt          DateTime?  @map("pickup_at") @db.Timestamptz(3)
+  windowMinutes     Int?       @map("window_minutes")
+  pickupUntil       DateTime?  @map("pickup_until") @db.Timestamptz(3)
+  appointmentAt     DateTime?  @map("appointment_at") @db.Timestamptz(3)
+  pickupFacilityId  String?    @map("pickup_facility_id") @db.Uuid
+  pickupLabel       String?    @map("pickup_label")
+  pickupAddress     String     @map("pickup_address")
+  dropoffFacilityId String?    @map("dropoff_facility_id") @db.Uuid
+  dropoffLabel      String?    @map("dropoff_label")
+  dropoffAddress    String     @map("dropoff_address")
+  levelOfServiceId  String     @map("level_of_service_id") @db.Uuid
+  payerId           String?    @map("payer_id") @db.Uuid
+  authorizationId   String?    @map("authorization_id") @db.Uuid
+  /// The number that a broker or another payer gave to this trip.
+  payerTripNumber   String?    @map("payer_trip_number")
+  /// Miles that the payer counts for this trip. The price can use them.
+  payerMiles        Decimal?   @map("payer_miles") @db.Decimal(6, 2)
+  escorts           Int
+  careAttendants    Int        @map("care_attendants")
+  notes             String?
+  runId             String?    @map("run_id") @db.Uuid
+  noShowReasonId    String?    @map("no_show_reason_id") @db.Uuid
+  standingOrderId   String?    @map("standing_order_id") @db.Uuid
+  /// Who really did the trip. Saved when it ends, so later changes of the run do not touch it.
+  driverId          String?    @map("driver_id") @db.Uuid
+  vehicleId         String?    @map("vehicle_id") @db.Uuid
+  pickedUpAt        DateTime?  @map("picked_up_at") @db.Timestamptz(3)
+  droppedOffAt      DateTime?  @map("dropped_off_at") @db.Timestamptz(3)
+  pickupOdometer    Int?       @map("pickup_odometer")
+  dropoffOdometer   Int?       @map("dropoff_odometer")
+  /// Why nobody signed, encrypted.
+  unsignedReason    String?    @map("unsigned_reason")
+  /// Done outside the system and written down afterwards.
+  isOutside         Boolean    @default(false) @map("is_outside")
+  outboundTripId    String?    @map("outbound_trip_id") @db.Uuid
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company         Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  member          Member             @relation(fields: [companyId, memberId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  pickupFacility  Facility?          @relation("pickupFacility", fields: [companyId, pickupFacilityId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  dropoffFacility Facility?          @relation("dropoffFacility", fields: [companyId, dropoffFacilityId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  levelOfService  LevelOfService     @relation(fields: [companyId, levelOfServiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  payer           Payer?             @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  authorization   Authorization?     @relation(fields: [companyId, authorizationId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  // The date is part of the link, so a trip can never be on a run of another day.
+  run             Run?               @relation(fields: [companyId, runId, serviceDate], references: [companyId, id, serviceDate], onDelete: Restrict, onUpdate: Restrict)
+  driver          Driver?            @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle         Vehicle?           @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  noShowReason    NoShowReason?      @relation(fields: [companyId, noShowReasonId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  standingOrder   StandingOrder?     @relation(fields: [companyId, standingOrderId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  outboundTrip    Trip?              @relation("returnTrip", fields: [companyId, outboundTripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  returnTrips     Trip[]             @relation("returnTrip")
+  events          TripEvent[]
+  stops           TripStop[]
+  dispatchers     TripDispatcher[]
+  incidents       Incident[]
+  charge          TripCharge?
+  approvals       NoShowApproval[]
+  adjustments     ReportAdjustment[]
+  signatures      TripSignature[]
+  messages        DriverMessage[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, number])
+  @@index([companyId, serviceDate, status])
+  @@index([companyId, memberId, serviceDate])
+  @@index([companyId, payerTripNumber])
+  @@index([companyId, runId])
+  @@index([companyId, authorizationId])
+  @@index([companyId, standingOrderId])
+  @@index([companyId, driverId])
+  @@index([companyId, vehicleId])
+  @@map("trip")
+}
+
+/// Places between pickup and drop-off, in order.
+model TripStop {
+  companyId  String  @map("company_id") @db.Uuid
+  tripId     String  @map("trip_id") @db.Uuid
+  position   Int
+  facilityId String? @map("facility_id") @db.Uuid
+  label      String?
+  address    String
+
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  trip     Trip      @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  facility Facility? @relation(fields: [companyId, facilityId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([companyId, tripId, position])
+  @@index([companyId, facilityId])
+  @@map("trip_stop")
+}
+
+/// Who looks after a driver. Gone when the person leaves the company.
+model DriverDispatcher {
+  companyId String @map("company_id") @db.Uuid
+  driverId  String @map("driver_id") @db.Uuid
+  userId    String @map("user_id") @db.Uuid
+
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  driver     Driver     @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+  membership Membership @relation(fields: [companyId, userId], references: [companyId, userId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([companyId, driverId, userId])
+  @@index([companyId, userId])
+  @@map("driver_dispatcher")
+}
+
+/// Who looks after one trip, instead of the people of its driver.
+model TripDispatcher {
+  companyId String @map("company_id") @db.Uuid
+  tripId    String @map("trip_id") @db.Uuid
+  userId    String @map("user_id") @db.Uuid
+
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  trip       Trip       @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+  membership Membership @relation(fields: [companyId, userId], references: [companyId, userId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([companyId, tripId, userId])
+  @@index([companyId, userId])
+  @@map("trip_dispatcher")
+}
+
+/// Append-only history of the status.
+model TripEvent {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  companyId  String      @map("company_id") @db.Uuid
+  tripId     String      @map("trip_id") @db.Uuid
+  fromStatus TripStatus? @map("from_status")
+  toStatus   TripStatus  @map("to_status")
+  actorId    String?     @map("actor_id") @db.Uuid
+  actorName  String      @map("actor_name")
+  note       String?
+  /// When it really happened. Empty if it was saved at that moment.
+  happenedAt DateTime?   @map("happened_at") @db.Timestamptz(3)
+  /// Chosen by the driver app, so a step that is sent twice is saved once.
+  requestId  String?     @map("request_id") @db.Uuid
+  latitude   Float?
+  longitude  Float?
+  /// When the driver tried to call the passenger before a no-show.
+  calledAt   DateTime?   @map("called_at") @db.Timestamptz(3)
+  /// In meters.
+  accuracy   Float?
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  trip    Trip    @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, requestId])
+  @@index([companyId, tripId])
+  @@map("trip_event")
+}
+
+/// The price of a finished trip, with the prices that were used.
+model TripCharge {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  companyId       String   @map("company_id") @db.Uuid
+  tripId          String   @map("trip_id") @db.Uuid
+  payerId         String   @map("payer_id") @db.Uuid
+  rateScheduleId  String   @map("rate_schedule_id") @db.Uuid
+  rateName        String   @map("rate_name")
+  /// Copy of the prices. Checked by `ratesSchema`.
+  rates           Json
+  currency        String   @db.Char(3)
+  loadedMiles     Decimal  @map("loaded_miles") @db.Decimal(6, 2)
+  deadheadMiles   Decimal  @map("deadhead_miles") @db.Decimal(6, 2)
+  waitMinutes     Int      @map("wait_minutes")
+  notBilledReason String?  @map("not_billed_reason")
+  total           Decimal  @db.Decimal(14, 2)
+  /// The trip was corrected afterwards.
+  isOutdated      Boolean  @default(false) @map("is_outdated")
+  /// The invoice that bills it now. Only one, so a trip is never billed twice.
+  invoiceId       String?  @map("invoice_id") @db.Uuid
+  /// The insurance claim that bills it now. Never together with an invoice.
+  claimId         String?  @map("claim_id") @db.Uuid
+  /// The next claim of the trip replaces this one at the payer.
+  correctsClaimId String?  @map("corrects_claim_id") @db.Uuid
+  savedByName     String   @map("saved_by_name")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company       Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  trip          Trip             @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  payer         Payer            @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  rateSchedule  RateSchedule     @relation(fields: [companyId, rateScheduleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  invoice       Invoice?         @relation(fields: [companyId, invoiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  correctsClaim Claim?           @relation("corrected", fields: [companyId, correctsClaimId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  claim         Claim?           @relation("billed", fields: [companyId, claimId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  lines         TripChargeLine[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, tripId])
+  @@index([companyId, payerId])
+  @@index([companyId, rateScheduleId])
+  @@index([companyId, invoiceId])
+  @@index([companyId, claimId])
+  @@index([companyId, correctsClaimId])
+  @@map("trip_charge")
+}
+
+model TripChargeLine {
+  companyId String  @map("company_id") @db.Uuid
+  chargeId  String  @map("charge_id") @db.Uuid
+  position  Int
+  type      String
+  code      String?
+  units     Decimal @db.Decimal(10, 2)
+  rate      Decimal @db.Decimal(10, 2)
+  amount    Decimal @db.Decimal(14, 2)
+
+  company Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  charge  TripCharge @relation(fields: [companyId, chargeId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([companyId, chargeId, position])
+  @@map("trip_charge_line")
+}
+
+/// A question to a second person: may this no-show be billed without a saved arrival?
+/// The newest one counts. Old ones stay as history.
+model NoShowApproval {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  companyId      String   @map("company_id") @db.Uuid
+  tripId         String   @map("trip_id") @db.Uuid
+  /// Checked by `APPROVAL_STATUSES`.
+  status         String
+  reason         String
+  askedById      String   @map("asked_by_id") @db.Uuid
+  askedByName    String   @map("asked_by_name")
+  answeredById   String?  @map("answered_by_id") @db.Uuid
+  answeredByName String?  @map("answered_by_name")
+  answer         String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  trip    Trip    @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, tripId])
+  @@index([companyId, status])
+  @@map("no_show_approval")
+}
+
+/// A figure of a report, corrected by hand. The calculated one stays visible next to it.
+/// Rows are never changed: taking one back adds a row that points to it.
+model ReportAdjustment {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  /// Either a trip or a run.
+  tripId     String?  @map("trip_id") @db.Uuid
+  runId      String?  @map("run_id") @db.Uuid
+  /// Checked by `FIGURES`.
+  figure     String
+  /// What the system had calculated at that moment.
+  calculated Decimal? @db.Decimal(14, 2)
+  /// Empty when this row takes another one back.
+  value      Decimal? @db.Decimal(14, 2)
+  reason     String
+  reversesId String?  @map("reverses_id") @db.Uuid
+  actorId    String   @map("actor_id") @db.Uuid
+  actorName  String   @map("actor_name")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company    Company           @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  trip       Trip?             @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  run        Run?              @relation(fields: [companyId, runId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  reverses   ReportAdjustment? @relation("reversal", fields: [companyId, reversesId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  reversedBy ReportAdjustment? @relation("reversal")
+
+  @@unique([companyId, id])
+  @@unique([companyId, reversesId])
+  @@index([companyId, tripId])
+  @@index([companyId, runId])
+  @@map("report_adjustment")
+}
+
+/// Trips of one payer in one period.
+model Invoice {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  companyId  String    @map("company_id") @db.Uuid
+  payerId    String    @map("payer_id") @db.Uuid
+  /// Only when it goes to one private client, and not to the payer.
+  memberId   String?   @map("member_id") @db.Uuid
+  /// Given when it is issued.
+  number     String?
+  status     String
+  periodFrom DateTime  @map("period_from") @db.Date
+  periodTo   DateTime  @map("period_to") @db.Date
+  termDays   Int       @map("term_days")
+  note       String?
+  currency   String    @db.Char(3)
+  issuedOn   DateTime? @map("issued_on") @db.Date
+  dueOn      DateTime? @map("due_on") @db.Date
+  /// Saved when it is issued, like the next two. A draft is counted from its charges.
+  tripCount  Int       @default(0) @map("trip_count")
+  total      Decimal   @default(0) @db.Decimal(14, 2)
+  /// Everything on the paper. Checked by `invoiceDocumentSchema`.
+  document   Json?
+  /// Sum of the payments that were not cancelled.
+  paid       Decimal   @default(0) @db.Decimal(14, 2)
+  voidReason String?   @map("void_reason")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company  Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  payer    Payer        @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  member   Member?      @relation(fields: [companyId, memberId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  charges  TripCharge[]
+  payments Payment[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, number])
+  @@index([companyId, payerId])
+  @@index([companyId, memberId])
+  @@index([companyId, status, dueOn])
+  @@map("invoice")
+}
+
+/// Money received for an invoice. A wrong one is cancelled with a reason and stays visible.
+model Payment {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  invoiceId    String   @map("invoice_id") @db.Uuid
+  paidOn       DateTime @map("paid_on") @db.Date
+  amount       Decimal  @db.Decimal(14, 2)
+  method       String
+  reference    String?
+  savedByName  String   @map("saved_by_name")
+  cancelReason String?  @map("cancel_reason")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  invoice Invoice @relation(fields: [companyId, invoiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, invoiceId])
+  @@map("payment")
+}
+
+/// Last invoice number given in each year.
+model InvoiceCounter {
+  companyId  String @map("company_id") @db.Uuid
+  year       Int
+  lastNumber Int    @map("last_number")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@id([companyId, year])
+  @@map("invoice_counter")
+}
+
+/// The company as the sender of insurance claims. Can be saved before it is complete.
+model ClaimSetup {
+  companyId        String   @id @map("company_id") @db.Uuid
+  name             String?
+  npi              String?
+  taxId            String?  @map("tax_id")
+  taxonomy         String?
+  street           String?
+  unit             String?
+  city             String?
+  state            String?
+  zip              String?
+  contactName      String?  @map("contact_name")
+  phone            String?
+  email            String?
+  submitterIdType  String   @map("submitter_id_type")
+  submitterId      String?  @map("submitter_id")
+  receiverIdType   String   @map("receiver_id_type")
+  receiverId       String?  @map("receiver_id")
+  receiverName     String?  @map("receiver_name")
+  signaturesOnFile Boolean  @map("signatures_on_file")
+  /// New files are marked as a test and do not bill anything.
+  isTest           Boolean  @map("is_test")
+  lastBatchNumber  Int      @default(0) @map("last_batch_number")
+  lastClaimNumber  Int      @default(0) @map("last_claim_number")
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@map("claim_setup")
+}
+
+/// Claims that go to a payer in one file.
+model ClaimBatch {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  payerId     String    @map("payer_id") @db.Uuid
+  number      Int
+  isTest      Boolean   @map("is_test")
+  /// Asks the payer to cancel claims of another file. It does not bill anything.
+  isVoid      Boolean   @default(false) @map("is_void")
+  periodFrom  DateTime  @map("period_from") @db.Date
+  periodTo    DateTime  @map("period_to") @db.Date
+  currency    String    @db.Char(3)
+  /// Everything in the file, encrypted, because it has diagnoses. Checked by `claimFileSchema`.
+  content     String
+  sentAt      DateTime? @map("sent_at") @db.Timestamptz(3)
+  savedByName String    @map("saved_by_name")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  payer   Payer   @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  claims  Claim[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, number])
+  @@index([companyId, payerId])
+  @@map("claim_batch")
+}
+
+model Claim {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  batchId      String   @map("batch_id") @db.Uuid
+  memberId     String   @map("member_id") @db.Uuid
+  /// The payer gives it back in its answers.
+  number       String
+  serviceDate  DateTime @map("service_date") @db.Date
+  tripCount    Int      @map("trip_count")
+  total        Decimal  @db.Decimal(14, 2)
+  /// Why it was wrong. Its trips can be billed again.
+  cancelReason String?  @map("cancel_reason")
+  /// Cancelled here, but the payer keeps it until another claim replaces or cancels it.
+  isCorrected  Boolean  @default(false) @map("is_corrected")
+  /// The claim that this one replaces or cancels at the payer.
+  correctsId   String?  @map("corrects_id") @db.Uuid
+  /// What the answers say together. `null` while there is none.
+  answer       String?
+  paid         Decimal  @default(0) @db.Decimal(14, 2)
+  /// The number that the payer gave to the claim.
+  payerNumber  String?  @map("payer_number")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company     Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  batch       ClaimBatch    @relation(fields: [companyId, batchId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  member      Member        @relation(fields: [companyId, memberId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  charges     TripCharge[]  @relation("billed")
+  answers     ClaimAnswer[]
+  corrects    Claim?        @relation("corrections", fields: [companyId, correctsId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  corrections Claim[]       @relation("corrections")
+  waiting     TripCharge[]  @relation("corrected")
+
+  @@unique([companyId, id])
+  @@unique([companyId, number])
+  @@index([companyId, batchId])
+  @@index([companyId, memberId])
+  @@index([companyId, correctsId])
+  @@map("claim")
+}
+
+/// One message of the payer about a claim, entered by a person.
+model ClaimAnswer {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  claimId      String   @map("claim_id") @db.Uuid
+  kind         String
+  answeredOn   DateTime @map("answered_on") @db.Date
+  amount       Decimal? @db.Decimal(14, 2)
+  payerNumber  String?  @map("payer_number")
+  /// For example the number of the check.
+  reference    String?
+  /// Why the payer refused it or paid less.
+  note         String?
+  savedByName  String   @map("saved_by_name")
+  /// Why this entry was wrong. It does not count any more.
+  cancelReason String?  @map("cancel_reason")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  claim   Claim   @relation(fields: [companyId, claimId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, claimId])
+  @@map("claim_answer")
+}
+
+/// Last trip number given in each company.
+model TripCounter {
+  companyId  String @id @map("company_id") @db.Uuid
+  lastNumber Int    @map("last_number")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@map("trip_counter")
+}
+
+/// Permanent number for dispatching. Driver and vehicle are the usual ones, a run can have others.
+model Unit {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  number    String
+  driverId  String?  @map("driver_id") @db.Uuid
+  vehicleId String?  @map("vehicle_id") @db.Uuid
+  garageId  String?  @map("garage_id") @db.Uuid
+  notes     String?
+  status    String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  driver       Driver?       @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle      Vehicle?      @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  garage       Garage?       @relation(fields: [companyId, garageId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  runs         Run[]
+  runSchedules RunSchedule[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, number])
+  @@index([companyId, driverId])
+  @@index([companyId, vehicleId])
+  @@index([companyId, garageId])
+  @@map("unit")
+}
+
+/// A repeating run. People call it a run template.
+model RunSchedule {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  companyId      String    @map("company_id") @db.Uuid
+  name           String
+  /// AUTOMATIC: its runs are created every night. MANUAL: only when somebody asks for them.
+  creation       String    @default("AUTOMATIC")
+  weekdays       String[]
+  startTime      String    @map("start_time")
+  endTime        String    @map("end_time")
+  validFrom      DateTime  @map("valid_from") @db.Date
+  validTo        DateTime? @map("valid_to") @db.Date
+  unitId         String?   @map("unit_id") @db.Uuid
+  driverId       String?   @map("driver_id") @db.Uuid
+  vehicleId      String?   @map("vehicle_id") @db.Uuid
+  attendants     Int
+  breaks         String[]  @default([])
+  vehicleGroupId String?   @map("vehicle_group_id") @db.Uuid
+  garageId       String?   @map("garage_id") @db.Uuid
+  notes          String?
+  status         String
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company      Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  unit         Unit?            @relation(fields: [companyId, unitId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  driver       Driver?          @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle      Vehicle?         @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicleGroup VehicleGroup?    @relation(fields: [companyId, vehicleGroupId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  garage       Garage?          @relation(fields: [companyId, garageId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  days         RunScheduleDay[]
+  runs         Run[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, name])
+  @@index([companyId, unitId])
+  @@index([companyId, driverId])
+  @@index([companyId, vehicleId])
+  @@index([companyId, vehicleGroupId])
+  @@index([companyId, garageId])
+  @@map("run_schedule")
+}
+
+/// Days that already have their run, so a deleted or moved run is never created again.
+model RunScheduleDay {
+  companyId     String   @map("company_id") @db.Uuid
+  runScheduleId String   @map("run_schedule_id") @db.Uuid
+  day           DateTime @db.Date
+
+  company     Company     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  runSchedule RunSchedule @relation(fields: [companyId, runScheduleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([companyId, runScheduleId, day])
+  @@map("run_schedule_day")
+}
+
+/// A repeating trip. Encrypted by the API: notes.
+model StandingOrder {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  companyId         String    @map("company_id") @db.Uuid
+  memberId          String    @map("member_id") @db.Uuid
+  weekdays          String[]
+  validFrom         DateTime  @map("valid_from") @db.Date
+  validTo           DateTime? @map("valid_to") @db.Date
+  pickupTime        String    @map("pickup_time")
+  windowMinutes     Int?      @map("window_minutes")
+  appointmentTime   String?   @map("appointment_time")
+  returnTrip        String    @map("return_trip")
+  returnTime        String?   @map("return_time")
+  pickupFacilityId  String?   @map("pickup_facility_id") @db.Uuid
+  pickupLabel       String?   @map("pickup_label")
+  pickupAddress     String    @map("pickup_address")
+  dropoffFacilityId String?   @map("dropoff_facility_id") @db.Uuid
+  dropoffLabel      String?   @map("dropoff_label")
+  dropoffAddress    String    @map("dropoff_address")
+  levelOfServiceId  String    @map("level_of_service_id") @db.Uuid
+  payerId           String?   @map("payer_id") @db.Uuid
+  authorizationId   String?   @map("authorization_id") @db.Uuid
+  escorts           Int
+  careAttendants    Int       @map("care_attendants")
+  notes             String?
+  status            String
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company         Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  member          Member             @relation(fields: [companyId, memberId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  pickupFacility  Facility?          @relation("standingOrderPickup", fields: [companyId, pickupFacilityId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  dropoffFacility Facility?          @relation("standingOrderDropoff", fields: [companyId, dropoffFacilityId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  levelOfService  LevelOfService     @relation(fields: [companyId, levelOfServiceId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  payer           Payer?             @relation(fields: [companyId, payerId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  authorization   Authorization?     @relation(fields: [companyId, authorizationId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  days            StandingOrderDay[]
+  trips           Trip[]
+
+  @@unique([companyId, id])
+  @@index([companyId, memberId])
+  @@index([companyId, authorizationId])
+  @@map("standing_order")
+}
+
+/// Days that already have their trips, so a cancelled or moved trip is never created again.
+model StandingOrderDay {
+  companyId       String   @map("company_id") @db.Uuid
+  standingOrderId String   @map("standing_order_id") @db.Uuid
+  day             DateTime @db.Date
+
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  standingOrder StandingOrder @relation(fields: [companyId, standingOrderId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([companyId, standingOrderId, day])
+  @@map("standing_order_day")
+}
+
+/// The working time of a driver on one run.
+model DriverShift {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  companyId     String    @map("company_id") @db.Uuid
+  driverId      String    @map("driver_id") @db.Uuid
+  runId         String    @map("run_id") @db.Uuid
+  vehicleId     String    @map("vehicle_id") @db.Uuid
+  startedAt     DateTime  @map("started_at") @db.Timestamptz(3)
+  endedAt       DateTime? @map("ended_at") @db.Timestamptz(3)
+  startOdometer Int?      @map("start_odometer")
+  endOdometer   Int?      @map("end_odometer")
+  /// The driver signs the trip log: lines as an SVG path, encrypted.
+  signature     String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company     Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  driver      Driver              @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  run         Run                 @relation(fields: [companyId, runId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle     Vehicle             @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  inspections VehicleInspection[]
+  positions   DriverPosition[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, runId, driverId])
+  @@index([companyId, driverId])
+  @@index([companyId, vehicleId])
+  @@map("driver_shift")
+}
+
+/// The state of a run that its driver has read last. Never the plan itself.
+model RunReading {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  runId       String    @map("run_id") @db.Uuid
+  driverId    String    @map("driver_id") @db.Uuid
+  planVersion String    @map("plan_version")
+  readAt      DateTime  @map("read_at") @db.Timestamptz(3)
+  /// When a trip left the run last. The trips that stay do not show it.
+  tripLeftAt  DateTime? @map("trip_left_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  run     Run     @relation(fields: [companyId, runId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+  driver  Driver  @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique([companyId, runId, driverId])
+  @@index([companyId, driverId])
+  @@map("run_reading")
+}
+
+/// Somebody takes care of an alert. The alerts themselves are calculated. Append-only.
+model HandledAlert {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  kind          String
+  /// The trip, the shift or the incident.
+  subjectId     String   @map("subject_id") @db.Uuid
+  /// What the alert was about, for example the planned pickup.
+  moment        DateTime @db.Timestamptz(3)
+  handledById   String   @map("handled_by_id") @db.Uuid
+  handledByName String   @map("handled_by_name")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, subjectId, kind, moment])
+  @@map("handled_alert")
+}
+
+/// Where a driver was during a shift. Append-only.
+model DriverPosition {
+  companyId  String   @map("company_id") @db.Uuid
+  /// Chosen by the driver app, so a position that is sent twice is saved once.
+  id         String   @db.Uuid
+  shiftId    String   @map("shift_id") @db.Uuid
+  recordedAt DateTime @map("recorded_at") @db.Timestamptz(3)
+  latitude   Float
+  longitude  Float
+  /// In meters.
+  accuracy   Float
+  /// The highest since the position before, in meters in a second. Empty if the phone does not know.
+  speed      Float?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  shift   DriverShift @relation(fields: [companyId, shiftId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([companyId, id])
+  @@index([companyId, shiftId, recordedAt])
+  @@map("driver_position")
+}
+
+/// A message between the office and one driver. Only its reading is added later.
+model DriverMessage {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  companyId    String    @map("company_id") @db.Uuid
+  driverId     String    @map("driver_id") @db.Uuid
+  /// Only for a message about one trip. The driver stays, also when the trip moves to another one.
+  tripId       String?   @map("trip_id") @db.Uuid
+  /// Otherwise it is from the office.
+  byDriver     Boolean   @map("by_driver")
+  authorId     String    @map("author_id") @db.Uuid
+  authorName   String    @map("author_name")
+  /// `PINNED`: somebody pinned a message, and the text begins like it. Null: somebody wrote this.
+  event        String?
+  /// Encrypted, because people write about passengers here.
+  text         String
+  /// Chosen by the sender, so a message that is sent twice is saved once.
+  requestId    String    @map("request_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// By the other side.
+  readAt       DateTime? @map("read_at") @db.Timestamptz(3)
+  readByName   String?   @map("read_by_name")
+  /// While it stays on top of the conversation.
+  pinnedAt     DateTime? @map("pinned_at") @db.Timestamptz(3)
+  pinnedByName String?   @map("pinned_by_name")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  driver  Driver  @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  trip    Trip?   @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, driverId, requestId])
+  @@index([companyId, driverId, id])
+  @@index([companyId, tripId, id])
+  @@map("driver_message")
+}
+
+/// A group with a name, or the messages between two colleagues.
+model Chat {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  /// Only a group has one.
+  name      String?
+  /// Both user ids in order, so two colleagues never get a second chat. Only without a name.
+  pair      String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company  Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  members  ChatMember[]
+  messages ChatMessage[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, pair])
+  @@map("chat")
+}
+
+/// Who is in a chat now.
+model ChatMember {
+  companyId String   @map("company_id") @db.Uuid
+  chatId    String   @map("chat_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  /// Nobody sees what was written before they joined.
+  since     DateTime @db.Timestamptz(3)
+  /// The newest message that this person has seen.
+  readId    String?  @map("read_id") @db.Uuid
+
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  chat       Chat       @relation(fields: [companyId, chatId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  membership Membership @relation(fields: [companyId, userId], references: [companyId, userId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([companyId, chatId, userId])
+  @@index([companyId, userId])
+  @@map("chat_member")
+}
+
+/// Append-only.
+model ChatMessage {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  companyId    String    @map("company_id") @db.Uuid
+  chatId       String    @map("chat_id") @db.Uuid
+  authorId     String    @map("author_id") @db.Uuid
+  authorName   String    @map("author_name")
+  /// What happened in the chat. Null: somebody wrote this.
+  event        String?
+  /// Encrypted, because people write about passengers here. For an event: the name of the group or
+  /// of the people, or the beginning of the pinned message.
+  text         String
+  /// Chosen by the sender, so a message that is sent twice is saved once.
+  requestId    String    @map("request_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// While it stays on top of the chat.
+  pinnedAt     DateTime? @map("pinned_at") @db.Timestamptz(3)
+  pinnedByName String?   @map("pinned_by_name")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  chat    Chat    @relation(fields: [companyId, chatId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, chatId, requestId])
+  @@index([companyId, chatId, id])
+  @@map("chat_message")
+}
+
+/// Who confirmed the end of a trip. Append-only.
+model TripSignature {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  tripId    String   @map("trip_id") @db.Uuid
+  signer    String
+  name      String
+  /// The drawn lines as an SVG path, encrypted.
+  drawing   String
+  signedAt  DateTime @map("signed_at") @db.Timestamptz(3)
+  actorId   String   @map("actor_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  trip    Trip    @relation(fields: [companyId, tripId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@index([companyId, tripId])
+  @@map("trip_signature")
+}
+
+/// The check of a vehicle before or after a shift.
+model VehicleInspection {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  runId       String    @map("run_id") @db.Uuid
+  driverId    String    @map("driver_id") @db.Uuid
+  vehicleId   String    @map("vehicle_id") @db.Uuid
+  /// Empty when the vehicle was checked before the start.
+  shiftId     String?   @map("shift_id") @db.Uuid
+  phase       String
+  defects     String[]
+  /// Own questions of the company, as they were asked.
+  ownDefects  String[]  @default([]) @map("own_defects")
+  note        String?
+  isSafe      Boolean   @map("is_safe")
+  inspectedAt DateTime  @map("inspected_at") @db.Timestamptz(3)
+  /// The repair, or why none is needed.
+  resolution  String?
+  resolvedBy  String?   @map("resolved_by")
+  resolvedAt  DateTime? @map("resolved_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  run     Run          @relation(fields: [companyId, runId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  driver  Driver       @relation(fields: [companyId, driverId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  shift   DriverShift? @relation(fields: [companyId, shiftId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  vehicle Vehicle      @relation(fields: [companyId, vehicleId], references: [companyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, runId, driverId, vehicleId, phase])
+  @@index([companyId, inspectedAt])
+  @@index([companyId, vehicleId])
+  @@index([companyId, driverId])
+  @@index([companyId, shiftId])
+  @@map("vehicle_inspection")
+}
+
+/// What drivers check before and after a shift. Without a row the usual form is used.
+model InspectionForm {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  phase      String
+  isActive   Boolean  @map("is_active")
+  /// A driver cannot start the shift without the check.
+  isRequired Boolean  @map("is_required")
+  items      String[]
+  questions  String[]
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, id])
+  @@unique([companyId, phase])
+  @@map("inspection_form")
 }

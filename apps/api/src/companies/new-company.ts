@@ -3,8 +3,28 @@ import { LEVELS_OF_SERVICE, NO_SHOW_REASONS } from './starter-data.js';
 
 const SLUG_LENGTH = 40;
 
-/** Addresses of the web app itself, which a company cannot take. */
-export const RESERVED_SLUGS = ['api', 'invite', 'login', 'register'];
+/** Addresses of the web app itself, now or probably later, which a company cannot take. */
+export const RESERVED_SLUGS = [
+  'about',
+  'admin',
+  'api',
+  'app',
+  'blog',
+  'companies',
+  'contact',
+  'forgot-password',
+  'help',
+  'invite',
+  'login',
+  'pricing',
+  'privacy',
+  'register',
+  'reset-password',
+  'security',
+  'status',
+  'support',
+  'terms',
+];
 
 interface NewCompany {
   readonly name: string;
